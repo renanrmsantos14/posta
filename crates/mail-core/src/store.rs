@@ -1341,7 +1341,8 @@ impl Store {
         let Some((mut d, rev)) = row else { return Ok(None) };
         if d.body_loaded && rev != quotes::CUT_REV {
             d.fresh = quotes::fresh_text(&d.summary.subject, &d.body_text, &d.body_html);
-            self.conn.execute("UPDATE messages SET fresh = ?2, fresh_rev = ?3 WHERE id = ?1", params![id, d.fresh, quotes::CUT_REV])?;
+            // Gravar é só cache: se falhar, a mensagem abre do mesmo jeito e o corte é recalculado na próxima.
+            let _ = self.conn.execute("UPDATE messages SET fresh = ?2, fresh_rev = ?3 WHERE id = ?1", params![id, d.fresh, quotes::CUT_REV]);
         }
         Ok(Some(d))
     }

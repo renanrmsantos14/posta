@@ -122,7 +122,8 @@ const HTML_MARKS: [&str; 5] = ["class=\"gmail_quote", "<blockquote type=\"cite\"
 fn cut_html(html: &str) -> Cut {
     let lower = html.to_ascii_lowercase();
     let Some(hit) = HTML_MARKS.iter().filter_map(|m| lower.find(m)).min() else { return Cut::None };
-    let start = lower[..hit].rfind('<').unwrap_or(hit);
+    // Marca que já é a tag (`<blockquote …`) começa nela; nas outras (atributo), volta até o `<` da tag.
+    let start = if lower[hit..].starts_with('<') { hit } else { lower[..hit].rfind('<').unwrap_or(hit) };
     let rest = &lower[start..];
     let rest_text = mail_parser::html_to_text(&html[start..]);
     if rest_text.lines().take(4).any(is_forward_line) || text_after_quote(rest) {
