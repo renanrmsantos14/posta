@@ -7,7 +7,7 @@ import type { MessageSummary } from "./api";
 import type { ListRow } from "./MessageList";
 import { shortDate } from "./dates";
 import { whenLabel, type WhenPreset } from "./when";
-import { DIR_OF, MOVE_OF, deckOf, dirOf, progress, pull, releaseDir, revisit, settle, skipped, triageKey, unsettle, type Deck, type TriageDir, type TriageMove } from "./triage";
+import { DIR_OF, MOVE_OF, deckOf, dirOf, progress, pull, releaseDir, reopen, revisit, settle, skipped, triageKey, unsettle, type Deck, type TriageDir, type TriageMove } from "./triage";
 import { isTyping } from "./shortcuts";
 import "./triage.css";
 
@@ -20,10 +20,11 @@ interface Props {
   acct: (id: string) => { label: string; color?: string } | undefined;
   multi: boolean;
   presets: () => WhenPreset[];
-  onArchive: (row: ListRow) => Revert | undefined;
-  onSnooze: (row: ListRow, at: number) => Revert | undefined;
+  /** `fail` roda se o servidor recusar depois (às vezes segundos depois): o cartão volta à pilha. */
+  onArchive: (row: ListRow, fail: () => void) => Revert | undefined;
+  onSnooze: (row: ListRow, at: number, fail: () => void) => Revert | undefined;
   /** Envia a resposta e arquiva; rejeita com o motivo (o texto continua no campo). */
-  onQuickReply: (row: ListRow, text: string) => Promise<Revert | undefined>;
+  onQuickReply: (row: ListRow, text: string, fail: () => void) => Promise<Revert | undefined>;
   onFullReply: (row: ListRow) => void;
   onClose: () => void;
 }
@@ -83,9 +84,18 @@ export function CardTriage(p: Props) {
     box.current?.focus();
   }
 
+  /** O servidor recusou um gesto já contado: o cartão volta ao topo (o App já mostrou o erro). */
+  function failed(row: ListRow, move: TriageMove) {
+    return () => {
+      reverts.current.delete(row.head.id);
+      setDeck((d) => reopen(d, (r) => r.head.id === row.head.id));
+      setSaid(`Não deu para ${LABEL[move].toLowerCase()}: o email voltou para a pilha.`);
+    };
+  }
+
   function act(move: TriageMove, from?: { x: number; y: number }) {
     if (!top || sending) return;
-    if (move === "archive") return commit("archive", p.onArchive(top), from);
+    if (move === "archive") return commit("archive", p.onArchive(top, failed(top, "archive")), from);
     if (move === "skip") return commit("skip", undefined, from);
     spring();
     if (move === "snooze") { setReplying(false); setPicking(true); return; }
@@ -96,7 +106,7 @@ export function CardTriage(p: Props) {
   function snoozeAt(at: number) {
     if (!top) return;
     // Sem revert = não adiou (horário já passou, com o aviso do App): o cartão fica.
-    const revert = p.onSnooze(top, at);
+    const revert = p.onSnooze(top, at, failed(top, "snooze"));
     if (revert) commit("snooze", revert, { x: 40, y: 0 });
   }
 
@@ -104,7 +114,7 @@ export function CardTriage(p: Props) {
     if (!top || sending || !text.trim()) return;
     setSending(true);
     try {
-      const revert = await p.onQuickReply(top, text.trim());
+      const revert = await p.onQuickReply(top, text.trim(), failed(top, "archive"));
       commit("reply", revert, { x: 0, y: -40 });
     } catch {
       // O aviso de erro sai pelo App; o texto continua no campo.

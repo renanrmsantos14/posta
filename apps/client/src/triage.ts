@@ -33,6 +33,14 @@ export function unsettle<T>(d: Deck<T>): { deck: Deck<T>; last: { item: T; move:
   return { deck: { ...d, queue: [last.item, ...d.queue], done: d.done.slice(0, -1) }, last };
 }
 
+/** O servidor recusou o gesto já feito: o cartão sai de `done` e volta ao topo (o progresso recua).
+ *  Se não estiver em `done` (já desfeito, ou de uma volta anterior), nada muda. */
+export function reopen<T>(d: Deck<T>, match: (item: T) => boolean): Deck<T> {
+  const i = d.done.findIndex((x) => match(x.item));
+  if (i < 0) return d;
+  return { ...d, queue: [d.done[i].item, ...d.queue], done: [...d.done.slice(0, i), ...d.done.slice(i + 1)] };
+}
+
 /** Puladas desta volta, na ordem em que apareceram. */
 export const skipped = <T>(d: Deck<T>): T[] => d.done.filter((x) => x.move === "skip").map((x) => x.item);
 

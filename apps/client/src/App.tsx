@@ -1210,12 +1210,13 @@ export default function App() {
   }
 
   /** Esconde até `until`; volta ao topo como não lida. Dá para desfazer logo depois. */
-  function snooze(ms: MessageSummary[], until: number): Revert | undefined {
+  /** `onFail`: o núcleo recusou (a mensagem já voltou à lista); a triagem usa para devolver o cartão. */
+  function snooze(ms: MessageSummary[], until: number, onFail?: () => void): Revert | undefined {
     if (isPast(until)) { toast("Esse horário já passou. Escolha uma hora no futuro.", "error"); return; }
     const ids = ms.map((m) => m.id);
     const undo = takeOutMany(ms);
     const sent = api.snooze(ids, until).then(() => { refreshCounts(); return true; })
-      .catch((e) => { undo(); toast(`Não foi possível adiar: ${e}`, "error"); return false; });
+      .catch((e) => { undo(); toast(`Não foi possível adiar: ${e}`, "error"); onFail?.(); return false; });
     let back = false;
     /** Tira o adiamento (depois do pedido ao núcleo terminar, para não chegar antes dele). Se falhou, a mensagem já voltou. */
     const revert = async () => { if (back) return; back = true; if (!(await sent)) return; await api.unsnooze(ids).catch(() => {}); undo(); refreshCounts(); };
@@ -1355,7 +1356,7 @@ export default function App() {
   }
 
   /** Sai da lista na hora; o servidor só recebe quando o "Desfazer" expira. Ctrl+Z vale antes e depois disso. */
-  function moveOut(ms: MessageSummary[], to: Dest): Revert {
+  function moveOut(ms: MessageSummary[], to: Dest, onFail?: () => void): Revert {
     const ids = ms.map((m) => m.id);
     const origin = new Map<Role, number[]>();
     ms.forEach((m) => { if (m.role) origin.set(m.role, [...(origin.get(m.role) ?? []), m.id]); });
@@ -1392,6 +1393,7 @@ export default function App() {
           dropUndo(bringBack);
           bringBack();
           toast(`Não foi possível mover: ${e}`, "error");
+          onFail?.();
         }
       },
     });
@@ -1434,26 +1436,26 @@ export default function App() {
   }
 
   /** Agrupa por destino: na pasta "Com estrela" cada mensagem pode ter um destino diferente. */
-  function moveEach(ms: MessageSummary[], dest: (m: MessageSummary) => Role): Revert[] {
+  function moveEach(ms: MessageSummary[], dest: (m: MessageSummary) => Role, onFail?: () => void): Revert[] {
     const groups = new Map<Role, MessageSummary[]>();
     ms.forEach((m) => groups.set(dest(m), [...(groups.get(dest(m)) ?? []), m]));
-    return [...groups].map(([to, list]) => moveOut(list, to));
+    return [...groups].map(([to, list]) => moveOut(list, to, onFail));
   }
 
-  function archive(ms: MessageSummary[]): Revert {
-    const reverts = moveEach(ms.filter(canArchive), archiveTo);
+  function archive(ms: MessageSummary[], onFail?: () => void): Revert {
+    const reverts = moveEach(ms.filter(canArchive), archiveTo, onFail);
     return async () => { for (const r of reverts) await r(); };
   }
 
   /** Resposta rápida da triagem: mesmo remetente, assunto e citação do "Responder"; o envio tem o "Desfazer" de sempre. */
-  async function quickReply(row: Row, text: string): Promise<Revert> {
+  async function quickReply(row: Row, text: string, onFail?: () => void): Promise<Revert> {
     const d = await detailOf(row.head.id).catch(() => null);
     if (!d || !accounts?.length) { toast("Não consegui abrir a mensagem para responder", "error"); throw new Error("sem mensagem"); }
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
     const html = outgoingHtml(textToHtml(text) + signatureFor(account) + replyHtml(d));
     send({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: htmlToText(html), html, from: replyFrom(d, account) });
-    return archive(row.members);
+    return archive(row.members, onFail);
   }
 
   function openTriage() {
@@ -1981,7 +1983,7 @@ export default function App() {
       )}
       {triage && (
         <CardTriage rows={triage} acct={(id) => acctMeta.get(id)} multi={multi} presets={() => whenPresets(Math.floor(Date.now() / 1000))}
-          onArchive={(r) => archive(r.members)} onSnooze={(r, at) => snooze(r.members, at)} onQuickReply={quickReply}
+          onArchive={(r, fail) => archive(r.members, fail)} onSnooze={(r, at, fail) => snooze(r.members, at, fail)} onQuickReply={quickReply}
           onFullReply={(r) => void act("reply", r.head.id)} onClose={() => setTriage(null)} />
       )}
       {snoozePick && <WhenDialog title="Adiar até…" confirm="Adiar" onPick={(at) => snooze(snoozePick, at)} onClose={() => setSnoozePick(null)} />}

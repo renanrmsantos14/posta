@@ -39,13 +39,12 @@ Tem barra de progresso, desfazer (Z, Backspace ou Ctrl+Z), fim de pilha com "Rev
 | Pular, desfazer duas vezes (41 → 42) | passou (mock) | GIF `triagem.gif` |
 | Fim com pulada → "Rever pulados" → "Caixa zerada" | passou (mock) | `depois-06-fim-com-pulada.png`, `depois-07-caixa-zerada.png` |
 | Celular 390 px: toque arrasta, sem rolagem lateral | passou (mock) | `depois-m2-cartao.png`, `depois-m3-arrastando-responder.png`, `depois-m5-caixa-zerada.png` |
-| Falha do servidor ao arquivar devolve a mensagem | passou (mock recusa "fatura" de propósito) | mensagem volta à Entrada após o aviso |
+| Falha do servidor ao arquivar devolve a mensagem e o cartão | passou (mock recusa "fatura" de propósito) | aba Outros: arquivar a fatura → 4 s depois o cartão volta ao topo, contador volta de 21 para 22 faltam, aviso "Não foi possível mover"; `depois-08-recusa-volta.png` |
 | Console sem erro nem aviso | passou (mock) | script playwright, `errors: []` |
-| Typecheck, 21 testes, build | passou (local) | `pnpm --filter client typecheck`, `test`, `build` |
+| Typecheck, 22 testes, build | passou (local) | `pnpm --filter client typecheck`, `test`, `build` |
 | App Tauri real, conta real, Android | não provado | sem ambiente nesta sessão |
 
 ## Pendências
 - QA no app Tauri real (desktop) e no Android.
-- Falha do servidor ao arquivar: a mensagem volta à Entrada, mas a triagem continua contando como arquivada.
 - Sem data personalizada no adiar e sem encaminhar pela triagem.
 - O projeto não tem lint; o CI roda só typecheck e `cargo test`.

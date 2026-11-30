@@ -1,7 +1,7 @@
 // Rodar: pnpm --filter client test (Node 22.18+ lê .ts direto).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deckOf, dirOf, FLING_PX, progress, releaseDir, revisit, settle, skipped, triageKey, unsettle } from "./triage.ts";
+import { deckOf, dirOf, FLING_PX, progress, releaseDir, reopen, revisit, settle, skipped, triageKey, unsettle } from "./triage.ts";
 
 const key = (k, mods = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
 
@@ -78,4 +78,14 @@ test("teclas: setas, letras, desfazer, fechar e campo de resposta", () => {
   assert.equal(triageKey(key("e"), true), null);
   assert.equal(triageKey(key("Enter", { ctrlKey: true }), true), "send");
   assert.equal(triageKey(key("Escape"), true), "close");
+});
+
+test("servidor recusou: o cartão sai dos feitos e volta ao topo", () => {
+  let d = settle(settle(deckOf(["a", "b", "c"]), "archive"), "snooze");
+  d = reopen(d, (x) => x === "a");
+  assert.deepEqual(d.queue, ["a", "c"]);
+  assert.deepEqual(d.done, [{ item: "b", move: "snooze" }]);
+  assert.equal(progress(d).handled, 1);
+  assert.equal(reopen(d, (x) => x === "a"), d, "segunda recusa do mesmo cartão não duplica");
+  assert.equal(reopen(d, (x) => x === "z"), d, "cartão que não está nos feitos: nada muda");
 });
