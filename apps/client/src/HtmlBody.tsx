@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { isTauri } from "./api";
+import { isNearWhite, keepsOwnColors, readableColor } from "./emailTheme";
+import { contrastRatio, minContrast } from "./themes";
 import { toast } from "./toast";
 
 // Sem scripts, sem formulários, sem fontes externas; imagens só data:/cid: até o usuário liberar a rede.
@@ -12,10 +14,59 @@ const REMOTE = /\b(?:src|srcset|background|poster)\s*=\s*["']?\s*https?:|url\(\s
 const STRIP = "script, meta, base, link, iframe, frame, object, embed, form, noscript";
 const MAX_HEIGHT = 30000;
 
-/** Tema claro fixo: email HTML traz as próprias cores e quase nunca funciona no escuro. */
-const BASE_CSS = `html{color-scheme:light}body{margin:0;padding:4px 0;background:#fff;color:#1b1b1b;
-font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere;word-break:break-word}
-img{max-width:100%;height:auto}a{color:#1f6c9f}pre{white-space:pre-wrap}`;
+const FONT_CSS = `font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere;word-break:break-word}
+img{max-width:100%;height:auto}pre{white-space:pre-wrap}`;
+/** E-mail com fundo próprio (newsletter): cartão claro, como foi desenhado, com respiro até a borda. */
+const CARD_CSS = `html{color-scheme:light}body{margin:0;padding:12px 16px;background:#fff;color:#1b1b1b;${FONT_CSS}a{color:#1f6c9f}`;
+/** E-mail sem fundo próprio: texto direto na superfície do leitor, nas cores do tema; impresso volta a preto no branco. */
+const themedCss = (p: Palette) => `html{color-scheme:${p.dark ? "dark" : "light"}}body{margin:0;padding:0;background:transparent;color:${p.text};${FONT_CSS}
+a{color:${p.blue}}@media print{body,[data-themed]{color:#000!important}}`;
+
+/** Cores do tema aplicado no <html> (themes.ts). Muda junto com `data-theme` e as variáveis do tema personalizado. */
+interface Palette { key: string; surface: string; text: string; blue: string; line: string; dark: boolean; min: number }
+const HEX = /^#[0-9a-f]{6}$/i;
+function readPalette(): Palette | null {
+  const root = document.documentElement;
+  const cs = getComputedStyle(root);
+  const [surface, text, blue, line] = ["--surface", "--text", "--blue", "--line"].map((v) => cs.getPropertyValue(v).trim().toLowerCase());
+  if (![surface, text, blue].every((c) => HEX.test(c))) return null;
+  return { key: `${surface}${text}${blue}${line}`, surface, text, blue, line: line || text, dark: contrastRatio(surface, "#000000") < contrastRatio(surface, "#ffffff"),
+    min: minContrast(root.dataset.theme ?? "") };
+}
+let palette: Palette | null | undefined;
+const paletteSubs = new Set<() => void>();
+let paletteObserver: MutationObserver | undefined;
+function subscribePalette(f: () => void) {
+  paletteSubs.add(f);
+  paletteObserver ??= new MutationObserver(() => {
+    const next = readPalette();
+    if (next?.key === palette?.key) return;
+    palette = next;
+    paletteSubs.forEach((g) => g());
+  });
+  paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
+  return () => {
+    paletteSubs.delete(f);
+    if (!paletteSubs.size) { paletteObserver?.disconnect(); paletteObserver = undefined; palette = undefined; }
+  };
+}
+const usePalette = () => useSyncExternalStore(subscribePalette, () => (palette === undefined ? (palette = readPalette()) : palette));
+
+const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
+/** Depois de renderizar: fundo branco vira a superfície, filete claro vira a linha do tema, texto escuro demais (preto do Outlook) clareia até ler bem. */
+function themeColors(doc: Document, p: Palette) {
+  const view = doc.defaultView;
+  if (!view) return;
+  for (const el of [doc.body, ...doc.body.querySelectorAll<HTMLElement>("*")]) {
+    const cs = view.getComputedStyle(el);
+    if (isNearWhite(cs.backgroundColor)) el.style.setProperty("background-color", "transparent", "important");
+    if (p.dark) for (const side of SIDES) {
+      if (cs[`border${side}Width`] !== "0px" && isNearWhite(cs[`border${side}Color`], 200)) el.style.setProperty(`border-${side.toLowerCase()}-color`, p.line, "important");
+    }
+    const fixed = readableColor(cs.color, p.surface, p.text, p.min);
+    if (fixed) { el.style.setProperty("color", fixed, "important"); el.dataset.themed = ""; }
+  }
+}
 
 /** Zoom do leitor (como no Outlook): multiplica o "ajustar à largura"; fica salvo e vale para todas as mensagens. */
 const ZOOM_KEY = "posta.readerZoom";
@@ -70,26 +121,26 @@ export function hasRemoteImages(html: string) {
   return REMOTE.test(html);
 }
 
-function buildDoc(html: string, remote: boolean) {
+function buildDoc(html: string, remote: boolean, p: Palette | null) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll(STRIP).forEach((n) => n.remove());
   doc.querySelectorAll("a[target]").forEach((a) => a.removeAttribute("target"));
-  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp(remote)}"><style>${BASE_CSS}</style>`;
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp(remote)}"><style>${p ? themedCss(p) : CARD_CSS}</style>`;
   return `<!doctype html><html><head>${head}${doc.head.innerHTML}</head>${doc.body.outerHTML}</html>`;
 }
 
 /** Documentos já montados (sanitização + CSP): reabrir uma mensagem recente não refaz o parse. */
 const DOC_CACHE_MAX = 40;
 const docCache = new Map<string, string>();
-function cachedDoc(html: string, remote: boolean) {
-  const key = (remote ? "1" : "0") + html;
+function cachedDoc(html: string, remote: boolean, p: Palette | null) {
+  const key = (remote ? "1" : "0") + (p?.key ?? "") + html;
   const hit = docCache.get(key);
   if (hit !== undefined) {
     docCache.delete(key);
     docCache.set(key, hit);
     return hit;
   }
-  const doc = buildDoc(html, remote);
+  const doc = buildDoc(html, remote, p);
   docCache.set(key, doc);
   if (docCache.size > DOC_CACHE_MAX) docCache.delete(docCache.keys().next().value as string);
   return doc;
@@ -120,7 +171,12 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
   const zoomRef = useRef(userZoom);
   zoomRef.current = userZoom;
   const refit = useRef<() => void>(() => {});
-  const srcDoc = useMemo(() => cachedDoc(html, remote), [html, remote]);
+  const theme = usePalette();
+  const own = useMemo(() => keepsOwnColors(html), [html]);
+  const themed = own ? null : theme;
+  const themedRef = useRef(themed);
+  themedRef.current = themed;
+  const srcDoc = useMemo(() => cachedDoc(html, remote, themed), [html, remote, themed]);
   const ctx = useRef(onContext);
   ctx.current = onContext;
 
@@ -133,6 +189,7 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
       const doc = frame.contentDocument;
       if (!doc?.documentElement || !doc.body) return;
       observer?.disconnect();
+      if (themedRef.current && !wired.has(doc)) themeColors(doc, themedRef.current);
       // Ajusta à largura: emails de largura fixa (600–700 px) encolhem até caber, sem barra lateral; o zoom do usuário multiplica.
       const fit = () => {
         const root = doc.documentElement;
@@ -182,7 +239,7 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
   useEffect(() => refit.current(), [userZoom]);
 
   return (
-    <iframe ref={ref} className="html-body" title="Conteúdo da mensagem" sandbox="allow-same-origin"
-      srcDoc={srcDoc} style={{ height }} />
+    <iframe ref={ref} className={themed ? "html-body is-themed" : "html-body"} title="Conteúdo da mensagem" sandbox="allow-same-origin"
+      srcDoc={srcDoc} style={{ height, colorScheme: themed?.dark ? "dark" : "light" }} />
   );
 }
