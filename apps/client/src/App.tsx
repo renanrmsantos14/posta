@@ -13,13 +13,14 @@ import { newSearchId, parseSavedSearches, serializeSavedSearches, suggestName, t
 import { OutboxPane, useQueue } from "./Offline";
 import { DraftList, ScheduledList } from "./DraftLists";
 import { TodayPane } from "./TodayPane";
+import { CardTriage, type Revert } from "./CardTriage";
 import type { Digest } from "./digest";
 import { dueMessages, type DueReport } from "./sendReport";
 import { boxView, catView, parseBox, parseCat, roleOf } from "./views";
 import { Composer, type ComposeInit } from "./Composer";
 import { aliasFor, aliasLines, addrOf } from "./aliases";
 import { justSwiped, swipeProps, type SwipeAction, type SwipeDir } from "./swipe";
-import { escapeHtml, textToHtml } from "./richtext";
+import { escapeHtml, htmlToText, outgoingHtml, textToHtml } from "./richtext";
 import { Toaster, toast } from "./toast";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
@@ -191,6 +192,8 @@ export default function App() {
   const [searchDialog, setSearchDialog] = useState<SearchDialogState | null>(null);
   /** Mensagens à espera de "Escolher data e hora…" do Adiar. */
   const [snoozePick, setSnoozePick] = useState<MessageSummary[] | null>(null);
+  /** Triagem em cartões aberta: o retrato das linhas da Entrada na hora de abrir. */
+  const [triage, setTriage] = useState<Row[] | null>(null);
   const [folderDelete, setFolderDelete] = useState<{ node: FolderNode; count: number } | null>(null);
   const [folderBusy, setFolderBusy] = useState(false);
   /** Arrastar da lista para uma pasta: mensagens em arrasto e alvo sob o ponteiro. */
@@ -1207,15 +1210,17 @@ export default function App() {
   }
 
   /** Esconde até `until`; volta ao topo como não lida. Dá para desfazer logo depois. */
-  function snooze(ms: MessageSummary[], until: number) {
+  function snooze(ms: MessageSummary[], until: number): Revert | undefined {
     if (isPast(until)) { toast("Esse horário já passou. Escolha uma hora no futuro.", "error"); return; }
     const ids = ms.map((m) => m.id);
     const undo = takeOutMany(ms);
-    api.snooze(ids, until).then(refreshCounts).catch((e) => { undo(); toast(`Não foi possível adiar: ${e}`, "error"); });
-    toast(`Adiada até ${whenLabel(until)}`, "info", {
-      action: { label: "Desfazer", onClick: async () => { await api.unsnooze(ids).catch(() => {}); undo(); refreshCounts(); } },
-      duration: UNDO_MS,
-    });
+    const sent = api.snooze(ids, until).then(() => { refreshCounts(); return true; })
+      .catch((e) => { undo(); toast(`Não foi possível adiar: ${e}`, "error"); return false; });
+    let back = false;
+    /** Tira o adiamento (depois do pedido ao núcleo terminar, para não chegar antes dele). Se falhou, a mensagem já voltou. */
+    const revert = async () => { if (back) return; back = true; if (!(await sent)) return; await api.unsnooze(ids).catch(() => {}); undo(); refreshCounts(); };
+    toast(`Adiada até ${whenLabel(until)}`, "info", { action: { label: "Desfazer", onClick: () => void revert() }, duration: UNDO_MS });
+    return revert;
   }
 
   const applyPin = (ids: number[], v: boolean) => {
@@ -1350,13 +1355,15 @@ export default function App() {
   }
 
   /** Sai da lista na hora; o servidor só recebe quando o "Desfazer" expira. Ctrl+Z vale antes e depois disso. */
-  function moveOut(ms: MessageSummary[], to: Dest) {
+  function moveOut(ms: MessageSummary[], to: Dest): Revert {
     const ids = ms.map((m) => m.id);
     const origin = new Map<Role, number[]>();
     ms.forEach((m) => { if (m.role) origin.set(m.role, [...(origin.get(m.role) ?? []), m.id]); });
     const undo = takeOutMany(ms);
     ids.forEach((id) => pendingMove.current.add(id));
     let undone = false;
+    /** Depois que o servidor recebeu: move de volta para a pasta de origem. */
+    let serverBack: (() => Promise<void>) | null = null;
     const bringBack = () => { undone = true; ids.forEach((id) => pendingMove.current.delete(id)); undo(); };
     const text = typeof to !== "string" ? `Movida para ${to.label}`
       : to === "trash" ? "Movida para a Lixeira" : to === "inbox" ? "Movida para a Caixa de entrada" : to === "archive" ? "Arquivada" : `Movida para ${FOLDERS[to].label}`;
@@ -1374,11 +1381,13 @@ export default function App() {
           refreshCounts();
           // Depois do envio ao servidor, Ctrl+Z move de volta para a pasta de origem.
           dropUndo(bringBack);
-          pushUndo(label, async () => {
+          serverBack = async () => {
+            serverBack = null;
             for (const [role, list] of origin) await api.moveMany(list, role);
             await reload(listLen.current);
             refreshCounts();
-          });
+          };
+          pushUndo(label, serverBack);
         } catch (e) {
           dropUndo(bringBack);
           bringBack();
@@ -1386,6 +1395,13 @@ export default function App() {
         }
       },
     });
+    // Desfazer pela triagem: antes do envio só volta à lista; depois, move de volta no servidor.
+    return async () => {
+      if (serverBack) { const run = serverBack; dropUndo(run); await run(); return; }
+      if (undone) return;
+      dropUndo(bringBack);
+      bringBack();
+    };
   }
 
   /** Move para qualquer destino (menu e arrasto). Entre contas diferentes não dá. */
@@ -1418,14 +1434,31 @@ export default function App() {
   }
 
   /** Agrupa por destino: na pasta "Com estrela" cada mensagem pode ter um destino diferente. */
-  function moveEach(ms: MessageSummary[], dest: (m: MessageSummary) => Role) {
+  function moveEach(ms: MessageSummary[], dest: (m: MessageSummary) => Role): Revert[] {
     const groups = new Map<Role, MessageSummary[]>();
     ms.forEach((m) => groups.set(dest(m), [...(groups.get(dest(m)) ?? []), m]));
-    groups.forEach((list, to) => moveOut(list, to));
+    return [...groups].map(([to, list]) => moveOut(list, to));
   }
 
-  function archive(ms: MessageSummary[]) {
-    moveEach(ms.filter(canArchive), archiveTo);
+  function archive(ms: MessageSummary[]): Revert {
+    const reverts = moveEach(ms.filter(canArchive), archiveTo);
+    return async () => { for (const r of reverts) await r(); };
+  }
+
+  /** Resposta rápida da triagem: mesmo remetente, assunto e citação do "Responder"; o envio tem o "Desfazer" de sempre. */
+  async function quickReply(row: Row, text: string): Promise<Revert> {
+    const d = await detailOf(row.head.id).catch(() => null);
+    if (!d || !accounts?.length) { toast("Não consegui abrir a mensagem para responder", "error"); throw new Error("sem mensagem"); }
+    const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
+    const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
+    const html = outgoingHtml(textToHtml(text) + signatureFor(account) + replyHtml(d));
+    send({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: htmlToText(html), html, from: replyFrom(d, account) });
+    return archive(row.members);
+  }
+
+  function openTriage() {
+    setChecked(new Set());
+    setTriage(rows.filter((r) => r.members.some(canArchive)));
   }
 
   function remove(ms: MessageSummary[]) {
@@ -1679,7 +1712,7 @@ export default function App() {
   // ---- Atalhos (estilo Outlook + teclas simples) ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || compose || settingsOpen || update || folderDialog || searchDialog || menu || contact) return;
+      if (triage || dialog || compose || settingsOpen || update || folderDialog || searchDialog || menu || contact) return;
       if (folderDelete) {
         if (e.key === "Escape" && !folderBusy) setFolderDelete(null);
         return;
@@ -1737,6 +1770,7 @@ export default function App() {
         case "read": return void markSeen(targets, true);
         case "unread": return void markSeen(targets, false);
         case "pin": return void togglePin(targets);
+        case "triage": return folder === "inbox" && !results ? openTriage() : undefined;
         case "undo":
           return void popUndo().then((label) => toast(label ? `Desfeito: ${label}` : "Nada para desfazer", "info", { duration: 2000 }))
             .catch(() => toast("Não foi possível desfazer", "error"));
@@ -1812,7 +1846,8 @@ export default function App() {
 
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
-            tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}>{pull.indicator}</ListHead>
+            tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
+            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
@@ -1943,6 +1978,11 @@ export default function App() {
       )}
       {folderDialog && (
         <FolderDialog state={folderDialog} accounts={accounts ?? []} folders={userFolders} onSubmit={submitFolder} onClose={() => setFolderDialog(null)} />
+      )}
+      {triage && (
+        <CardTriage rows={triage} acct={(id) => acctMeta.get(id)} multi={multi} presets={() => whenPresets(Math.floor(Date.now() / 1000))}
+          onArchive={(r) => archive(r.members)} onSnooze={(r, at) => snooze(r.members, at)} onQuickReply={quickReply}
+          onFullReply={(r) => void act("reply", r.head.id)} onClose={() => setTriage(null)} />
       )}
       {snoozePick && <WhenDialog title="Adiar até…" confirm="Adiar" onPick={(at) => snooze(snoozePick, at)} onClose={() => setSnoozePick(null)} />}
       {searchDialog && <SearchDialog state={searchDialog} onSubmit={submitSearch} onClose={() => setSearchDialog(null)} />}

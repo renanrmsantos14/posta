@@ -1,4 +1,4 @@
-import { Archive, Clock, EnvelopeSimple, EnvelopeSimpleOpen, PushPin, Star, Trash, X } from "@phosphor-icons/react";
+import { Archive, Cards, Clock, EnvelopeSimple, EnvelopeSimpleOpen, PushPin, Star, Trash, X } from "@phosphor-icons/react";
 import type { Category, MessageSummary } from "./api";
 import { CategoryPicker } from "./Categories";
 import { WhenMenu } from "./WhenMenu";
@@ -11,6 +11,7 @@ export function ListHead(p: {
   title: string; /** Conta/escopo antes do título: `Apelido › Pasta`. */ scope?: { label: string; color?: string };
   tabsOn: boolean; tab: Tab; unread: { focused: number; other: number }; onTab: (t: Tab) => void;
   /** Indicador do puxar para sincronizar, preso à borda de baixo do título. */ children?: React.ReactNode;
+  /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
 }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -29,6 +30,11 @@ export function ListHead(p: {
         )}
         {p.title}
       </h2>
+      {p.onTriage && (
+        <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
+          <Cards size={15} weight="duotone" aria-hidden />Triagem
+        </button>
+      )}
       {p.tabsOn && (
         <div className="focus-tabs" role="tablist" aria-label="Foco e Outros" onKeyDown={onKey}>
           <button type="button" role="tab" id="tab-focused" aria-selected={p.tab === "focused"} tabIndex={p.tab === "focused" ? 0 : -1} onClick={() => p.onTab("focused")}>
