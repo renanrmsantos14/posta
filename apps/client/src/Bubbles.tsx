@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ShieldWarning } from "@phosphor-icons/react";
 import { addrOf } from "./aliases";
 import { Attachments } from "./Attachments";
-import { dropImageMarks, freshImages, linkParts, splitSignatures } from "./bubbles";
+import { dropImageMarks, freshImages, linkParts, splitSignatures } from "./bubbleText";
 import { fmtLong, shortDate } from "./dates";
 import { openLink } from "./HtmlBody";
 import { suspiciousSender } from "./phishing";
