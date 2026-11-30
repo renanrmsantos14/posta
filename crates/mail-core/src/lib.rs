@@ -12,6 +12,7 @@ pub mod session;
 pub mod setup;
 pub mod search;
 pub mod outbox;
+pub mod radar;
 pub mod send;
 pub mod store;
 pub mod threads;

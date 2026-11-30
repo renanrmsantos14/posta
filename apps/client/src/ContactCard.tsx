@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, EnvelopeSimple, MagnifyingGlass, NotePencil } from "@phosphor-icons/react";
+import { copyText } from "./format";
 import { toast } from "./toast";
 
 export interface ContactState { x: number; y: number; name: string; addr: string }
@@ -14,18 +15,7 @@ export function parseContact(raw: string): { name: string; addr: string } {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const t = document.createElement("textarea");
-    t.value = text;
-    t.style.position = "fixed";
-    t.style.opacity = "0";
-    document.body.appendChild(t);
-    t.select();
-    document.execCommand("copy");
-    t.remove();
-  }
+  await copyText(text).catch(() => {});
   toast("Endereço copiado", "success", { duration: 1800 });
 }
 

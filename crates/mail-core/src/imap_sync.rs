@@ -266,17 +266,20 @@ pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_da
             attachments::inline_cids(m, html)
         })
         .unwrap_or_default();
+    let date = msg.as_ref().and_then(|m| m.date()).map(|d| d.to_timestamp()).unwrap_or(fallback_date);
+    let body = msg.as_ref().map(body_text).unwrap_or_default();
+    // Radar de contas: boleto ou Pix no corpo ou nos PDFs. O que eu mesmo mandei não é cobrança para mim.
+    let bills = match &msg {
+        Some(m) if !from_addr.eq_ignore_ascii_case(own_addr) => crate::radar::scan_message(m, &body, date),
+        _ => Vec::new(),
+    };
     NewMessage {
         uid,
         from_name: from.and_then(|f| f.name()).unwrap_or_default().to_string(),
         from_addr,
         subject: msg.as_ref().and_then(|m| m.subject()).unwrap_or_default().to_string(),
-        date: msg
-            .as_ref()
-            .and_then(|m| m.date())
-            .map(|d| d.to_timestamp())
-            .unwrap_or(fallback_date),
-        body_text: msg.as_ref().map(body_text).unwrap_or_default(),
+        date,
+        body_text: body,
         body_html: html.clone(),
         attachments: msg.as_ref().map(|m| attachments::list(m, &html)).unwrap_or_default(),
         seen,
@@ -301,6 +304,7 @@ pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_da
         header_only: false,
         importance: msg.as_ref().map(importance_of).unwrap_or(0),
         unsub: crate::unsubscribe::header_lines(raw),
+        bills,
     }
 }
 

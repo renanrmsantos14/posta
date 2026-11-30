@@ -1703,6 +1703,31 @@ async fn daily_digest(app: AppHandle) -> CmdResult<mail_core::digest::Digest> {
     .await
 }
 
+// ---- Radar de contas: boletos e Pix detectados nos e-mails ----
+
+/// Contas a pagar detectadas (só lê o banco local).
+#[tauri::command]
+async fn radar_bills(app: AppHandle) -> CmdResult<mail_core::radar::db::Radar> {
+    blocking(app, move |state| state.store.lk().radar_list(now_ts()).map_err(err)).await
+}
+
+/// `status`: "paga", "ignorada" ou "aberta" (desfazer).
+#[tauri::command]
+async fn radar_set_status(app: AppHandle, id: i64, status: String) -> CmdResult<()> {
+    blocking(app, move |state| state.store.lk().radar_set_status(id, &status, now_ts()).map_err(err)).await
+}
+
+/// Destino do "Mandar para o RenanCash". Por enquanto só a simulação: nada sai da máquina.
+fn cash_sink() -> &'static dyn mail_core::radar::cash::CashSink {
+    static SIM: std::sync::OnceLock<mail_core::radar::cash::SimulatedCash> = std::sync::OnceLock::new();
+    SIM.get_or_init(Default::default)
+}
+
+#[tauri::command]
+async fn radar_send_cash(app: AppHandle, id: i64) -> CmdResult<mail_core::radar::cash::CashSent> {
+    blocking(app, move |state| state.store.lk().radar_send_cash(id, cash_sink(), now_ts()).map_err(err)).await
+}
+
 #[derive(Serialize)]
 struct ScheduledEdit {
     id: String,
@@ -1952,6 +1977,9 @@ pub fn run() {
             schedule_send,
             list_scheduled,
             daily_digest,
+            radar_bills,
+            radar_set_status,
+            radar_send_cash,
             take_scheduled,
             retry_scheduled
         ]))

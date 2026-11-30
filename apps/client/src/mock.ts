@@ -2,6 +2,7 @@
 import type { RulesReport, Account, CheckFailure, CheckStep, Detection, FailKind, Contact, Draft, FlushReport, MailDelta, MessagePage, OutboxItem, QueueStatus, Provider, OauthConfig, OauthConfigView, MessageDetail, MessageSummary, NewAccount, Unsubscribe, OutAttachment, Role, ScheduledEdit, SendReport, Settings, StoredDraft, SyncResult, UnreadAll, UserFolder, View, DragFiles, FolderUnread } from "./api";
 import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
+import { todayIso, type Bill, type BillStatus, type CashSent, type Radar } from "./radar";
 import { parseBox, parseCat } from "./views";
 
 const now = Math.floor(Date.now() / 1000);
@@ -326,6 +327,30 @@ setInterval(() => {
 }, 2000);
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Radar de contas: e-mails e códigos FICTÍCIOS (linhas digitáveis e Pix gerados para teste, com DV/CRC válidos).
+const D = 86_400_000;
+const dueIn = (days: number) => todayIso(new Date(Date.now() + days * D));
+const billSeed: [string, string, string, string, Omit<Bill, "id" | "account" | "from_name" | "from_addr" | "subject" | "received" | "status" | "cash_ref" | "message">, number][] = [
+  ["Administradora Exemplo", "cobranca@adm-exemplo.invalid", "Boleto do condomínio: dezembro", "Segue o boleto do condomínio de dezembro (fictício).",
+    { kind: "boleto", code: "34191090080001234567489012345677916510000099860", pix: null, amount: 99_860, due: dueIn(5), payee: "Condomínio Exemplo (fictício)", bank: "341", bank_name: "Itaú" }, 6],
+  ["Fibra Exemplo", "fatura@fibra-exemplo.invalid", "Sua fatura de internet chegou", "Valor R$ 99,90. Pague com Pix copia e cola (fictício).",
+    { kind: "pix", code: "00020126580014br.gov.bcb.pix01361b2c3d4e-0000-4000-8000-000000000001520400005303986540599.905802BR5918Fibra Exemplo Ltda6009SAO PAULO62070503***6304B5E7", pix: null, amount: 9_990, due: dueIn(2), payee: "Fibra Exemplo Ltda", bank: null, bank_name: null }, 30],
+  ["Energia Exemplo", "conta@energia-exemplo.invalid", "Conta de luz: novembro", "Sua conta de luz de R$ 186,40 (fictícia).",
+    { kind: "convenio", code: "836400000011864000012020612010000000000123450009", pix: null, amount: 18_640, due: dueIn(-1), payee: "Energia Exemplo S.A. (fictícia)", bank: null, bank_name: null }, 72],
+  ["Escola Exemplo", "financeiro@escola-exemplo.invalid", "Mensalidade de dezembro", "Boleto e Pix da mensalidade (fictícios).",
+    { kind: "boleto", code: "23790000090000000000000000543215116610000045000", pix: "00020126580014br.gov.bcb.pix01361b2c3d4e-0000-4000-8000-0000000000025204000053039865406450.005802BR5914Escola Exemplo6006RECIFE62070503***6304F072", amount: 45_000, due: dueIn(15), payee: "Escola Exemplo", bank: "237", bank_name: "Bradesco" }, 20],
+];
+let bills: Bill[] = billSeed.map(([from_name, from_addr, subject, body, b, hoursAgo], i) => {
+  const id = 7000 + i;
+  messages.unshift({
+    id, account: accounts[0].id, uid: id, from_name, from_addr, subject, date: now - hoursAgo * H, snippet: body, body_text: body, body_html: "",
+    seen: i > 1, flagged: false, importance: 0, reply_addr: from_addr, attachments: [], to_addrs: "renan@exemplo.com", cc_addrs: "", role: "inbox", thread_id: 0,
+  });
+  return { ...b, id: i + 1, account: accounts[0].id, from_name, from_addr, subject, received: now - hoursAgo * H, status: "aberta", cash_ref: null, message: id };
+});
+messages.sort((a, b) => b.date - a.date);
+
 
 // Rede simulada: no console do navegador, `__mockOffline(true)` liga o modo offline (ações entram na fila).
 let offline = false;
@@ -688,6 +713,25 @@ export const mockApi = {
     if (draft.to.includes("erro")) throw "endereço inválido";
     const item: ScheduledItem = { id, account: draft.account, send_at: sendAt, status: "pending", error: "", attempts: 0, to: draft.to, subject: draft.subject };
     scheduled = [...scheduled.filter((s) => s.item.id !== id), { item, draft }];
+  },
+  async radarBills(): Promise<Radar> {
+    await wait(80);
+    // Mesma janela do núcleo (`radar_list`): vencidas há até 30 dias, a semana (7) e o depois (até 60).
+    const inWindow = (b: Bill) => !b.due || (b.due >= dueIn(-30) && b.due <= dueIn(60));
+    const open = bills.filter((b) => b.status === "aberta" && inWindow(b)).sort((a, b) => (a.due ?? "9") < (b.due ?? "9") ? -1 : 1);
+    const week = open.filter((b) => !b.due || b.due <= dueIn(7));
+    const later = open.filter((b) => !week.includes(b));
+    const sum = (l: Bill[]) => l.reduce((t, b) => t + (b.amount ?? 0), 0);
+    return { week, later, week_total: sum(week), later_total: sum(later) };
+  },
+  async radarSetStatus(id: number, status: BillStatus): Promise<void> {
+    bills = bills.map((b) => (b.id === id ? { ...b, status } : b));
+  },
+  async radarSendCash(id: number): Promise<CashSent> {
+    await wait(200);
+    const reference = `sim-${id.toString(16).padStart(16, "0")}`;
+    bills = bills.map((b) => (b.id === id ? { ...b, cash_ref: reference } : b));
+    return { reference, simulated: true };
   },
   async dailyDigest(): Promise<Digest> {
     await wait(120);
