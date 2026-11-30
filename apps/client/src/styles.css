@@ -402,6 +402,8 @@ kbd {
   font: 500 12px/1 var(--num); font-feature-settings: "tnum"; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .zoom-pct:hover { background: var(--hover); color: var(--strong); } }
 .html-body { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--r8); background: #fff; color-scheme: light; }
+/* Sem fundo próprio: o e-mail é texto do leitor, sem cartão (HtmlBody aplica as cores do tema dentro do iframe). */
+.html-body.is-themed { border: 0; border-radius: 0; background: transparent; }
 .img-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r8); background: var(--yellow-bg);
   color: var(--text); font-size: 13px; }
@@ -1309,7 +1311,8 @@ button.scope-chip { cursor: pointer; }
 .contact-link { padding: 0; border: 0; border-radius: var(--r4); background: transparent; font: inherit; font-weight: 600; color: var(--strong); text-align: left; cursor: pointer; }
 .contact-link:hover { text-decoration: underline; }
 .meta-id { min-width: 0; }
-.meta:has(~ .meta-to) { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 0; }
+/* Também dentro do fio: `.thread-msg[data-current] .meta` é mais específico e deixava 52 px entre o remetente e o "Para". */
+.meta:has(~ .meta-to), .thread-msg[data-current] .meta:has(~ .meta-to) { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 0; }
 .meta-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 6px; font-size: 13px; }
 .meta-to:not(:has(~ .meta-to)) { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .meta-to-label { color: var(--muted); margin-right: 2px; }
