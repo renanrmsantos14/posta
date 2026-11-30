@@ -1,7 +1,7 @@
 // Rodar: pnpm --filter client test (Node 22.18+ lê .ts direto). Textos fictícios.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dropImageMarks, freshImages, linkParts, splitSignatures } from "./bubbles.ts";
+import { dropImageMarks, freshImages, linkParts, splitSignatures } from "./bubbleText.ts";
 
 const SIG = "Fernanda Lopes\nCoordenação de Eventos · Aurora Eventos\n(11) 5555-0100";
 const msg = (id, from, text) => ({ id, from, text });

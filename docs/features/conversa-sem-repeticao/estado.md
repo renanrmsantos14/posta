@@ -1,8 +1,8 @@
 # Conversa sem repetição
 
 - Nível: 2 (núcleo + UI + coluna nova no cache SQLite local; sem dado real em risco: o cache é recriável)
-- Etapa: 7 de 7 Entrega (merge autorizado pelo Renan em 30/11)
-- Próximo passo: merge do PR #83 (o release.yml publica) · sozinho
+- Etapa: 7 de 7 Entrega (PR #83 mergeado em 30/11; v0.1.48 saiu sem Windows)
+- Próximo passo: merge da correção do build do Windows (`bubbles.ts` → `bubbleText.ts`) e conferir `latest.json` com `windows-x86_64-nsis` · sozinho
 - Branch e PR: t3/conversa-sem-repeticao (base origin/master) · PR #83 em rascunho (https://github.com/renanrmsantos14/posta/pull/83)
 - Protótipo: sem protótipo (segue o visual do fio dobrável atual)
 - Go: 30/11/2026 01:02, delegado pela thread orquestradora (ideia escolhida pelo Renan, trabalho autônomo de madrugada; PR só em rascunho)
@@ -35,7 +35,7 @@
 | 2 | Cache no `store.rs` | 1 | abrir grava `fresh`/`fresh_rev`; 2ª abertura lê do banco; `set_body` invalida; só-cabeçalho não calcula | testes `corte_de_citacao_*`, `so_cabecalho_*`; suíte toda verde | 4 | passou |
 | 3 | Bolhas + interruptor na UI | 2 | fio de cotação com 8 respostas → bolhas só com o texto novo; "ver citação" mostra o original | vite (modo mock) + playwright: 8 bolhas, 4 minhas, intercalada inteira, desligar volta ao fio, outra conversa começa desligada, console limpo; altura do leitor 7979 px → 1616 px; prints em `prints/`; `pnpm --filter client test` 21/21 | 4 (dev server, dados fictícios) | passou |
 
-| 4 | Bolhas para anexo, imagem e texto longo | 3 | fio fictício "Vistoria do apartamento 52" (foto, texto longo com link, 3 anexos, resposta só com anexo) → foto só na 1ª bolha, "Ler tudo"/"Mostrar menos", chips com ícone, "Ver original" rola até a mensagem | vite (mock) + playwright 17/17; cotação ainda com 8 bolhas; `bubbles.test.mjs` 13/13; cargo 254/254; tsc limpo; prints `prints/bolhas2-*.png` | 4 (dev server, dados fictícios) | passou |
+| 4 | Bolhas para anexo, imagem e texto longo | 3 | fio fictício "Vistoria do apartamento 52" (foto, texto longo com link, 3 anexos, resposta só com anexo) → foto só na 1ª bolha, "Ler tudo"/"Mostrar menos", chips com ícone, "Ver original" rola até a mensagem | vite (mock) + playwright 17/17; cotação ainda com 8 bolhas; `bubbleText.test.mjs` 13/13; cargo 254/254; tsc limpo; prints `prints/bolhas2-*.png` | 4 (dev server, dados fictícios) | passou |
 
 ## Pendências e fora de escopo
 - Logo de assinatura de quem escreve uma vez só aparece como imagem (heurística precisa de 2 mensagens).
@@ -58,3 +58,6 @@ Veredito: aprovado com ressalvas. Console 0 erros; 1280x800 e 390x844 sem rolage
 - 2ª rodada (bolhas para todos os casos): /simplify em 3 passadas (openLink único, memo, Map do logo, corte sem regex gulosa), code-review high achou 7 e corrigiu 5 (bolhas sem corpo ao trocar a mensagem no mesmo fio; texto curto esmaecido; imagem só citada aparecia como nova; parêntese em link; `data-src`).
 - Um `str.replace` com trecho vazio em Python multiplicou o App.tsx (1,6 mi de linhas); recuperado sem perda. Trava: conferir `assert old in s and old` antes de substituir.
 - Gerar o mock por script com datas fixas evitou citações com datas incoerentes.
+
+## Armadilha: nome de arquivo só com maiúscula diferente (30/11/2026 08:26)
+- `Bubbles.tsx` e `bubbles.ts` são o mesmo arquivo no Windows: o build do Windows do release v0.1.48 falhou (TS1261) e o `latest.json` saiu só com Linux, então o v0.1.47 no Windows mostrava "None of the fallback platforms … were found". Corrigido renomeando para `bubbleText.ts`. Antes de criar arquivo, confira `git ls-files | awk '{print tolower($0)}' | sort | uniq -d` vazio.
