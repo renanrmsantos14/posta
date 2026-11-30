@@ -1,16 +1,16 @@
 // Painel de leitura: cabeçalho, destinatários (com cartão de contato), anexos, corpo (HtmlBody) e a conversa dobrável.
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, Paperclip, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
-import { HtmlBody, ZoomControls, hasRemoteImages, openExternal } from "./HtmlBody";
+import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
+import { HtmlBody, ZoomControls, hasRemoteImages, openLink } from "./HtmlBody";
 import { PageLayout } from "./layout/primitives";
 import { parseContact } from "./ContactCard";
 import { addrOf } from "./aliases";
 import { fmtLong, shortDate } from "./dates";
-import { fmtSize } from "./format";
 import { suspiciousSender } from "./phishing";
 import { api, type Attachment, type MessageDetail, type MessageSummary, type Unsubscribe } from "./api";
 import { ImportanceMark } from "./ImportanceMark";
 import { Bubbles } from "./Bubbles";
+import { Attachments } from "./Attachments";
 import { toast } from "./toast";
 
 export const splitAddrs = (v: string) => v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
@@ -41,6 +41,8 @@ export interface ReaderPaneProps {
   /** Conversa em bolhas (só o texto novo); só vale com `threaded`, e o interruptor é por conversa. */
   bubbles: boolean;
   onBubbles: (on: boolean) => void;
+  /** "Ver original" numa bolha: desliga as bolhas e abre essa mensagem na conversa completa. */
+  onOriginal: (id: number) => void;
   /** Meus endereços (contas e aliases, minúsculos), para alinhar minhas bolhas à direita. */
   own: Set<string>;
   full: boolean;
@@ -112,7 +114,7 @@ function UnsubscribeBar({ id }: { id: number }) {
   };
   const start = () => {
     if (offer.one_click) void run("one-click");
-    else if (offer.url) openExternal(offer.url).catch((e) => toast(`Não foi possível abrir o link: ${String(e)}`, "error"));
+    else if (offer.url) openLink(offer.url);
     else setConfirm(true);
   };
   return (
@@ -175,19 +177,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
       {!p.threaded && d.id === p.selectedId && p.mobileActions}
       {!fold && <UnsubscribeBar id={d.id} />}
       {d.attachments.length > 0 && (
-        <ul className="attachments" aria-label="Anexos">
-          {d.attachments.map((a) => (
-            <li key={a.index}>
-              <button type="button" className="chip attachment" disabled={p.savingAtt === `${d.id}:${a.index}`}
-                title={`Salvar e abrir ${a.name}`} onClick={() => p.onSaveAttachment(d.id, a)}
-                onPointerDown={(e) => p.onDragAttachment(e, d.id, a)}>
-                <Paperclip size={14} weight="bold" aria-hidden />
-                <span className="chip-name">{a.name}</span>
-                <span className="chip-size">{fmtSize(a.size)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Attachments id={d.id} attachments={d.attachments} saving={p.savingAtt} onSave={p.onSaveAttachment} onDrag={p.onDragAttachment} />
       )}
       {d.body_html ? (
         <>
@@ -239,14 +229,14 @@ export function ReaderPane(p: ReaderPaneProps) {
               </div>
             )}
             {p.bubbles ? (
-              <Bubbles thread={p.thread} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
-                bodyOf={(id) => (id === p.detail!.id ? p.detail! : p.bodies[id])} />
+              <Bubbles thread={p.thread} current={p.detail} bodies={p.bodies} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
+                onDragAttachment={p.onDragAttachment} onOriginal={p.onOriginal} />
             ) : p.threaded ? (
               <div className="thread">
                 {p.thread.map((t) => {
                   const d = t.id === p.detail!.id ? p.detail : p.bodies[t.id];
                   if (d && (t.id === p.detail!.id || p.expanded.has(t.id))) {
-                    return <section key={t.id} className="thread-msg" data-current={t.id === p.detail!.id || undefined}><MessageView d={d} fold={t.id !== p.detail!.id} p={p} /></section>;
+                    return <section key={t.id} id={`msg-${t.id}`} className="thread-msg" data-current={t.id === p.detail!.id || undefined}><MessageView d={d} fold={t.id !== p.detail!.id} p={p} /></section>;
                   }
                   return (
                     <button key={t.id} type="button" className="thread-fold" data-unread={!t.seen || undefined} aria-expanded="false"
