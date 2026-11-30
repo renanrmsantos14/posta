@@ -4,6 +4,7 @@ import { mockApi } from "./mock";
 import { parseBox, parseCat } from "./views";
 import type { Rule, ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
+import type { BillStatus, CashSent, Radar } from "./radar";
 
 /** Resultado de aplicar regras à Entrada. */
 export interface RulesReport {
@@ -337,6 +338,9 @@ export const api = isTauri
       scheduleSend: (id: string, sendAt: number, draft: Draft) => invoke<void>("schedule_send", { id, sendAt, draft }),
       listScheduled: () => invoke<ScheduledItem[]>("list_scheduled"),
       dailyDigest: () => invoke<Digest>("daily_digest"),
+      radarBills: () => invoke<Radar>("radar_bills"),
+      radarSetStatus: (id: number, status: BillStatus) => invoke<void>("radar_set_status", { id, status }),
+      radarSendCash: (id: number) => invoke<CashSent>("radar_send_cash", { id }),
       takeScheduled: (id: string) => invoke<ScheduledEdit | null>("take_scheduled", { id }),
       retryScheduled: (id: string) => invoke<boolean>("retry_scheduled", { id }),
       thread: (id: number) => invoke<MessageSummary[]>("thread_messages", { id }),

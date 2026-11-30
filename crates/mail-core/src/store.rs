@@ -178,7 +178,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0006;
+const SCHEMA_REV: i32 = 0x5054_0007;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -210,6 +210,8 @@ pub struct NewMessage {
     pub importance: i8,
     /// Linhas `List-Unsubscribe*` (`unsubscribe::header_lines`); `None` quando o cabeçalho veio cortado.
     pub unsub: Option<String>,
+    /// Boletos e Pix achados no corpo e nos PDFs anexados (radar de contas); vão para `contas_detectadas`.
+    pub bills: Vec<crate::radar::Found>,
 }
 
 /// O que é preciso para responder mantendo a conversa agrupada.
@@ -649,6 +651,7 @@ impl Store {
         // Funde segmentos do índice só quando há 16 deles (padrão 4): a carga inicial paga bem menos merges.
         conn.execute("INSERT INTO messages_fts (messages_fts, rank) VALUES ('automerge', 16)", [])?;
         conn.execute_batch(SCHEMA)?;
+        conn.execute_batch(crate::radar::db::SQL)?;
         let store = Self { conn };
         store.migrate()?;
         store.conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -730,6 +733,11 @@ impl Store {
         let contacts_empty: bool = self.conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM contacts)", [], |r| r.get(0))?;
         if contacts_empty {
             self.backfill_contacts()?;
+        }
+        let bills_empty: bool = self.conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM contas_detectadas)", [], |r| r.get(0))?;
+        if bills_empty {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+            self.radar_backfill(now)?;
         }
         let pending: Vec<String> = {
             let mut st = self.conn.prepare("SELECT DISTINCT account FROM messages WHERE thread_id = 0")?;
@@ -971,6 +979,7 @@ impl Store {
                 }
                 let id = tx.last_insert_rowid();
                 ids.push(id);
+                crate::radar::db::record(&tx, account, mailbox, m)?;
                 for r in m.refs.split_whitespace() {
                     refs.execute(params![id, account, r])?;
                 }
@@ -1026,6 +1035,7 @@ impl Store {
                 m.unsub
             ],
         )?;
+        crate::radar::db::record(&self.conn, account, mailbox, m)?;
         Ok(Some(id))
     }
 
@@ -1767,6 +1777,7 @@ impl Store {
             "DELETE FROM pins WHERE account = ?1",
             "DELETE FROM scheduled WHERE account = ?1",
             "DELETE FROM vacation_replied WHERE account = ?1",
+            "DELETE FROM contas_detectadas WHERE account = ?1",
             "DELETE FROM settings WHERE key = 'signature:' || ?1",
         ] {
             tx.execute(sql, params![account])?;

@@ -13,6 +13,7 @@ import { newSearchId, parseSavedSearches, serializeSavedSearches, suggestName, t
 import { OutboxPane, useQueue } from "./Offline";
 import { DraftList, ScheduledList } from "./DraftLists";
 import { TodayPane } from "./TodayPane";
+import { BillsRadar } from "./BillsRadar";
 import type { Digest } from "./digest";
 import { dueMessages, type DueReport } from "./sendReport";
 import { boxView, catView, parseBox, parseCat, roleOf } from "./views";
@@ -136,6 +137,9 @@ export default function App() {
   /** Cascata só na primeira abertura; buscas e atualizações trocam a lista sem animar. */
   const [intro, setIntro] = useState(true);
   const [folder, setFolder] = useState<View>("inbox");
+  /** Recarrega o radar de contas quando chega ou muda e-mail. */
+  const [radarKey, setRadarKey] = useState(0);
+  const bumpRadar = () => setRadarKey((k) => k + 1);
   const [folderList, setFolderList] = useState<(Role | "starred")[]>(["inbox", "starred"]);
   /** Janela da pasta atual no servidor e total que o servidor informou. */
   const [keep, setKeep] = useState(KEEP);
@@ -477,6 +481,7 @@ export default function App() {
   // IDLE no backend: avisa na hora que algo mudou na caixa de entrada.
   const onMailChanged = useRef(async (_fetched: number) => {});
   onMailChanged.current = async (fetched: number) => {
+    bumpRadar();
     api.folders().then((r) => setFolderList(withStarred(r))).catch(() => {});
     refreshScheduled();
     if (showToday) refreshDigest();
@@ -520,6 +525,7 @@ export default function App() {
   const lastDelta = useRef(0);
   const onDelta = useRef((_d: MailDelta) => {});
   onDelta.current = (d: MailDelta) => {
+    if (d.inserted.length > 0) bumpRadar();
     if (showToday) refreshDigest();
     if (!roleOf(folderRef.current)) return;
     lastDelta.current = Date.now();
@@ -1767,6 +1773,8 @@ export default function App() {
   );
 
   const inList = !showDrafts && !showScheduled && !showToday;
+  /** Radar de contas: no Hoje e na caixa de entrada (ou Todas), fora da busca. */
+  const showRadar = showToday || (inList && !results && (folder === "inbox" || folder === "all"));
   /** Rascunhos, Agendados e Caixa de saída são de todas as contas: abrem sem conta ativa. */
   const inAll = (run: () => void) => () => { setAccountFilter(null); run(); };
   /** A mesma Rail serve de barra lateral (desktop) e de gaveta (celular). */
@@ -1813,6 +1821,9 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}>{pull.indicator}</ListHead>
+          {showRadar && (
+            <BillsRadar refreshKey={radarKey} onOpen={(id) => { void select(id); if (pane === "off") setFull(true); }} />
+          )}
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
