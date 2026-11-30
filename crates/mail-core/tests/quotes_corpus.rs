@@ -85,6 +85,13 @@ fn outlook_html_pt() {
     assert_eq!(cut_html(h).as_deref(), Some("Pode emitir a nota."));
 }
 
+#[test]
+fn texto_colado_no_blockquote_fica() {
+    let h = r#"<div>Oi</div>Fechado, pode emitir.<blockquote type="cite"><div>Em 10/11/2026 09:12, Bruno escreveu:</div>Velho</blockquote>"#;
+    let f = cut_html(h).expect("corta");
+    assert!(f.contains("Fechado, pode emitir.") && !f.contains("Velho"), "{f:?}");
+}
+
 // ---- Casos em que o corte NÃO pode acontecer (mostra tudo) ----
 
 #[test]
@@ -160,4 +167,17 @@ fn parte_texto_intercalada_vence_o_html() {
     let t = "Respostas no meio.\n\nOn Mon, Nov 10, 2026 at 9:12 AM Bruno wrote:\n> Deadline?\nThe 16th.\n";
     let h = r#"<div>Respostas no meio.</div><div class="gmail_quote"><blockquote class="gmail_quote">Deadline?</blockquote></div>"#;
     assert_eq!(fresh_text("Re: x", t, h), None);
+}
+
+/// A conversa de cotação do mock da UI (`apps/client/src/mock-cotacao.json`) traz o `fresh` esperado: o print
+/// do modo navegador mostra exatamente o que este corte produz.
+#[test]
+fn mock_cotacao_da_ui_bate_com_o_corte() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/client/src/mock-cotacao.json");
+    let all: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(all.len(), 8);
+    for (i, m) in all.iter().enumerate() {
+        let got = fresh_text("RES: Cotação: transfer de 12 executivos em 05/12", m["body_text"].as_str().unwrap(), "");
+        assert_eq!(got.as_deref(), m["fresh"].as_str(), "mensagem {i}");
+    }
 }

@@ -3,6 +3,7 @@ import type { RulesReport, Account, CheckFailure, CheckStep, Detection, FailKind
 import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
 import { parseBox, parseCat } from "./views";
+import cotacao from "./mock-cotacao.json";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -133,9 +134,20 @@ thread(1102, accounts[0].id, "sent", 1100, "Re: Planta e orçamento da sala de r
 thread(1103, accounts[0].id, "inbox", 1100, "Re: Planta e orçamento da sala de reunião", MARINA, "Fechado, o prazo é dia 16. Estou revisando a iluminação e já te envio a versão final.", 6, true, "renan@exemplo.com");
 const HELENA: [string, string] = ["Helena Bastos", "helena@cliente-alfa.com.br"];
 const CONTATO = "contato@betinhos.com.br";
+const FERNANDA = "fernanda@aurora.exemplo.com.br";
 thread(2001, second, "inbox", 2001, "Transfer aeroporto: sexta às 18h", HELENA, "Preciso de um transfer de Congonhas para o hotel na sexta, 18h, para 2 passageiros.", 22, true, CONTATO);
 thread(2002, second, "sent", 2001, "Re: Transfer aeroporto: sexta às 18h", ["Betinhos", CONTATO], "Olá, Helena! Confirmado: sedan executivo, motorista com placa de recepção. Valor R$ 280,00.", 21, true, HELENA[1]);
 thread(2003, second, "inbox", 2001, "RES: Transfer aeroporto: sexta às 18h", HELENA, "Perfeito. Pode incluir também a volta no domingo, às 16h?", 3, false, CONTATO);
+// Cotação com 8 respostas e a citação acumulada (gerada por scripts/mock-cotacao.py; o `fresh` é conferido pelo teste do mail-core).
+cotacao.forEach((c, i) => {
+  const id = 2101 + i;
+  messages.push({
+    id, account: second, uid: id, from_name: c.from[0], from_addr: c.from[1], date: c.date,
+    subject: i ? "RES: Cotação: transfer de 12 executivos em 05/12" : "Cotação: transfer de 12 executivos em 05/12",
+    snippet: (c.fresh ?? c.body_text).slice(0, 200), body_text: c.body_text, fresh: c.fresh, body_html: "", seen: true, flagged: false,
+    reply_addr: c.from[1], attachments: i === cotacao.length - 1 ? [{ name: "nota-fiscal-aurora.pdf", mime: "application/pdf", size: 48213, index: 2 }] : [], to_addrs: c.mine ? FERNANDA : CONTATO, cc_addrs: "", role: c.mine ? "sent" : "inbox", thread_id: 2100,
+  });
+});
 thread(2004, second, "inbox", 0, "Renovação do seguro frota", ["Porto Seguro", "frota@portoseguro.com.br"], "A renovação da apólice da frota vence em 30 dias. Veja as condições no anexo.", 8, false, CONTATO);
 thread(2005, second, "inbox", 0, "Nota fiscal de combustível", ["Posto Ipiranga", "nf@postoipiranga.com.br"], "Sua nota fiscal de combustível de outubro está disponível.", 52, true, CONTATO);
 

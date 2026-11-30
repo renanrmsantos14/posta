@@ -1,6 +1,6 @@
 // Painel de leitura: cabeçalho, destinatários (com cartão de contato), anexos, corpo (HtmlBody) e a conversa dobrável.
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, Paperclip, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, Paperclip, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { HtmlBody, ZoomControls, hasRemoteImages, openExternal } from "./HtmlBody";
 import { PageLayout } from "./layout/primitives";
 import { parseContact } from "./ContactCard";
@@ -10,6 +10,7 @@ import { fmtSize } from "./format";
 import { suspiciousSender } from "./phishing";
 import { api, type Attachment, type MessageDetail, type MessageSummary, type Unsubscribe } from "./api";
 import { ImportanceMark } from "./ImportanceMark";
+import { Bubbles } from "./Bubbles";
 import { toast } from "./toast";
 
 export const splitAddrs = (v: string) => v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
@@ -37,6 +38,11 @@ export interface ReaderPaneProps {
   thread: MessageSummary[];
   bodies: Record<number, MessageDetail>;
   expanded: Set<number>;
+  /** Conversa em bolhas (só o texto novo); só vale com `threaded`, e o interruptor é por conversa. */
+  bubbles: boolean;
+  onBubbles: (on: boolean) => void;
+  /** Meus endereços (contas e aliases, minúsculos), para alinhar minhas bolhas à direita. */
+  own: Set<string>;
   full: boolean;
   viaKeyboard: boolean;
   folderLabel: string;
@@ -224,7 +230,18 @@ export function ReaderPane(p: ReaderPaneProps) {
             </button>
             <h1><ImportanceMark value={p.detail.importance} />{p.detail.subject || "(sem assunto)"}</h1>
             {p.threaded && p.mobileActions}
-            {p.threaded ? (
+            {p.threaded && (
+              <div className="thread-bar">
+                <button type="button" className="btn ghost small" aria-pressed={p.bubbles} onClick={() => p.onBubbles(!p.bubbles)}
+                  title="Mostrar só o texto novo de cada mensagem, sem citações e assinaturas repetidas">
+                  <ChatsCircle size={14} weight={p.bubbles ? "fill" : "bold"} aria-hidden /> Só o texto novo
+                </button>
+              </div>
+            )}
+            {p.bubbles ? (
+              <Bubbles thread={p.thread} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
+                bodyOf={(id) => (id === p.detail!.id ? p.detail! : p.bodies[id])} />
+            ) : p.threaded ? (
               <div className="thread">
                 {p.thread.map((t) => {
                   const d = t.id === p.detail!.id ? p.detail : p.bodies[t.id];
