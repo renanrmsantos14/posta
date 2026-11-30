@@ -3,7 +3,7 @@
 - Nível: 2 (núcleo + UI + coluna nova no cache SQLite local; sem dado real em risco: o cache é recriável)
 - Etapa: 7 de 7 Entrega (PR em rascunho)
 - Próximo passo: QA e merge do PR · com o Renan
-- Branch e PR: t3/conversa-sem-repeticao (base origin/master) · PR em rascunho
+- Branch e PR: t3/conversa-sem-repeticao (base origin/master) · PR #83 em rascunho (https://github.com/renanrmsantos14/posta/pull/83)
 - Protótipo: sem protótipo (segue o visual do fio dobrável atual)
 - Go: 30/11/2026 01:02, delegado pela thread orquestradora (ideia escolhida pelo Renan, trabalho autônomo de madrugada; PR só em rascunho)
 - PROD: ainda não (o merge na `master` publica release; não faço merge)
@@ -44,5 +44,5 @@ Veredito: aprovado com ressalvas. Console 0 erros; 1280x800 e 390x844 sem rolage
 3. Bolha em carregamento mostra o snippet sem indicador; troca rápida no mock, não medida com IMAP real.
 
 ## Retro
-- O code-review high achou 7 pontos, 4 corrigidos (texto colado antes do blockquote sumia; lida não refletida; falha do cache derrubava a abertura; carga duplicada). Corpus fictício ganhou o caso do texto colado.
+- O code-review high achou 7 pontos, 5 corrigidos (texto colado antes do blockquote sumia; lida não refletida; falha do cache derrubava a abertura; carga duplicada; chip de anexo sem `disabled`). Corpus fictício ganhou o caso do texto colado.
 - Gerar o mock por script com datas fixas evitou citações com datas incoerentes.
