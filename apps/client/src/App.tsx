@@ -186,6 +186,8 @@ export default function App() {
   const [thread, setThread] = useState<MessageSummary[]>([]);
   const [bodies, setBodies] = useState<Record<number, MessageDetail>>({});
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  /** Conversas em bolhas ("conta:fio"), só nesta sessão; o padrão é a visualização atual. */
+  const [bubbleThreads, setBubbleThreads] = useState<Set<string>>(new Set());
   /** Pastas do usuário (todas as contas), o diálogo de criar/renomear e a exclusão à espera de confirmação. */
   const [userFolders, setUserFolders] = useState<UserFolder[]>([]);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
@@ -711,6 +713,15 @@ export default function App() {
     }
   }
 
+  /** Mensagem do fio aberta por `api.open` (já lida no servidor): reflete na lista, no fio e nos contadores. */
+  function threadMsgSeen(id: number) {
+    const seen = (l: MessageSummary[]) => l.map((m) => (m.id === id ? { ...m, seen: true } : m));
+    setMessages(seen);
+    setResults((r) => r && seen(r));
+    setThread(seen);
+    refreshCounts();
+  }
+
   /** Abre uma mensagem anterior do fio (marca como lida) ou a recolhe. */
   async function toggleThreadMsg(id: number) {
     if (expanded.has(id)) return setExpanded((s) => { const n = new Set(s); n.delete(id); return n; });
@@ -719,11 +730,7 @@ export default function App() {
         const d = await detailOf(id);
         if (!d) return;
         setBodies((b) => ({ ...b, [id]: d }));
-        const seen = (l: MessageSummary[]) => l.map((m) => (m.id === id ? { ...m, seen: true } : m));
-        setMessages(seen);
-        setResults((r) => r && seen(r));
-        setThread(seen);
-        refreshCounts();
+        threadMsgSeen(id);
       } catch (e) {
         return toast(`Não foi possível abrir a mensagem: ${e}`, "error");
       }
@@ -1089,14 +1096,15 @@ export default function App() {
     openComposer({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: "", html: signatureFor(account) + replyHtml(d), from: replyFrom(d, account) });
   }
 
+  /** Minhas contas e aliases (minúsculos): fora do Cc ao responder a todos, e à direita nas bolhas. */
+  const ownAddrs = new Set([...(accounts ?? []).map((a) => a.username.toLowerCase()), ...(accounts ?? []).flatMap((a) => aliasLines(settings[`aliases:${a.id}`]).map(addrOf))]);
   /** Remetente em Para; os demais destinatários da original em Cc, sem as minhas contas e sem repetir. */
   function replyAll(d: MessageDetail | null = detail) {
     if (!d || !accounts?.length) return;
-    const own = new Set([...accounts.map((a) => a.username.toLowerCase()), ...accounts.flatMap((a) => aliasLines(settings[`aliases:${a.id}`]).map(addrOf))]);
     const seen = new Set([d.reply_addr.toLowerCase()]);
     const others = [...splitAddrs(d.to_addrs), ...splitAddrs(d.cc_addrs)].filter((a) => {
       const k = a.toLowerCase();
-      if (own.has(k) || seen.has(k)) return false;
+      if (ownAddrs.has(k) || seen.has(k)) return false;
       seen.add(k);
       return true;
     });
@@ -1785,6 +1793,46 @@ export default function App() {
   const empty = accounts !== null && accounts.length === 0;
   /** Conversa com mais de uma mensagem aberta no painel (o fio carrega logo após a seleção). */
   const threaded = grouped && !!detail && thread.length > 1 && thread.some((t) => t.id === detail.id);
+  const threadKey = threaded ? `${detail!.account}:${detail!.thread_id}` : "";
+  const bubbles = threaded && bubbleThreads.has(threadKey);
+  const threadIds = thread.map((t) => t.id).join(",");
+  // Bolhas ligadas: carrega, uma de cada vez, o corpo das mensagens do fio que ainda não abriram. `api.open` marca
+  // como lida, então a lista e os contadores acompanham. Depende só dos ids: marcar lida não recomeça a carga.
+  // Trocar a mensagem aberta no mesmo fio zera `bodies`: recarrega (do cache de `detailOf`), sem olhar o `bodies` velho.
+  useEffect(() => {
+    if (!bubbles) return;
+    let alive = true;
+    void (async () => {
+      for (const t of thread) {
+        if (!alive) return;
+        if (t.id === selectedId) continue;
+        try {
+          const d = await detailOf(t.id);
+          if (!d) continue;
+          if (!t.seen) threadMsgSeen(t.id);
+          if (alive) setBodies((b) => ({ ...b, [t.id]: d }));
+        } catch {
+          // Falhou: a bolha fica com o snippet da lista.
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, [bubbles, threadIds, selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  function setBubbles(on: boolean) {
+    setBubbleThreads((s) => { const n = new Set(s); if (on) n.add(threadKey); else n.delete(threadKey); return n; });
+  }
+  // "Ver original" numa bolha: depois que a conversa completa aparece com a mensagem aberta, rola até ela.
+  const jumpTo = useRef<number | null>(null);
+  useEffect(() => {
+    if (jumpTo.current === null || bubbles) return;
+    document.getElementById(`msg-${jumpTo.current}`)?.scrollIntoView({ block: "start" });
+    jumpTo.current = null;
+  }, [bubbles, expanded]);
+  function showOriginal(id: number) {
+    jumpTo.current = id;
+    setBubbles(false);
+    if (id !== detail?.id && !expanded.has(id)) void toggleThreadMsg(id);
+  }
 
   const targets = checkedList.length ? checkedList : current ? withThread([current]) : [];
   const cmds = buildCommands({
@@ -1922,7 +1970,8 @@ export default function App() {
 
         <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
-          expanded={expanded} full={full} viaKeyboard={viaKeyboard} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
+          expanded={expanded} bubbles={bubbles} own={ownAddrs}
+          onBubbles={setBubbles} onOriginal={showOriginal} full={full} viaKeyboard={viaKeyboard} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
           savingAtt={savingAtt} mobileActions={mobileActions} onFull={setFull} onBack={() => (full ? setFull(false) : setReaderOpen(false))}
           onContact={openContact} onReaderContext={readerContext} onToggleThread={(id) => void toggleThreadMsg(id)}
           onShowImages={(id) => setImagesOk((s) => new Set(s).add(id))} onTrustSender={trustSender} onReportPhishing={(d) => reportPhishing([d])} onSaveAttachment={(id, att) => void saveAttachment(id, att)} onDragAttachment={dragAttachment}>

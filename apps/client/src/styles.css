@@ -1557,3 +1557,34 @@ button.scope-chip { cursor: pointer; }
 .today-list { overflow: visible; padding: 0; }
 .today-none { padding: 6px 10px 8px 28px; color: var(--faint); }
 .today-group[data-empty] .today-title { font-weight: 500; color: var(--muted); }
+
+/* ---------- Conversa em bolhas (só o texto novo) ---------- */
+.thread-bar { display: flex; justify-content: flex-end; margin: -8px 0 12px; }
+.thread-bar .btn[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue); }
+.bubbles { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bubble {
+  align-self: flex-start; max-width: min(88%, 640px); padding: 10px 14px 12px;
+  border: 1px solid var(--line); border-radius: var(--r12); border-top-left-radius: var(--r4); background: var(--surface);
+}
+.bubble[data-mine] { align-self: flex-end; border-radius: var(--r12); border-top-right-radius: var(--r4); background: var(--blue-bg); border-color: transparent; }
+.bubble-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.bubble-head .avatar { width: 22px; height: 22px; font-size: 10.5px; flex: none; }
+.bubble-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--strong); }
+.bubble-date { margin-left: auto; padding-left: 12px; font: 11px/1.4 var(--num); color: var(--faint); white-space: nowrap; }
+.bubble-text { --lh: 1.55; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); line-height: var(--lh); }
+.bubble-loading { color: var(--muted); }
+.bubble-sig { margin-top: 8px; color: var(--muted); font-size: 0.92em; }
+.bubble-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px -8px -4px; }
+.bubble-more .btn { color: var(--muted); }
+.bubble-warn { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--red); font-size: 0.92em; }
+.bubble .attachments { margin: 8px 0 0; }
+.bubble-text[data-clamp] { max-height: calc(var(--lh) * 14em); overflow: hidden; }
+.bubble-text[data-clamp][data-long] { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.bubble-text a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+.bubble-text .contact-link { font: inherit; color: var(--blue); }
+.bubble .bubble-read { margin: 2px -8px 0; color: var(--blue); }
+.bubble-imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bubble-img { display: block; padding: 0; border: 1px solid var(--line); border-radius: var(--r8); overflow: hidden; background: var(--bg); cursor: zoom-in; }
+.bubble-img img { display: block; max-width: 100%; max-height: 180px; object-fit: contain; }
+.bubble-img[aria-pressed="true"] { flex-basis: 100%; cursor: zoom-out; }
+.bubble-img[aria-pressed="true"] img { max-height: none; width: 100%; }

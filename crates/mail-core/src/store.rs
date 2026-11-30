@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::attachments::Attachment;
 use crate::folders::{Folder, Role};
+use crate::quotes;
 use crate::threads;
 use crate::utf7;
 use crate::Result;
@@ -178,7 +179,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0006;
+const SCHEMA_REV: i32 = 0x5054_0007;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -279,6 +280,8 @@ pub struct MessageDetail {
     pub cc_addrs: String,
     /// `false`: só há a prévia; o corpo completo ainda não foi baixado do servidor.
     pub body_loaded: bool,
+    /// Só o texto novo, sem a citação (`quotes::fresh_text`); `None` = nada a recolher, mostrar o corpo todo.
+    pub fresh: Option<String>,
 }
 
 /// Pessoa já vista nas mensagens, para autocompletar destinatários.
@@ -693,6 +696,9 @@ impl Store {
         self.add_column("messages", "importance", "INTEGER NOT NULL DEFAULT 0")?;
         // NULL = ainda não lido; as anteriores buscam no servidor uma vez, ao abrir.
         self.add_column("messages", "unsub", "TEXT")?;
+        // Corte de citação calculado ao abrir (NULL = nada a cortar); `fresh_rev` diferente de `quotes::CUT_REV` recalcula.
+        self.add_column("messages", "fresh", "TEXT")?;
+        self.add_column("messages", "fresh_rev", "INTEGER NOT NULL DEFAULT 0")?;
         self.add_column("mailbox_state", "highest_modseq", "INTEGER NOT NULL DEFAULT 0")?;
         self.add_column("mailbox_state", "uid_next", "INTEGER NOT NULL DEFAULT 0")?;
         // 1 = a cópia local já tem todas as mensagens da pasta (sync incremental vale); 0 = falta histórico.
@@ -1016,7 +1022,7 @@ impl Store {
         let Some(id) = id else { return Ok(None) };
         self.conn.execute(
             "UPDATE messages SET body_text = ?2, body_html = ?3, snippet = ?4, attachments = ?5, body_loaded = 1,
-             unsub = COALESCE(unsub, ?6) WHERE id = ?1",
+             unsub = COALESCE(unsub, ?6), fresh = NULL, fresh_rev = 0 WHERE id = ?1",
             params![
                 id,
                 m.body_text,
@@ -1309,14 +1315,15 @@ impl Store {
         Ok(rows)
     }
 
+    /// Mensagem completa. O corte de citação é calculado na primeira abertura com o corpo baixado e fica gravado.
     pub fn get(&self, id: i64) -> Result<Option<MessageDetail>> {
-        Ok(self
+        let row = self
             .conn
             .query_row(
-                &format!("SELECT {SUMMARY_COLS}, m.body_text, m.body_html, m.reply_addr, m.attachments, m.to_addrs, m.cc_addrs, m.body_loaded FROM messages m WHERE m.id = ?1"),
+                &format!("SELECT {SUMMARY_COLS}, m.body_text, m.body_html, m.reply_addr, m.attachments, m.to_addrs, m.cc_addrs, m.body_loaded, m.fresh, m.fresh_rev FROM messages m WHERE m.id = ?1"),
                 params![id],
                 |r| {
-                    Ok(MessageDetail {
+                    let d = MessageDetail {
                         summary: row_to_summary(r)?,
                         body_text: r.get(16)?,
                         body_html: r.get(17)?,
@@ -1325,10 +1332,19 @@ impl Store {
                         to_addrs: r.get(20)?,
                         cc_addrs: r.get(21)?,
                         body_loaded: r.get(22)?,
-                    })
+                        fresh: r.get(23)?,
+                    };
+                    Ok((d, r.get::<_, i64>(24)?))
                 },
             )
-            .optional()?)
+            .optional()?;
+        let Some((mut d, rev)) = row else { return Ok(None) };
+        if d.body_loaded && rev != quotes::CUT_REV {
+            d.fresh = quotes::fresh_text(&d.summary.subject, &d.body_text, &d.body_html);
+            // Gravar é só cache: se falhar, a mensagem abre do mesmo jeito e o corte é recalculado na próxima.
+            let _ = self.conn.execute("UPDATE messages SET fresh = ?2, fresh_rev = ?3 WHERE id = ?1", params![id, d.fresh, quotes::CUT_REV]);
+        }
+        Ok(Some(d))
     }
 
     pub fn reply_ref(&self, id: i64) -> Result<Option<ReplyRef>> {
@@ -2033,6 +2049,42 @@ mod tests {
         for ext in ["", "-wal", "-shm"] {
             std::fs::remove_file(format!("{}{ext}", dir.display())).ok();
         }
+    }
+
+    #[test]
+    fn corte_de_citacao_gravado_na_primeira_abertura() {
+        let mut s = Store::open_in_memory().unwrap();
+        s.set_uid_validity("a", "INBOX", 1).unwrap();
+        let body = "Fechado.\n\nEm 10/11/2026 09:12, Bruno escreveu:\n> Qual o valor?\n> Bruno\n";
+        s.insert_messages("a", "INBOX", &[msg(1, "Re: Cotação", body, 100), msg(2, "Oi", "Sem citação.", 101)]).unwrap();
+        let id = s.search("Fechado", 10).unwrap()[0].id;
+        let rev = |s: &Store| -> (Option<String>, i64) {
+            s.conn.query_row("SELECT fresh, fresh_rev FROM messages WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+        };
+        assert_eq!(rev(&s), (None, 0));
+        assert_eq!(s.get(id).unwrap().unwrap().fresh.as_deref(), Some("Fechado."));
+        assert_eq!(rev(&s), (Some("Fechado.".into()), quotes::CUT_REV));
+        // Gravado: a segunda abertura lê do banco (prova trocando o valor por fora).
+        s.conn.execute("UPDATE messages SET fresh = 'do cache' WHERE id = ?1", [id]).unwrap();
+        assert_eq!(s.get(id).unwrap().unwrap().fresh.as_deref(), Some("do cache"));
+        // Corpo novo baixado invalida o corte.
+        s.set_body("a", "INBOX", 1, &msg(1, "Re: Cotação", body, 100)).unwrap();
+        assert_eq!(s.get(id).unwrap().unwrap().fresh.as_deref(), Some("Fechado."));
+        let other = s.search("citação", 10).unwrap()[0].id;
+        assert_eq!(s.get(other).unwrap().unwrap().fresh, None);
+    }
+
+    #[test]
+    fn so_cabecalho_nao_calcula_corte() {
+        let mut s = Store::open_in_memory().unwrap();
+        s.set_uid_validity("a", "INBOX", 1).unwrap();
+        let mut m = msg(1, "Re: x", "Ok.\n\n> a\n> b", 100);
+        m.header_only = true;
+        s.insert_messages("a", "INBOX", &[m]).unwrap();
+        let id = s.list("INBOX", 5, 0).unwrap()[0].id;
+        assert_eq!(s.get(id).unwrap().unwrap().fresh, None);
+        let rev: i64 = s.conn.query_row("SELECT fresh_rev FROM messages WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(rev, 0, "sem o corpo, recalcula quando ele chegar");
     }
 
     #[test]

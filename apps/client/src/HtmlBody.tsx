@@ -104,6 +104,11 @@ export async function openExternal(url: string) {
   }
 }
 
+/** Abre o link fora do app; falha vira aviso. */
+export const openLink = (url: string) => {
+  openExternal(url).catch((err) => toast(`Não foi possível abrir o link: ${String(err)}`, "error"));
+};
+
 /**
  * Email HTML num iframe isolado. `sandbox="allow-same-origin"` (sem allow-scripts) mantém scripts
  * desligados e deixa só o app ler o documento para medir a altura e capturar cliques nos links.
@@ -164,7 +169,7 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
         // `.href` já vem sem espaços/quebras de linha que newsletters deixam no atributo.
         const href = a.href.trim();
         if (!/^(https?:|mailto:|tel:)/i.test(href)) return;
-        openExternal(href).catch((err) => toast(`Não foi possível abrir o link: ${String(err)}`, "error"));
+        openLink(href);
       });
     };
     frame.addEventListener("load", attach);

@@ -3,6 +3,7 @@ import type { RulesReport, Account, CheckFailure, CheckStep, Detection, FailKind
 import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
 import { parseBox, parseCat } from "./views";
+import cotacao from "./mock-cotacao.json";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -133,9 +134,56 @@ thread(1102, accounts[0].id, "sent", 1100, "Re: Planta e orçamento da sala de r
 thread(1103, accounts[0].id, "inbox", 1100, "Re: Planta e orçamento da sala de reunião", MARINA, "Fechado, o prazo é dia 16. Estou revisando a iluminação e já te envio a versão final.", 6, true, "renan@exemplo.com");
 const HELENA: [string, string] = ["Helena Bastos", "helena@cliente-alfa.com.br"];
 const CONTATO = "contato@betinhos.com.br";
+const FERNANDA = "fernanda@aurora.exemplo.com.br";
 thread(2001, second, "inbox", 2001, "Transfer aeroporto: sexta às 18h", HELENA, "Preciso de um transfer de Congonhas para o hotel na sexta, 18h, para 2 passageiros.", 22, true, CONTATO);
 thread(2002, second, "sent", 2001, "Re: Transfer aeroporto: sexta às 18h", ["Betinhos", CONTATO], "Olá, Helena! Confirmado: sedan executivo, motorista com placa de recepção. Valor R$ 280,00.", 21, true, HELENA[1]);
 thread(2003, second, "inbox", 2001, "RES: Transfer aeroporto: sexta às 18h", HELENA, "Perfeito. Pode incluir também a volta no domingo, às 16h?", 3, false, CONTATO);
+// Cotação com 8 respostas e a citação acumulada (gerada por scripts/mock-cotacao.py; o `fresh` é conferido pelo teste do mail-core).
+cotacao.forEach((c, i) => {
+  const id = 2101 + i;
+  messages.push({
+    id, account: second, uid: id, from_name: c.from[0], from_addr: c.from[1], date: c.date,
+    subject: i ? "RES: Cotação: transfer de 12 executivos em 05/12" : "Cotação: transfer de 12 executivos em 05/12",
+    snippet: (c.fresh ?? c.body_text).slice(0, 200), body_text: c.body_text, fresh: c.fresh, body_html: "", seen: true, flagged: false,
+    reply_addr: c.from[1], attachments: i === cotacao.length - 1 ? [{ name: "nota-fiscal-aurora.pdf", mime: "application/pdf", size: 48213, index: 2 }] : [], to_addrs: c.mine ? FERNANDA : CONTATO, cc_addrs: "", role: c.mine ? "sent" : "inbox", thread_id: 2100,
+  });
+});
+// Vistoria: foto embutida (cid já trocado por data:), logo repetido na assinatura, resposta longa, anexos de imagem
+// e PDF e uma mensagem só com anexo — os casos das bolhas além do texto. Nomes e textos fictícios.
+const svg = (w: number, h: number, body: string) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`);
+const FOTO_VISTORIA = svg(640, 420, '<rect width="640" height="420" fill="#e8e2d6"/><rect x="380" y="60" width="200" height="230" fill="#9cc3e0" stroke="#7a6e5d" stroke-width="12"/><line x1="480" y1="60" x2="480" y2="290" stroke="#7a6e5d" stroke-width="8"/><ellipse cx="300" cy="150" rx="90" ry="60" fill="#b9a67f" opacity="0.7"/><ellipse cx="320" cy="200" rx="50" ry="80" fill="#a8946a" opacity="0.6"/><rect y="360" width="640" height="60" fill="#8c7a63"/><text x="24" y="44" font-family="Arial" font-size="22" fill="#5a4e3f">Sala — parede da janela</text>');
+const LOGO_PRADO = svg(120, 32, '<rect width="120" height="32" rx="6" fill="#1f4e79"/><text x="60" y="21" font-family="Arial" font-size="14" fill="#fff" text-anchor="middle">PRADO</text>');
+const RAFAEL: [string, string] = ["Rafael Prado", "rafael@vistoria-prado.exemplo.com.br"];
+const SIG_PRADO = "Rafael Prado\nVistoria Prado · Laudos técnicos\n(11) 5555-0142";
+const v1 = `Oi, Renan! Fiz a vistoria do apartamento 52 hoje de manhã. A foto abaixo mostra a infiltração na parede da sala, perto da janela.\n[image: sala-janela.jpg]\n\n${SIG_PRADO}`;
+const v2 = [
+  "Rafael, obrigado pela vistoria tão rápida. Antes de fechar com o pintor, quero entender melhor alguns pontos, porque o condomínio vai pedir o laudo para decidir quem paga o reparo.",
+  "1. A mancha começou depois da troca da janela, em agosto. Dá para afirmar no laudo se a causa é a vedação da janela nova ou a prumada do prédio? Se for a prumada, o conserto é do condomínio.",
+  "2. O rodapé da sala também estufou do lado esquerdo. Isso entra no mesmo laudo ou precisa de uma visita a mais?",
+  "3. Para o orçamento, preciso da área da parede afetada em metros quadrados e de uma estimativa de quanto tempo ela leva para secar antes da pintura.",
+  "4. Se possível, inclua fotos dos outros cômodos também, mesmo sem problema aparente. A administradora disse que facilita a análise do seguro.",
+  "Sobre a data: posso liberar o acesso na segunda ou na terça, das 9h às 12h. A chave fica na portaria em meu nome; é só falar com o Sr. Jorge.",
+  "Qualquer dúvida, me chama pelo (11) 5555-0199 ou responde por aqui. O regulamento do condomínio está em https://condominio.exemplo.com.br/regulamento.pdf, caso precise.",
+  "Abraço,\nRenan",
+].join("\n\n");
+const quoteOf = (from: string, text: string) => `\n\nEm 28/11/2026, ${from} escreveu:\n${text.split("\n").map((l) => `> ${l}`).join("\n")}`;
+const v3 = `Segue o laudo completo e as fotos dos outros cômodos. A causa é a vedação da janela; detalhei na página 3.\n\n${SIG_PRADO}`;
+const vistoria = (id: number, from: [string, string], role: Role, hoursAgo: number, seen: boolean, fresh: string | null, quoted: string, html: string, attachments: MockMessage["attachments"]) =>
+  messages.push({
+    id, account: accounts[0].id, uid: id, from_name: from[0], from_addr: from[1], date: now - Math.round(hoursAgo * H),
+    subject: id === 1201 ? "Vistoria do apartamento 52" : "Re: Vistoria do apartamento 52", snippet: (fresh ?? quoted).slice(0, 200),
+    body_text: fresh === null ? quoted : fresh + quoted, fresh, body_html: html, seen, flagged: false, reply_addr: from[1], attachments,
+    to_addrs: role === "sent" ? RAFAEL[1] : ME[1], cc_addrs: "", role, thread_id: 1200,
+  });
+const htmlOf = (text: string, imgs: string) => `<div style="font-family:Arial,sans-serif">${text.split("\n\n").map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("")}${imgs}</div>`;
+vistoria(1201, RAFAEL, "inbox", 50, true, null, v1, htmlOf(v1.replace("\n[image: sala-janela.jpg]", ""), `<img src="${FOTO_VISTORIA}" width="640" alt="sala-janela.jpg"><p><img src="${LOGO_PRADO}" width="120" height="32" alt="Prado"></p>`), []);
+vistoria(1202, ME, "sent", 30, true, v2, quoteOf(RAFAEL[0], v1), "", []);
+vistoria(1203, RAFAEL, "inbox", 8, false, v3, quoteOf(ME[0], v2), htmlOf(v3, `<p><img src="${LOGO_PRADO}" width="120" height="32" alt="Prado"></p><blockquote><img src="${FOTO_VISTORIA}" width="640"></blockquote>`), [
+  { name: "laudo-vistoria-ap52.pdf", mime: "application/pdf", size: 1_284_310, index: 2 },
+  { name: "cozinha.jpg", mime: "image/jpeg", size: 2_204_117, index: 3 },
+  { name: "quarto.jpg", mime: "image/jpeg", size: 1_947_802, index: 4 },
+]);
+vistoria(1204, ME, "sent", 2, true, null, "", "", [{ name: "autorizacao-reparo-assinada.pdf", mime: "application/pdf", size: 312_448, index: 1 }]);
 thread(2004, second, "inbox", 0, "Renovação do seguro frota", ["Porto Seguro", "frota@portoseguro.com.br"], "A renovação da apólice da frota vence em 30 dias. Veja as condições no anexo.", 8, false, CONTATO);
 thread(2005, second, "inbox", 0, "Nota fiscal de combustível", ["Posto Ipiranga", "nf@postoipiranga.com.br"], "Sua nota fiscal de combustível de outubro está disponível.", 52, true, CONTATO);
 

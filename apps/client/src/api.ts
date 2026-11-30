@@ -124,6 +124,8 @@ export interface MessageDetail extends MessageSummary {
   /** Endereços de To e Cc, separados por vírgula (para responder a todos). */
   to_addrs: string;
   cc_addrs: string;
+  /** Só o texto novo, sem a citação (corte do núcleo); null/ausente = nada a recolher. */
+  fresh?: string | null;
 }
 
 export interface Draft {
