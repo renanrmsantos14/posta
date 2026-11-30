@@ -1,8 +1,8 @@
 // Mapa de atalhos: transforma o evento de teclado no nome de uma ação. Estilo Outlook (Delete, Ctrl+R, Ctrl+Shift+R, Ctrl+F,
-// Ctrl+N, Ctrl+E, Ctrl+Z, Ctrl+Q/U, Insert) mais as teclas simples que já existiam (j/k, r, a, f, c, e, #, s, u, p, /).
+// Ctrl+N, Ctrl+E, Ctrl+Z, Ctrl+Q/U, Insert) mais as teclas simples que já existiam (j/k, r, a, f, c, e, #, s, u, p, /) e t (triagem em cartões).
 export type ShortcutAction =
   | "next" | "prev" | "first" | "last" | "open" | "search" | "reply" | "replyAll" | "forward" | "compose"
-  | "archive" | "delete" | "star" | "read" | "unread" | "pin" | "undo";
+  | "archive" | "delete" | "star" | "read" | "unread" | "pin" | "undo" | "triage";
 
 /** Pontos em que as teclas pertencem a outro controle (menus, diálogos, campos). */
 export function ownsKeys(t: EventTarget | null): boolean {
@@ -52,6 +52,7 @@ export function shortcutOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" 
     case "s": return "star";
     case "u": return "unread";
     case "p": return "pin";
+    case "t": return "triage";
   }
   return null;
 }

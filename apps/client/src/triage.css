@@ -1,0 +1,290 @@
+/* Triagem em cartões. Cada gesto tem uma cor fixa (arquivar verde, adiar amarelo, responder azul, pular neutro) e um
+   "carimbo" que aparece no cartão conforme o arrasto se aproxima de disparar (--pull, 0..1, no palco). */
+.triage {
+  --g-archive: var(--green); --g-archive-bg: var(--green-bg);
+  --g-snooze: var(--yellow); --g-snooze-bg: var(--yellow-bg);
+  --g-reply: var(--blue); --g-reply-bg: var(--blue-bg);
+  --g-skip: var(--muted); --g-skip-bg: var(--selected);
+  --card-w: min(520px, calc(100vw - 32px));
+  position: fixed; inset: 0; z-index: 18;
+  display: grid; grid-template-rows: auto 1fr auto; grid-template-areas: "head" "stage" "actions";
+  padding: calc(12px + var(--sa-top)) calc(16px + var(--sa-right)) calc(14px + var(--sa-bottom)) calc(16px + var(--sa-left));
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--surface) 70%, transparent), transparent 70%),
+    color-mix(in srgb, var(--bg) 94%, var(--strong));
+  color: var(--text);
+  outline: 0;
+  animation: tri-in 260ms var(--ease-out) both;
+  overscroll-behavior: contain;
+}
+@keyframes tri-in { from { opacity: 0; transform: scale(0.985); } }
+
+/* ---- Cabeçalho: título, quantos faltam e a barra ---- */
+.tri-head { grid-area: head; display: flex; align-items: center; gap: 16px; max-width: 760px; width: 100%; margin: 0 auto; }
+.tri-title { display: flex; align-items: center; gap: 8px; color: var(--strong); }
+.tri-title h2 { margin: 0; font: 500 22px/1 var(--serif); letter-spacing: -0.01em; }
+.tri-meter { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; font: 500 13px/1 var(--num); color: var(--muted); font-variant-numeric: tabular-nums; }
+.tri-left b { color: var(--strong); font-weight: 600; }
+.tri-bar { position: relative; flex: 1; height: 4px; border-radius: 9999px; overflow: hidden; background: var(--line); }
+.tri-bar > span {
+  position: absolute; inset: 0; transform-origin: left; border-radius: inherit;
+  background: linear-gradient(90deg, var(--g-reply), var(--g-archive));
+  transition: transform 420ms var(--ease-out);
+}
+.tri-of { color: var(--faint); }
+.tri-x { margin-left: auto; }
+
+/* ---- Palco: pilha de cartões e as dicas de cada lado ---- */
+.tri-stage {
+  grid-area: stage; position: relative; display: grid; place-items: center; min-height: 0;
+  --pull: 0;
+}
+.tri-pile { position: relative; display: grid; width: var(--card-w); }
+.tri-pile > * { grid-area: 1 / 1; }
+
+.tri-card {
+  position: relative; align-self: center; display: flex; flex-direction: column; gap: 14px;
+  min-height: 260px; padding: 22px 24px 20px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: calc(var(--r14) + 4px);
+  background: var(--surface);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, calc(0.03 * var(--sh))),
+    0 12px 32px -12px rgba(0, 0, 0, calc(0.18 * var(--sh))),
+    0 32px 64px -32px rgba(0, 0, 0, calc(0.22 * var(--sh)));
+  touch-action: none; user-select: none; cursor: grab;
+  will-change: transform;
+  overflow: hidden;
+}
+.tri-card:active { cursor: grabbing; }
+/* Atrás: duas cartas menores e mais baixas; sobem um pouco conforme o arrasto da de cima avança. */
+.tri-card[data-depth="1"], .tri-card[data-depth="2"] { pointer-events: none; cursor: default; }
+.tri-card[data-depth="1"] {
+  transform: translateY(calc(16px - 10px * var(--pull))) scale(calc(0.955 + 0.03 * var(--pull)));
+  transition: transform 300ms var(--ease-out);
+}
+.tri-card[data-depth="2"] {
+  transform: translateY(calc(32px - 8px * var(--pull))) scale(calc(0.91 + 0.02 * var(--pull)));
+  transition: transform 300ms var(--ease-out);
+}
+/* Cartões de trás opacos (o de baixo não vaza pelo do meio); só o conteúdo esmaece. */
+.tri-card[data-depth="1"] .tri-face { opacity: calc(0.45 + 0.4 * var(--pull)); }
+.tri-card[data-depth="2"] .tri-face { opacity: 0.3; }
+/* A carta da vez chega de trás (ou volta pelo lado de onde saiu, no desfazer). */
+.tri-card[data-depth="0"] { z-index: 2; animation: tri-rise 320ms var(--ease-out) backwards; }
+.tri-card[data-depth="0"][data-spring] { transition: transform 420ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes tri-rise { from { transform: translateY(16px) scale(0.955); } }
+.tri-card[data-enter="left"] { animation-name: tri-back-left; }
+.tri-card[data-enter="right"] { animation-name: tri-back-right; }
+.tri-card[data-enter="up"] { animation-name: tri-back-up; }
+.tri-card[data-enter="down"] { animation-name: tri-back-down; }
+@keyframes tri-back-left { from { transform: translate3d(-70vw, 0, 0) rotate(-14deg); } }
+@keyframes tri-back-right { from { transform: translate3d(70vw, 0, 0) rotate(14deg); } }
+@keyframes tri-back-up { from { transform: translate3d(0, -80vh, 0); } }
+@keyframes tri-back-down { from { transform: translate3d(0, 60vh, 0); opacity: 0; } }
+
+/* Fantasma: termina o voo a partir de onde o dedo soltou. */
+.tri-ghost { z-index: 3; pointer-events: none; animation: 300ms var(--ease-in-out) both; }
+.tri-ghost[data-fly="left"] { animation-name: tri-fly-left; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+.tri-ghost[data-fly="right"] { animation-name: tri-fly-right; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+.tri-ghost[data-fly="up"] { animation-name: tri-fly-up; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+.tri-ghost[data-fly="down"] { animation-name: tri-fly-down; animation-duration: 260ms; }
+@keyframes tri-fly-left {
+  from { transform: translate3d(var(--x0), var(--y0), 0) rotate(var(--r0)); }
+  to { transform: translate3d(-120vw, calc(var(--y0) + 40px), 0) rotate(-22deg); }
+}
+@keyframes tri-fly-right {
+  from { transform: translate3d(var(--x0), var(--y0), 0) rotate(var(--r0)); }
+  to { transform: translate3d(120vw, calc(var(--y0) + 40px), 0) rotate(22deg); }
+}
+@keyframes tri-fly-up {
+  from { transform: translate3d(var(--x0), var(--y0), 0); }
+  to { transform: translate3d(var(--x0), -110vh, 0) scale(0.9); }
+}
+/* Pular: afunda para trás da pilha em vez de sair voando. */
+@keyframes tri-fly-down {
+  from { transform: translate3d(var(--x0), var(--y0), 0); opacity: 1; }
+  to { transform: translate3d(0, 120px, 0) scale(0.86); opacity: 0; }
+}
+
+/* Carimbo: tinta da cor do gesto, inclinado, cresce com o arrasto. */
+.tri-stamp {
+  position: absolute; z-index: 1; top: 18px; padding: 4px 10px 3px;
+  border: 2px solid currentColor; border-radius: var(--r8);
+  font: 600 italic 22px/1 var(--serif); letter-spacing: 0.01em;
+  opacity: 0; pointer-events: none;
+  transform: rotate(var(--tilt, -8deg)) scale(calc(0.85 + 0.15 * var(--pull)));
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+.tri-stamp[data-move="archive"] { right: 20px; color: var(--g-archive); --tilt: 9deg; }
+.tri-stamp[data-move="snooze"] { left: 20px; color: var(--g-snooze); --tilt: -9deg; }
+.tri-stamp[data-move="reply"] { left: 50%; top: auto; bottom: 22px; margin-left: -54px; color: var(--g-reply); --tilt: -3deg; }
+.tri-stamp[data-move="skip"] { left: 50%; margin-left: -34px; color: var(--g-skip); --tilt: 3deg; }
+.tri-stage[data-dir="left"] .tri-card[data-depth="0"] .tri-stamp[data-move="archive"],
+.tri-stage[data-dir="right"] .tri-card[data-depth="0"] .tri-stamp[data-move="snooze"],
+.tri-stage[data-dir="up"] .tri-card[data-depth="0"] .tri-stamp[data-move="reply"],
+.tri-stage[data-dir="down"] .tri-card[data-depth="0"] .tri-stamp[data-move="skip"] { opacity: var(--pull); }
+.tri-stamp[data-on] { opacity: 1; --pull: 1; }
+
+/* A borda do cartão ganha a cor do gesto. */
+.tri-stage[data-dir] .tri-card[data-depth="0"] { border-color: color-mix(in srgb, var(--gc) calc(var(--pull) * 70%), var(--line)); }
+.tri-stage[data-dir="left"] { --gc: var(--g-archive); }
+.tri-stage[data-dir="right"] { --gc: var(--g-snooze); }
+.tri-stage[data-dir="up"] { --gc: var(--g-reply); }
+.tri-stage[data-dir="down"] { --gc: var(--g-skip); }
+
+/* Dicas de cada lado do palco (some no celular; lá os botões de baixo bastam). */
+.tri-hint {
+  position: absolute; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 9999px;
+  font: 500 12px/1 var(--sans); color: var(--faint);
+  transition: color 160ms ease, background-color 160ms ease, transform 200ms var(--ease-out);
+  pointer-events: none;
+}
+.tri-hint kbd { margin: 0; }
+.tri-hint[data-at="left"] { right: calc(100% + 28px); top: 50%; translate: 0 -50%; }
+.tri-hint[data-at="right"] { left: calc(100% + 28px); top: 50%; translate: 0 -50%; }
+.tri-hint[data-at="up"] { bottom: calc(100% + 18px); left: 50%; translate: -50% 0; }
+.tri-hint[data-at="down"] { top: calc(100% + 46px); left: 50%; translate: -50% 0; }
+.tri-stage[data-dir="left"] .tri-hint[data-at="left"],
+.tri-stage[data-dir="right"] .tri-hint[data-at="right"],
+.tri-stage[data-dir="up"] .tri-hint[data-at="up"],
+.tri-stage[data-dir="down"] .tri-hint[data-at="down"] { color: var(--gc); background: color-mix(in srgb, var(--gc) 14%, transparent); transform: scale(1.06); }
+.tri-stage[data-busy] .tri-hint { opacity: 0.3; }
+
+/* ---- Rosto do cartão ---- */
+.tri-face { display: flex; flex-direction: column; gap: 14px; min-width: 0; transition: opacity 300ms var(--ease-out); }
+.tri-from { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tri-avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 16px; }
+.tri-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tri-who b { overflow: hidden; color: var(--strong); font: 600 15px/1.2 var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.tri-who small { overflow: hidden; color: var(--faint); font: 400 12px/1.2 var(--num); text-overflow: ellipsis; white-space: nowrap; }
+.tri-date { margin-left: auto; flex: none; color: var(--faint); font: 500 12px/1 var(--num); font-variant-numeric: tabular-nums; }
+.tri-subject {
+  margin: 0; color: var(--strong); font: 500 26px/1.18 var(--serif); letter-spacing: -0.015em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; text-wrap: balance;
+}
+.tri-snippet {
+  margin: 0; color: var(--muted); font: 400 15px/1.55 var(--sans);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; text-wrap: pretty;
+}
+.tri-card[data-replying] .tri-snippet { -webkit-line-clamp: 2; }
+.tri-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.tri-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 9999px;
+  background: var(--selected); color: var(--muted); font: 500 12px/1 var(--sans);
+}
+.tri-tag.new { background: var(--blue-bg); color: var(--blue); }
+.tri-tag.hot { background: var(--red-bg); color: var(--red); }
+.tri-tag.acct .acct-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acct, var(--muted)); }
+
+/* ---- Resposta rápida e escolha do adiamento, dentro do cartão ---- */
+.tri-reply, .tri-pick { display: flex; flex-direction: column; gap: 8px; animation: tri-open 240ms var(--ease-out) both; cursor: auto; }
+@keyframes tri-open { from { opacity: 0; transform: translateY(8px); } }
+.tri-reply-to { color: var(--muted); font: 500 12px/1 var(--sans); }
+.tri-reply-to b { color: var(--text); }
+.tri-reply textarea {
+  resize: none; min-height: 96px; padding: 10px 12px; box-sizing: border-box; width: 100%;
+  border: 1px solid var(--line); border-radius: var(--r10); background: var(--bg); color: var(--text);
+  font: 400 15px/1.5 var(--sans); user-select: text;
+}
+.tri-reply textarea:focus-visible { outline: 2px solid var(--g-reply); outline-offset: -1px; border-color: transparent; }
+.tri-reply-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.tri-reply-row .btn.primary { display: inline-flex; align-items: center; gap: 6px; }
+.tri-reply-row .btn.primary kbd { opacity: 0.7; background: transparent; border-color: currentColor; color: inherit; }
+
+.tri-pick { padding-top: 12px; border-top: 1px dashed var(--line); }
+.tri-pick-title { display: inline-flex; align-items: center; gap: 6px; color: var(--g-snooze); font: 600 12px/1 var(--sans); }
+.tri-chip {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--r10); background: var(--surface); color: var(--text);
+  font: inherit; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--ease-out);
+}
+.tri-chip span { display: flex; flex-direction: column; gap: 3px; }
+.tri-chip b { font: 600 14px/1.2 var(--sans); }
+.tri-chip small { color: var(--faint); font: 400 12px/1 var(--num); }
+.tri-chip:focus-visible { outline: 2px solid var(--g-snooze); outline-offset: 1px; }
+.tri-chip:active { transform: scale(0.98); }
+.tri-chip.quiet { color: var(--muted); border-style: dashed; }
+@media (hover: hover) and (pointer: fine) {
+  .tri-chip:hover { background: var(--g-snooze-bg); border-color: color-mix(in srgb, var(--g-snooze) 40%, var(--line)); }
+  .tri-chip.quiet:hover { background: var(--hover); border-color: var(--line); }
+}
+
+/* ---- Barra de ações ---- */
+.tri-actions { grid-area: actions; display: flex; justify-content: center; align-items: flex-end; gap: 10px; padding-top: 12px; }
+.tri-act {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 64px; padding: 0;
+  border: 0; background: none; color: var(--muted); font: 500 12px/1 var(--sans); cursor: pointer;
+}
+.tri-act svg {
+  box-sizing: content-box; padding: 15px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--surface); color: var(--gc, var(--text));
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, calc(0.25 * var(--sh)));
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
+}
+.tri-act[data-move="archive"] { --gc: var(--g-archive); --gb: var(--g-archive-bg); }
+.tri-act[data-move="snooze"] { --gc: var(--g-snooze); --gb: var(--g-snooze-bg); }
+.tri-act[data-move="reply"] { --gc: var(--g-reply); --gb: var(--g-reply-bg); }
+.tri-act[data-move="skip"] { --gc: var(--g-skip); --gb: var(--g-skip-bg); }
+.tri-act.undo svg { padding: 11px; color: var(--muted); }
+.tri-act kbd { margin: 0; }
+.tri-act:active:not(:disabled) svg { transform: scale(0.92); }
+.tri-act:focus-visible { outline: 0; }
+.tri-act:focus-visible svg { outline: 2px solid var(--gc, var(--blue)); outline-offset: 2px; }
+.tri-act:disabled { opacity: 0.4; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .tri-act:hover:not(:disabled) svg { background: var(--gb, var(--hover)); border-color: color-mix(in srgb, var(--gc, var(--text)) 35%, var(--line)); transform: translateY(-2px); }
+}
+
+/* ---- Caixa zerada ---- */
+.tri-zero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; text-align: center; animation: tri-open 360ms var(--ease-out) both; }
+.tri-zero h3 { margin: 6px 0 0; color: var(--strong); font: 500 34px/1.1 var(--serif); letter-spacing: -0.02em; }
+.tri-zero p { margin: 0; color: var(--muted); font: 400 15px/1.55 var(--sans); }
+.tri-zero-sum { color: var(--faint); font: 500 13px/1.8 var(--num); }
+.tri-zero-row { display: flex; gap: 8px; margin-top: 10px; }
+.tri-zero-art { width: 132px; height: 132px; overflow: visible; }
+.tri-zero-art .ring { fill: none; stroke: var(--g-archive); stroke-width: 1.5; transform-origin: 60px 60px; animation: tri-ring 900ms var(--ease-out) both; }
+.tri-zero-art .r1 { fill: var(--g-archive-bg); stroke-width: 0; }
+.tri-zero-art .r2 { opacity: 0.45; animation-delay: 80ms; }
+.tri-zero-art .r3 { opacity: 0.2; animation-delay: 160ms; }
+.tri-zero-art .tick { fill: none; stroke: var(--g-archive); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; animation: tri-tick 520ms 260ms var(--ease-out) both; }
+.tri-zero:not([data-clean]) .ring { stroke: var(--g-skip); }
+.tri-zero:not([data-clean]) .r1 { fill: var(--g-skip-bg); }
+.tri-zero:not([data-clean]) .tick { stroke: var(--g-skip); stroke-width: 3; }
+@keyframes tri-ring { from { transform: scale(0.4); opacity: 0; } }
+@keyframes tri-tick { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+
+/* Sem espaço dos lados: as dicas laterais saem (os botões de baixo dizem o mesmo). */
+@media (max-width: 900px) { .tri-hint[data-at="left"], .tri-hint[data-at="right"] { display: none; } }
+.triage { overflow: hidden; }
+
+/* ---- Celular ---- */
+@media (max-width: 640px) {
+  .triage { padding-left: calc(12px + var(--sa-left)); padding-right: calc(12px + var(--sa-right)); }
+  .tri-head { gap: 10px; }
+  .tri-title h2 { font-size: 19px; }
+  .tri-title svg, .tri-of { display: none; }
+  .tri-hint { display: none; }
+  .tri-card { min-height: 0; padding: 18px 18px 16px; }
+  .tri-subject { font-size: 22px; }
+  .tri-snippet { font-size: 14px; -webkit-line-clamp: 6; }
+  .tri-actions { gap: 4px; justify-content: space-between; }
+  .tri-act { min-width: 0; flex: 1; }
+  .tri-act kbd { display: none; }
+  .tri-act svg { padding: 13px; }
+}
+/* Telas largas e altas: o cartão cresce um pouco. */
+@media (min-height: 820px) and (min-width: 900px) { .tri-card { min-height: 300px; } }
+/* Sem teclado físico, esconder as teclas. */
+@media (pointer: coarse) { .tri-hint kbd, .tri-act kbd, .tri-chip kbd, .tri-reply-row kbd { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .triage, .tri-card[data-depth="0"], .tri-reply, .tri-pick, .tri-zero, .tri-zero-art .ring, .tri-zero-art .tick { animation: none; }
+  .tri-card[data-depth="0"][data-spring], .tri-card[data-depth="1"], .tri-card[data-depth="2"], .tri-bar > span { transition: none; }
+}
+
+/* Botão de entrada, no cabeçalho da Entrada (antes das abas Foco/Outros). */
+.triage-open { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; color: var(--text); }
+.triage-open svg { color: var(--blue); }
+@media (max-width: 640px) { .triage-open { order: 1; margin-left: 0; } }
