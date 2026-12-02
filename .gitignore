@@ -6,3 +6,9 @@ dist/
 *.sqlite-*
 *.tsbuildinfo
 .verificacao/
+
+# Claude Code: versiona só skills, hooks e settings (o resto é local)
+.claude/*
+!.claude/skills/
+!.claude/hooks/
+!.claude/settings.json
