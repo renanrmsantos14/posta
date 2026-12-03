@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Janela mostrada enquanto o instalador aplica uma atualização (src-tauri/src/update_splash.rs).
+     Só HTML e CSS: o splash roda numa cópia do exe, sem o React do app. Cores e traço do app-icon.svg. -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atualizando o RenanMail</title>
+    <style>
+      :root { --bg: #111111; --ink: #f7f6f3; --dot: #e1f3fe; --muted: #9b9a95; }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; }
+      body {
+        background: radial-gradient(120% 90% at 50% 0%, #1c1c1c 0%, var(--bg) 60%);
+        color: var(--ink);
+        font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        display: grid; place-items: center; overflow: hidden; user-select: none; cursor: default;
+      }
+      main { display: grid; justify-items: center; gap: 18px; padding-bottom: 22px; }
+      svg { width: 112px; height: 112px; overflow: visible; }
+      .box, .flap { fill: none; stroke: var(--ink); stroke-width: 48; stroke-linejoin: round; stroke-linecap: round; }
+      .box { stroke-dasharray: 1600; stroke-dashoffset: 1600; animation: draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards; }
+      .flap { stroke-dasharray: 620; stroke-dashoffset: 620; animation: draw 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.75s forwards; }
+      .dot { fill: var(--dot); transform-origin: 752px 368px; transform: scale(0); animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 1.25s forwards, pulse 1.8s ease-in-out 1.9s infinite; }
+      .ring { fill: none; stroke: var(--dot); stroke-width: 20; transform-origin: 752px 368px; opacity: 0; animation: ring 1.8s ease-out 1.9s infinite; }
+      .envelope { animation: float 3.6s ease-in-out 1.4s infinite; }
+      h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; opacity: 0; animation: rise 0.5s ease-out 0.9s forwards; }
+      p { font-size: 13px; color: var(--muted); margin-top: -12px; opacity: 0; animation: rise 0.5s ease-out 1.05s forwards; }
+      .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+      .bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 32%; left: -32%; background: var(--dot); border-radius: 2px; animation: run 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+      @keyframes draw { to { stroke-dashoffset: 0; } }
+      @keyframes pop { to { transform: scale(1); } }
+      @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.86); } }
+      @keyframes ring { 0% { opacity: 0.55; transform: scale(1); } 100% { opacity: 0; transform: scale(2.1); } }
+      @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-36px); } }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @keyframes run { to { left: 100%; } }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+        .ring { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="200 260 680 500" aria-hidden="true">
+        <g class="envelope">
+          <path class="box" d="M272 368h480v304H272z" />
+          <path class="flap" d="M272 368l240 176 240-176" />
+          <circle class="ring" cx="752" cy="368" r="72" />
+          <circle class="dot" cx="752" cy="368" r="72" />
+        </g>
+      </svg>
+      <h1>Atualizando o RenanMail</h1>
+      <p>A nova versão abre sozinha em instantes.</p>
+    </main>
+    <div class="bar" role="progressbar" aria-label="Aplicando a atualização"></div>
+  </body>
+</html>

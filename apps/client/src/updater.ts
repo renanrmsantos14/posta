@@ -1,5 +1,6 @@
 // Atualização pelo próprio app: procura no latest.json do GitHub Releases, baixa, instala e reinicia.
 // Fora do Tauri (navegador/mocks), ?update na URL simula uma versão nova para testar a interface.
+import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./api";
 import build from "./version.json";
 
@@ -51,11 +52,17 @@ export async function checkUpdate(): Promise<Update | null> {
     install: async (progress) => {
       let total = 0;
       let done = 0;
-      await found.downloadAndInstall((e) => {
-        if (e.event === "Started") { total = e.data.contentLength ?? 0; progress(total ? 0 : null); }
-        else if (e.event === "Progress") { done += e.data.chunkLength; if (total) progress(Math.min(done / total, 1)); }
-        else progress(1);
-      });
+      try {
+        await found.downloadAndInstall((e) => {
+          if (e.event === "Started") { total = e.data.contentLength ?? 0; progress(total ? 0 : null); }
+          else if (e.event === "Progress") { done += e.data.chunkLength; if (total) progress(Math.min(done / total, 1)); }
+          else progress(1);
+        });
+      } catch (e) {
+        // No Windows o splash já pode ter aberto (o instalador falhou ao iniciar): fecha antes do erro.
+        await invoke("update_splash_cancel").catch(() => {});
+        throw e;
+      }
     },
   };
 }

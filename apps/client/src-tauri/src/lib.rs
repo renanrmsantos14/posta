@@ -15,6 +15,8 @@ mod open_target;
 mod secret;
 #[cfg(desktop)]
 mod tray;
+#[cfg(desktop)]
+mod update_splash;
 #[cfg(target_os = "android")]
 mod android_sync;
 
@@ -1804,8 +1806,21 @@ pub(crate) fn android_cert_dir() {
     std::env::set_var("SSL_CERT_DIR", dir);
 }
 
+/// A instalação falhou antes de o instalador abrir: fecha o splash de atualização.
+#[tauri::command]
+fn update_splash_cancel() {
+    #[cfg(desktop)]
+    update_splash::cancel();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    // Cópia do exe aberta pelo atualizador: só a janela animada enquanto a atualização é aplicada.
+    #[cfg(desktop)]
+    if std::env::args().any(|a| a == update_splash::ARG) {
+        return update_splash::run(context);
+    }
     #[cfg(not(target_os = "android"))]
     diag::install_panic_hook();
     diag::log("run: início");
@@ -1828,7 +1843,9 @@ pub fn run() {
             // Atualização pelo próprio app: só no desktop (no Android, reinstala-se o APK).
             #[cfg(desktop)]
             {
-                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                // No Windows, um splash animado cobre o instalador (silencioso) até a nova versão abrir.
+                app.handle().plugin(tauri_plugin_updater::Builder::new().on_before_exit(update_splash::spawn).build())?;
+                update_splash::done();
                 app.handle().plugin(tauri_plugin_drag::init())?;
                 app.handle().plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))?;
             }
@@ -1953,9 +1970,10 @@ pub fn run() {
             list_scheduled,
             daily_digest,
             take_scheduled,
-            retry_scheduled
+            retry_scheduled,
+            update_splash_cancel
         ]))
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("erro ao iniciar o RenanMail")
         .run(|_, event| match event {
             tauri::RunEvent::ExitRequested { code, .. } => diag::log(&format!("saída pedida (código {code:?})")),
