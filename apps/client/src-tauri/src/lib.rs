@@ -1806,7 +1806,15 @@ pub(crate) fn android_cert_dir() {
     std::env::set_var("SSL_CERT_DIR", dir);
 }
 
-/// A instalação falhou antes de o instalador abrir: fecha o splash de atualização.
+/// Download pronto, instalador prestes a abrir: no Windows, abre o splash animado que cobre o
+/// instalador (silencioso) até a nova versão abrir. No Linux a troca é instantânea: nada a mostrar.
+#[tauri::command]
+fn update_splash_start() {
+    #[cfg(windows)]
+    update_splash::spawn();
+}
+
+/// O instalador não abriu: fecha o splash de atualização.
 #[tauri::command]
 fn update_splash_cancel() {
     #[cfg(desktop)]
@@ -1843,8 +1851,7 @@ pub fn run() {
             // Atualização pelo próprio app: só no desktop (no Android, reinstala-se o APK).
             #[cfg(desktop)]
             {
-                // No Windows, um splash animado cobre o instalador (silencioso) até a nova versão abrir.
-                app.handle().plugin(tauri_plugin_updater::Builder::new().on_before_exit(update_splash::spawn).build())?;
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
                 update_splash::done();
                 app.handle().plugin(tauri_plugin_drag::init())?;
                 app.handle().plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))?;
@@ -1971,6 +1978,7 @@ pub fn run() {
             daily_digest,
             take_scheduled,
             retry_scheduled,
+            update_splash_start,
             update_splash_cancel
         ]))
         .build(context)

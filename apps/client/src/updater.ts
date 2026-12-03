@@ -52,14 +52,16 @@ export async function checkUpdate(): Promise<Update | null> {
     install: async (progress) => {
       let total = 0;
       let done = 0;
+      await found.download((e) => {
+        if (e.event === "Started") { total = e.data.contentLength ?? 0; progress(total ? 0 : null); }
+        else if (e.event === "Progress") { done += e.data.chunkLength; if (total) progress(Math.min(done / total, 1)); }
+        else progress(1);
+      });
+      // No Windows, o splash animado cobre o instalador até a nova versão abrir.
+      await invoke("update_splash_start").catch(() => {});
       try {
-        await found.downloadAndInstall((e) => {
-          if (e.event === "Started") { total = e.data.contentLength ?? 0; progress(total ? 0 : null); }
-          else if (e.event === "Progress") { done += e.data.chunkLength; if (total) progress(Math.min(done / total, 1)); }
-          else progress(1);
-        });
+        await found.install();
       } catch (e) {
-        // No Windows o splash já pode ter aberto (o instalador falhou ao iniciar): fecha antes do erro.
         await invoke("update_splash_cancel").catch(() => {});
         throw e;
       }

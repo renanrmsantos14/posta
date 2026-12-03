@@ -1,8 +1,8 @@
 //! Janela animada enquanto o instalador aplica uma atualização no Windows (padrão do RenanDock).
 //!
-//! O atualizador do Tauri baixa o instalador NSIS, chama `spawn` (gancho `on_before_exit`), abre o
-//! instalador em modo silencioso e encerra o app. `spawn` copia este exe para a pasta temporária com
-//! outro nome (o instalado vai ser substituído, e o instalador encerra processos com o nome do app) e
+//! `updater.ts` baixa o instalador NSIS, chama `spawn` (comando `update_splash_start`) e manda o
+//! atualizador do Tauri abrir o instalador em modo silencioso, que encerra o app. `spawn` copia este
+//! exe para a pasta temporária com outro nome (o instalado vai ser substituído, e o instalador encerra processos com o nome do app) e
 //! inicia a cópia com [`ARG`] e o caminho do exe instalado. A cópia só mostra `splash.html` (HTML e CSS,
 //! sem o app) e fecha quando a nova versão apaga a marca (`done`, com a janela já carregada). Se em 3 min
 //! nada abriu (instalador silencioso falhou ou o app novo não subiu), abre o exe instalado, para o
@@ -33,7 +33,8 @@ fn webview_dir() -> PathBuf {
     temp("renanmail-update-splash-webview")
 }
 
-/// Chamado pelo atualizador logo antes de abrir o instalador. Sem splash, a atualização segue igual.
+/// Chamado logo antes de abrir o instalador. Sem splash, a atualização segue igual.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn spawn() {
     let run = || -> std::io::Result<()> {
         let exe = std::env::current_exe()?;
