@@ -15,4 +15,13 @@
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Posta"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RenanMail" '"$INSTDIR\${MAINBINARYNAME}.exe" --minimized'
   ${EndIf}
+  ; O Tauri não cria o atalho do Menu Iniciar quando o instalador roda pelo atualizador (/UPDATE).
+  ; Quem migrou de Posta pelo atualizador perdeu o Posta.lnk (apagado acima) e ficou sem atalho, e
+  ; sem ele o Windows não identifica o app (AUMID br.com.renan.posta) no Menu Iniciar. Recria se faltar.
+  ${If} $NoShortcutMode <> 1
+  ${AndIfNot} ${FileExists} "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
+  ${AndIfNot} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    CreateShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  ${EndIf}
 !macroend
