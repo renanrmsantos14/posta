@@ -10,6 +10,8 @@ use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
 mod diag;
+#[cfg(windows)]
+mod notification_identity;
 mod oauth_app;
 mod open_target;
 mod secret;
@@ -1832,6 +1834,8 @@ pub fn run() {
     #[cfg(not(target_os = "android"))]
     diag::install_panic_hook();
     diag::log("run: início");
+    #[cfg(windows)]
+    notification_identity::set_process_aumid();
     #[cfg(target_os = "android")]
     {
         abort_if_event_loop_panics();
@@ -1860,6 +1864,9 @@ pub fn run() {
             fs::create_dir_all(&dir)?;
             #[cfg(not(target_os = "android"))]
             diag::init_file(&dir, &app.package_info().version.to_string());
+            // Nome e ícone nas notificações do Windows, antes da primeira notificação.
+            #[cfg(windows)]
+            notification_identity::register(&app.path().app_local_data_dir()?);
             let store = Store::open(dir.join("mail.sqlite"))?;
             diag::log(&format!("setup: banco aberto em {} ms", t0.elapsed().as_millis()));
             app.manage(AppState::new(dir, store));
