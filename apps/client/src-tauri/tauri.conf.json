@@ -43,7 +43,9 @@
     "createUpdaterArtifacts": true,
     "windows": {
       "nsis": {
-        "installerHooks": "./windows/hooks.nsh"
+        "installerHooks": "./windows/hooks.nsh",
+        "headerImage": "./windows/header.bmp",
+        "sidebarImage": "./windows/sidebar.bmp"
       }
     }
   },
@@ -54,7 +56,7 @@
         "https://github.com/renanrmsantos14/posta/releases/latest/download/latest.json"
       ],
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   }

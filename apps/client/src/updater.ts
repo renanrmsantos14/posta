@@ -1,5 +1,6 @@
 // Atualização pelo próprio app: procura no latest.json do GitHub Releases, baixa, instala e reinicia.
 // Fora do Tauri (navegador/mocks), ?update na URL simula uma versão nova para testar a interface.
+import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./api";
 import build from "./version.json";
 
@@ -51,11 +52,19 @@ export async function checkUpdate(): Promise<Update | null> {
     install: async (progress) => {
       let total = 0;
       let done = 0;
-      await found.downloadAndInstall((e) => {
+      await found.download((e) => {
         if (e.event === "Started") { total = e.data.contentLength ?? 0; progress(total ? 0 : null); }
         else if (e.event === "Progress") { done += e.data.chunkLength; if (total) progress(Math.min(done / total, 1)); }
         else progress(1);
       });
+      // No Windows, o splash animado cobre o instalador até a nova versão abrir.
+      await invoke("update_splash_start").catch(() => {});
+      try {
+        await found.install();
+      } catch (e) {
+        await invoke("update_splash_cancel").catch(() => {});
+        throw e;
+      }
     },
   };
 }

@@ -1,0 +1,57 @@
+# PR que mexe no app desktop: compila no Windows e gera o instalador NSIS, como o release faria.
+# Pega erro de código só do Windows (atualizador, splash) e de configuração do instalador antes do merge.
+# O instalador fica como artefato do run, para testar à mão; não é assinado para o atualizador.
+name: Windows
+
+on:
+  pull_request:
+    paths:
+      - "apps/client/src-tauri/**"
+      - "apps/client/public/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  # Na master só para gravar o cache do Rust (os PRs só leem), como o ci.yml.
+  push:
+    branches: [master]
+    paths:
+      - "apps/client/src-tauri/**"
+      - "apps/client/public/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build do instalador NSIS
+        working-directory: apps/client
+        shell: bash
+        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenanMail-setup
+          path: target/release/bundle/nsis/*.exe
+          retention-days: 7
