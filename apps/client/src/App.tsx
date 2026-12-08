@@ -19,7 +19,9 @@ import { boxView, catView, parseBox, parseCat, roleOf } from "./views";
 import type { ComposeInit } from "./Composer";
 import { aliasFor, aliasLines, addrOf } from "./aliases";
 import { justSwiped, swipeProps, type SwipeAction, type SwipeDir } from "./swipe";
-import { escapeHtml, htmlToText, outgoingHtml, textToHtml } from "./richtext";
+import { escapeHtml, htmlToText, outgoingHtml, QUOTE_CLASS, textToHtml } from "./richtext";
+import { defaultSignature, legacyAccount, parseSignatures, serializeSignatures, sigDefaultsKey, signatureBlock, SIGNATURES_KEY, type SigKind } from "./signatures";
+import { parseComposeFont } from "./editor/fonts";
 import { Toaster, toast } from "./toast";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
@@ -89,13 +91,17 @@ const DEFAULT_FAVORITES: View[] = ["inbox", "starred"];
 /** Original citado com a formatação que ele tinha (o Composer limpa o HTML); sem HTML, o texto. */
 const quoted = (d: MessageDetail) => `<blockquote>${d.body_html || textToHtml(d.body_text.trimEnd())}</blockquote>`;
 
-/** Corpo da resposta: espaço para escrever no topo e a mensagem original citada. */
+const BLANK = "<div><br></div>";
+/** Corpo de quem escreve: duas linhas para o texto, a assinatura e, em resposta ou encaminhamento, a original (`tail`). */
+const bodyHtml = (signature: string, tail = "") => `${BLANK}${BLANK}${signature}${tail && signature ? BLANK : ""}${tail}`;
+
+/** A mensagem original citada, com a linha de quem escreveu; o invólucro marca onde a assinatura entra (antes dele). */
 function replyHtml(d: MessageDetail) {
   const who = escapeHtml(d.from_name || d.from_addr);
-  return `<div><br></div><div><br></div><div>Em ${fmtLong.format(new Date(d.date * 1000))}, ${who} escreveu:</div>${quoted(d)}`;
+  return `<div class="${QUOTE_CLASS}"><div>Em ${fmtLong.format(new Date(d.date * 1000))}, ${who} escreveu:</div>${quoted(d)}</div>`;
 }
 
-/** Corpo do encaminhamento: cabeçalho da original e a mensagem citada. */
+/** Encaminhamento: cabeçalho da original e a mensagem citada. */
 function forwardHtml(d: MessageDetail) {
   const head = [
     "---------- Mensagem encaminhada ----------",
@@ -105,7 +111,7 @@ function forwardHtml(d: MessageDetail) {
     d.to_addrs && `Para: ${d.to_addrs}`,
     d.cc_addrs && `Cc: ${d.cc_addrs}`,
   ].filter(Boolean).join("\n");
-  return `<div><br></div><div><br></div>${textToHtml(head)}<div><br></div>${quoted(d)}`;
+  return `<div class="${QUOTE_CLASS}">${textToHtml(head)}${BLANK}${quoted(d)}</div>`;
 }
 
 /** Para onde "Arquivar" leva: de Lixeira/Spam volta à entrada. */
@@ -838,15 +844,16 @@ export default function App() {
     setCompose(init);
   }
 
-  /** Assinatura da conta, no padrão "-- " que os leitores de email reconhecem. */
-  const signatureFor = (account: string) => {
-    const sig = settings[`signature:${account}`]?.trim();
-    return sig ? `<div><br></div>${textToHtml(`-- \n${sig}`)}` : "";
+  /** Assinatura padrão da conta para o caso: o id (o Composer marca no menu) e o bloco que entra no corpo. */
+  const signatureFor = (account: string, kind: SigKind) => {
+    const sig = defaultSignature(settings, account, kind);
+    return { sig: sig?.id ?? "", block: sig ? signatureBlock(sig.html) : "" };
   };
 
   function writeNew(to = "") {
     if (!accounts?.length) return setDialog(true);
-    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: `<div><br></div>${signatureFor(accounts[0].id)}` });
+    const { sig, block } = signatureFor(accounts[0].id, "fresh");
+    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: bodyHtml(block), kind: "fresh", sig });
   }
 
   function openDraft(d: StoredDraft) {
@@ -1160,7 +1167,10 @@ export default function App() {
   async function removeAccount(id: string) {
     await api.removeAccount(id);
     setAccounts((l) => (l ?? []).filter((a) => a.id !== id));
-    setSettings((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== `signature:${id}` && k !== colorKey(id) && k !== labelKey(id))));
+    const signatures = parseSignatures(settings);
+    const kept = signatures.filter((s) => s.account !== id && legacyAccount(s.id) !== id);
+    setSettings((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== `signature:${id}` && k !== sigDefaultsKey(id) && k !== colorKey(id) && k !== labelKey(id))));
+    if (settings[SIGNATURES_KEY] !== undefined && kept.length !== signatures.length) changeSetting(SIGNATURES_KEY, serializeSignatures(kept));
     setAccountFilter((f) => (f === id ? null : f));
     setSelectedId(null);
     setDetail(null);
@@ -1179,7 +1189,8 @@ export default function App() {
     if (!d || !accounts?.length) return;
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
-    openComposer({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: "", html: signatureFor(account) + replyHtml(d), from: replyFrom(d, account) });
+    const { sig, block } = signatureFor(account, "reply");
+    openComposer({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: "", html: bodyHtml(block, replyHtml(d)), from: replyFrom(d, account), kind: "reply", sig });
   }
 
   /** Minhas contas e aliases (minúsculos): fora do Cc ao responder a todos, e à direita nas bolhas. */
@@ -1196,9 +1207,10 @@ export default function App() {
     });
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
+    const { sig, block } = signatureFor(account, "reply");
     openComposer({
       title: "Responder a todos", account, reply_to: d.id,
-      to: d.reply_addr, cc: others.join(", "), subject, body: "", html: replyHtml(d), from: replyFrom(d, account),
+      to: d.reply_addr, cc: others.join(", "), subject, body: "", html: bodyHtml(block, replyHtml(d)), from: replyFrom(d, account), kind: "reply", sig,
     });
   }
 
@@ -1214,7 +1226,8 @@ export default function App() {
         toast(`Anexos não incluídos no encaminhamento: ${e}`, "error");
       }
     }
-    openComposer({ title: "Encaminhar", account, reply_to: null, to: "", subject, body: "", html: forwardHtml(d), attachments });
+    const { sig, block } = signatureFor(account, "reply");
+    openComposer({ title: "Encaminhar", account, reply_to: null, to: "", subject, body: "", html: bodyHtml(block, forwardHtml(d)), attachments, kind: "reply", sig });
   }
 
   /** Responder/encaminhar a partir de qualquer lugar (atalho, faixa de comandos, menu): usa o email já aberto ou busca. */
@@ -1547,7 +1560,8 @@ export default function App() {
     if (!d || !accounts?.length) { toast("Não consegui abrir a mensagem para responder", "error"); throw new Error("sem mensagem"); }
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
-    const html = outgoingHtml(textToHtml(text) + signatureFor(account) + replyHtml(d));
+    const block = signatureFor(account, "reply").block;
+    const html = outgoingHtml(`${textToHtml(text)}${BLANK}${block}${block ? BLANK : ""}${replyHtml(d)}`, parseComposeFont(settings.composeFont));
     send({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: htmlToText(html), html, from: replyFrom(d, account) });
     return archive(row.members, onFail);
   }
@@ -2108,7 +2122,8 @@ export default function App() {
         />
       )}
       {compose && accounts && (
-        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)} />
+        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)}
+          onManageSignatures={() => { setSettingsSection("signatures"); setSettingsOpen(true); }} />
       )}
       {settingsOpen && (
         <SettingsPage initialSection={settingsSection} accounts={accounts ?? []} settings={settings} onSetting={changeSetting} onRemoveAccount={removeAccount}

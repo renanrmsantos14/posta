@@ -172,7 +172,7 @@ export interface Contact {
   count: number;
 }
 
-/** Configurações: `signature:<id da conta>`, `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
+/** Configurações: `signatures` e `sigdef:<id da conta>` (assinaturas, ver signatures.ts), `signature:<id da conta>` (assinatura antiga, texto simples), `composeFont` (fonte padrão de escrita, JSON), `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
  * `notify` ("0" desliga as notificações), `group` ("0" desliga o agrupamento por conversa), `closeToTray` ("0" faz fechar a janela encerrar o app)
  * e `swipeRight`/`swipeLeft` (archive, trash, read, none). */
 export type Settings = Record<string, string>;

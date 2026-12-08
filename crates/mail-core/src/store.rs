@@ -1856,6 +1856,7 @@ impl Store {
             "DELETE FROM scheduled WHERE account = ?1",
             "DELETE FROM vacation_replied WHERE account = ?1",
             "DELETE FROM settings WHERE key = 'signature:' || ?1",
+            "DELETE FROM settings WHERE key = 'sigdef:' || ?1",
         ] {
             tx.execute(sql, params![account])?;
         }
