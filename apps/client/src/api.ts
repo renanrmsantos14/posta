@@ -1,6 +1,5 @@
 // Contrato com o núcleo Rust. No navegador (sem Tauri) usa dados de exemplo para desenvolver a UI.
 import { invoke } from "@tauri-apps/api/core";
-import { mockApi } from "./mock";
 import { parseBox, parseCat } from "./views";
 import type { Rule, ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
@@ -388,6 +387,7 @@ export const api = isTauri
       discardOutbox: (id: number) => invoke<void>("discard_outbox", { id }),
       retryOutbox: (id: number) => invoke<FlushReport>("retry_outbox", { id }),
     }
-  : mockApi;
+  // Dados de exemplo só no navegador (`pnpm dev`): no app eles ficam fora do pacote inicial.
+  : (await import("./mock")).mockApi;
 
-export type Api = typeof mockApi;
+export type Api = typeof import("./mock").mockApi;
