@@ -1,3 +1,5 @@
+// Primeiro import: dispara a carga inicial no núcleo enquanto o resto do bundle ainda está sendo avaliado.
+import { bootReady } from "./boot";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/geist";
@@ -17,8 +19,10 @@ declare global {
 
 window.renanmailBootLog?.("ui: bundle iniciou");
 
-createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!);
+// A janela fica invisível até as preferências chegarem (`data-ready`): a espera troca a casca vazia pela primeira tela já completa.
+void bootReady.then(() => root.render(
   <StrictMode>
     <App />
   </StrictMode>,
-);
+));
