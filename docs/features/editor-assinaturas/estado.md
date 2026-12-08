@@ -3,7 +3,7 @@
 - Nível: 2 (várias telas, formato novo de configuração, envio)
 - Etapa: 7 de 7 Entregar
 - Próximo passo: merge do PR com o CI verde · Renan
-- Branch e PR: t3/assinatura-rica-editor-completo · ainda não
+- Branch e PR: t3/assinatura-rica-editor-completo · https://github.com/renanrmsantos14/posta/pull/99
 - Protótipo: sem protótipo (Renan pediu para não ser consultado)
 - Go: 08/12/2026 06:57 por Renan, na frase do pedido ("pode refazer ambos neste app... não me consulte")
 - PROD: não se aplica (release automático no merge na master)
