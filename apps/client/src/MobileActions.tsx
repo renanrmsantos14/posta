@@ -1,7 +1,7 @@
 // Ações do leitor no celular (no desktop quem cuida disso é a faixa de comandos).
 // Barra presa no rodapé, na zona do polegar: as ações frequentes ficam à vista e o resto vai para o menu "Mais".
 import { useRef, useState } from "react";
-import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, Clock, DotsThree, EnvelopeSimple, PushPin, Star, Tray, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, Clock, DotsThree, EnvelopeSimple, Paperclip, PushPin, Star, Tray, Trash } from "@phosphor-icons/react";
 import { CategoryItems } from "./Categories";
 import { useDismiss, WhenMenu } from "./WhenMenu";
 import type { Category, MessageSummary } from "./api";
@@ -15,7 +15,7 @@ export interface MobileActionsProps {
   toInbox: boolean;
   inTrash: boolean;
   popped: boolean;
-  onReply: () => void; onReplyAll: () => void; onForward: () => void;
+  onReply: () => void; onReplyAll: () => void; onForward: () => void; onForwardEml: () => void;
   onArchive: () => void; onTrash: () => void; onStar: () => void; onUnread: () => void; onPin: () => void;
   onCategory: (id: string | null) => void; onSnooze: (at: number) => void;
 }
@@ -62,6 +62,7 @@ export function MobileActions(p: MobileActionsProps) {
         <div className="cat-menu more-menu" role="menu" aria-label="Mais ações">
           <button type="button" role="menuitem" onClick={pick(p.onReplyAll)}><ArrowBendDoubleUpLeft size={16} weight="bold" /> <span>Responder a todos</span></button>
           <button type="button" role="menuitem" onClick={pick(p.onForward)}><ArrowBendUpRight size={16} weight="bold" /> <span>Encaminhar</span></button>
+          <button type="button" role="menuitem" onClick={pick(p.onForwardEml)}><Paperclip size={16} weight="bold" /> <span>Encaminhar como anexo</span></button>
           {current && (
             <>
               <button type="button" role="menuitem" onClick={pick(p.onUnread)}><EnvelopeSimple size={16} weight="bold" /> <span>Marcar como não lida</span></button>

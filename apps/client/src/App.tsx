@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple, Paperclip } from "@phosphor-icons/react";
+import { emlLabel, emlSubject, prepareEml } from "./forwardEml";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
 import { AccountDialog } from "./AccountDialog";
 import { colorKey } from "./accountColors";
@@ -1141,6 +1142,20 @@ export default function App() {
     else void forward(d);
   }
 
+  /** "Encaminhar como anexo": cada mensagem de `ms` vira um `.eml` anexado; corpo vazio com a assinatura da conta. */
+  async function forwardAsEml(ms: MessageSummary[]) {
+    if (!ms.length || !accounts?.length) return;
+    const account = accounts.some((a) => a.id === ms[0].account) ? ms[0].account : accounts[0].id;
+    try {
+      const attachments = await prepareEml(ms, api.forwardAsEml);
+      openComposer({ title: emlLabel(ms.length), account, reply_to: null, to: "", subject: emlSubject(ms), body: "", html: `<div><br></div>${signatureFor(account)}`, attachments });
+    } catch (e) {
+      toast(`Não foi possível encaminhar como anexo: ${e instanceof Error ? e.message : e}`, "error");
+    }
+  }
+  /** Quem vai como anexo: a seleção marcada; sem marcas, só a mensagem aberta (não a conversa inteira). */
+  const emlTargets = (): MessageSummary[] => (checkedList.length ? checkedList : current ? [current] : []);
+
   // O painel fecha na hora; o envio espera o "Desfazer" expirar. Se falhar, o rascunho volta intacto.
   function send(d: ComposeInit) {
     setCompose(null);
@@ -1645,8 +1660,11 @@ export default function App() {
         { label: "Responder", icon: ArrowBendUpLeft, kbd: "Ctrl+R", onSelect: () => void act("reply", headId) },
         { label: "Responder a todos", icon: ArrowBendDoubleUpLeft, kbd: "Ctrl+Shift+R", onSelect: () => void act("replyAll", headId) },
         { label: "Encaminhar", icon: ArrowBendUpRight, kbd: "Ctrl+F", onSelect: () => void act("forward", headId) },
+        { label: emlLabel(1), icon: Paperclip, onSelect: () => void forwardAsEml(ms.filter((m) => m.id === headId)) },
         { separator: true },
       );
+    } else {
+      items.push({ label: emlLabel(ms.length), icon: Paperclip, onSelect: () => void forwardAsEml(ms) }, { separator: true });
     }
     const arch = ms.filter(canArchive);
     items.push(
@@ -1838,12 +1856,13 @@ export default function App() {
   const cmds = buildCommands({
     targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen,
     toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml, reportPhishing, canReport,
+    emlCount: emlTargets().length, forwardEml: () => void forwardAsEml(emlTargets()),
   });
   /** Barra de ações do leitor: só no celular (no desktop quem cuida disso é a faixa de comandos). */
   const mobileActions = (
     <MobileActions current={current} categories={categories} canArchive={!!current && canArchive(current)} canTrash={!!current && canTrash(current)}
       toInbox={!!current && archiveTo(current) === "inbox"} inTrash={current?.role === "trash"} popped={!!current && popId === current.id}
-      onReply={() => void act("reply")} onReplyAll={() => void act("replyAll")} onForward={() => void act("forward")}
+      onReply={() => void act("reply")} onReplyAll={() => void act("replyAll")} onForward={() => void act("forward")} onForwardEml={() => void forwardAsEml(emlTargets())}
       onArchive={() => current && archive(withThread([current]))} onTrash={() => current && remove(withThread([current]))}
       onStar={() => current && toggleStar(withThread([current]))} onUnread={() => current && markSeen(withThread([current]), false)}
       onPin={() => current && togglePin(withThread([current]))} onCategory={(id) => current && applyCategory(withThread([current]), id)}

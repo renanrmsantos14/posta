@@ -371,6 +371,7 @@ export const api = isTauri
       getAutostart: () => invoke<boolean>("get_autostart"),
       setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
       forwardAttachments: (id: number) => invoke<OutAttachment[]>("forward_attachments", { id }),
+      forwardAsEml: (ids: number[]) => invoke<OutAttachment[]>("forward_as_eml", { ids }),
       send: (draft: Draft) => invoke<SendReport>("send_message", { draft }),
       removeAccount: (id: string) => invoke<void>("remove_account", { id }),
       saveDraft: (draft: Omit<StoredDraft, "updated">) => invoke<void>("save_draft", { draft }),

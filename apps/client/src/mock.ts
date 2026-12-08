@@ -838,6 +838,21 @@ export const mockApi = {
     const list = messages.find((x) => x.id === id)?.attachments ?? [];
     return list.map((a) => ({ name: a.name, mime: a.mime, data: btoa(`conteúdo de ${a.name}`.replace(/[^\x00-\xff]/g, "?")) }));
   },
+  /** Encaminhar como anexo: um `.eml` por mensagem, com nome único. Sem rede, falha como o núcleo. */
+  async forwardAsEml(ids: number[]): Promise<OutAttachment[]> {
+    await wait(200);
+    if (offline) throw "Sem conexão: a mensagem ainda não foi baixada. Conecte-se para encaminhar como anexo.";
+    const used = new Set<string>();
+    return ids.map((id) => {
+      const m = messages.find((x) => x.id === id);
+      const stem = (m?.subject.trim() || "mensagem").replace(/[\\/<>:"|?*]/g, "_");
+      let name = `${stem}.eml`;
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n}).eml`;
+      used.add(name.toLowerCase());
+      const raw = `From: ${m?.from_addr ?? ""}\r\nSubject: ${m?.subject ?? ""}\r\n\r\n${m?.snippet ?? ""}\r\n`;
+      return { name, mime: "message/rfc822", data: btoa(raw.replace(/[^\x00-\xff]/g, "?")) };
+    });
+  },
   /** Para testar a falha: qualquer destinatário com "erro". */
   async send(d: Draft): Promise<SendReport> {
     await wait(800);
