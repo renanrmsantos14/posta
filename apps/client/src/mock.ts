@@ -99,6 +99,23 @@ messages.unshift({
     { name: "foto-obra.jpg", mime: "image/jpeg", size: 874_112, index: 2 },
   ],
 });
+// Mensagens em outro idioma: mostram a faixa "Traduzir" do leitor (src/translate). Inglês em HTML, espanhol em texto puro.
+messages.unshift({
+  id: 1301, account: accounts[0].id, uid: 1301, from_name: "John Carter", from_addr: "john.carter@northwind-events.com",
+  subject: "Revised quote for the Lisbon conference", date: now - Math.round(0.15 * H),
+  snippet: "Please find attached the revised quote for the conference transfers.", body_text: "",
+  body_html: `<div style="font-family:Arial,sans-serif;max-width:600px"><p>Hi Renan,</p><p>Please find below the <b>revised quote</b> for the conference transfers. You can <a href="https://example.com/quote/482">review the full proposal here</a>.</p><table style="border-collapse:collapse;width:100%"><tr><th style="text-align:left;border-bottom:1px solid #ddd;padding:6px 0">Service</th><th style="text-align:right;border-bottom:1px solid #ddd">Price</th></tr><tr><td style="padding:6px 0">Airport pickup for 12 guests</td><td style="text-align:right">€ 1,240</td></tr><tr><td style="padding:6px 0">Hotel to venue shuttle, two days</td><td style="text-align:right">€ 860</td></tr></table><p>The payment is due by <i>Friday, December 18</i>. Let me know if you have any questions.</p><p>Best regards,<br>John Carter<br><span style="color:#777">Northwind Events · Lisbon</span></p></div>`,
+  seen: false, flagged: false, reply_addr: "john.carter@northwind-events.com", role: "inbox", thread_id: 0,
+  to_addrs: "renan@exemplo.com", cc_addrs: "", attachments: [],
+});
+messages.unshift({
+  id: 1302, account: accounts[0].id, uid: 1302, from_name: "Lucía Fernández", from_addr: "lucia@viajesdelsur.es",
+  subject: "Reserva de traslados en Madrid", date: now - Math.round(0.25 * H),
+  snippet: "Hola Renan, te escribo para confirmar la reserva de los traslados.",
+  body_text: "Hola Renan,\n\nTe escribo para confirmar la reserva de los traslados del aeropuerto al hotel para el próximo martes. El conductor estará esperando en la salida de la terminal 4 con un cartel con tu nombre.\n\n¿Podrías enviarme el número de vuelo y la hora de llegada?\n\nMuchas gracias y un saludo,\nLucía\n\n> Hola Lucía, ¿tienen disponibilidad para el martes?\n> Renan",
+  body_html: "", seen: false, flagged: false, reply_addr: "lucia@viajesdelsur.es", role: "inbox", thread_id: 0,
+  to_addrs: "renan@exemplo.com", cc_addrs: "", attachments: [],
+});
 
 // Enviados e Lixeira de exemplo.
 const extra: [Role, string, string, string, string][] = [

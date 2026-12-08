@@ -1,6 +1,6 @@
 // Configurações em página inteira: menu de seções à esquerda; voltar (botão ou Esc) devolve a caixa de entrada.
 import { useEffect, useState } from "react";
-import { AirplaneTilt, ArrowLeft, ArrowsClockwise, Bell, ChatTeardropText, FunnelSimple, Gauge, Keyboard, PencilSimple, Plus, Tag, Trash, UserCircle, Layout, Desktop, Palette, WifiSlash, X } from "@phosphor-icons/react";
+import { AirplaneTilt, ArrowLeft, ArrowsClockwise, Bell, ChatTeardropText, FunnelSimple, Gauge, Keyboard, PencilSimple, Plus, Tag, Trash, UserCircle, Layout, Desktop, Palette, Translate, WifiSlash, X } from "@phosphor-icons/react";
 import { api, providerOf, PROVIDER_LABEL, type Account, type Settings } from "./api";
 import { OauthAdvanced } from "./OauthSettings";
 import { AccountEditDialog } from "./AccountEditDialog";
@@ -14,6 +14,7 @@ import { autoCheck, checkUpdate, setAutoCheck, type Update } from "./updater";
 import { aliasLines } from "./aliases";
 import { reauthenticate, toast } from "./toast";
 import build from "./version.json";
+import { TranslateSettings } from "./translate/TranslateSettings";
 
 interface Props {
   accounts: Account[];
@@ -48,6 +49,7 @@ const SECTIONS = [
   { id: "notify", label: "Notificações", icon: Bell },
   { id: "system", label: "Sistema", icon: Desktop },
   { id: "offline", label: "Offline", icon: WifiSlash },
+  { id: "translate", label: "Tradução", icon: Translate },
   { id: "keys", label: "Atalhos", icon: Keyboard },
   { id: "about", label: "Atualizações", icon: Gauge },
 ] as const;
@@ -341,6 +343,8 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
               <div className="settings-sub">Sem rede, ler, marcar, mover e excluir continuam funcionando: as ações esperam numa fila e seguem para o servidor quando a conexão volta. O que você escrever vai para a Caixa de saída.</div>
             </section>
           )}
+
+          {section === "translate" && <TranslateSettings />}
 
           {section === "keys" && (
             <section className="settings-group" aria-label="Atalhos">

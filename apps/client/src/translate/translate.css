@@ -1,0 +1,15 @@
+/* Faixa "Traduzir" do leitor (mesma família da faixa de lista de envio, sem cor de alerta). */
+.translate-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r8, 8px); color: var(--text); font-size: 13px; }
+.translate-bar > svg { color: var(--blue); flex: none; }
+.translate-bar > span:first-of-type { flex: 1 1 240px; min-width: 0; }
+.translate-bar[data-muted] { color: var(--muted); }
+.translate-bar[data-done] { background: var(--blue-bg); }
+.translate-bar[data-error] > svg { color: var(--red, var(--blue)); }
+.translate-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.translate-progress { flex: 1 1 120px; max-width: 220px; height: 6px; accent-color: var(--blue); }
+.translate-packs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.translate-packs li { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r8, 8px); }
+.translate-packs .pack-size { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media print { .translate-bar { display: none !important; } }
