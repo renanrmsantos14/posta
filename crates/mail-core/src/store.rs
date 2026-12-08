@@ -1,5 +1,6 @@
 //! Cópia local da caixa em SQLite. Toda leitura da UI vem daqui, nunca da rede.
 
+use rusqlite::types::Value;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -7,6 +8,7 @@ use std::path::Path;
 use crate::attachments::Attachment;
 use crate::folders::{Folder, Role};
 use crate::quotes;
+use crate::sort::{Key, Pos, Sort};
 use crate::threads;
 use crate::utf7;
 use crate::Result;
@@ -211,6 +213,8 @@ pub struct NewMessage {
     pub importance: i8,
     /// Linhas `List-Unsubscribe*` (`unsubscribe::header_lines`); `None` quando o cabeçalho veio cortado.
     pub unsub: Option<String>,
+    /// Tamanho no servidor (`RFC822.SIZE`), em bytes; 0 = ainda não conhecido.
+    pub size: u32,
 }
 
 /// O que é preciso para responder mantendo a conversa agrupada.
@@ -248,6 +252,8 @@ pub struct MessageSummary {
     pub pinned: bool,
     /// 1 alta, -1 baixa, 0 normal (mensagens anteriores ao recurso ficam 0).
     pub importance: i8,
+    /// Tamanho em bytes (`RFC822.SIZE`); 0 = ainda não conhecido.
+    pub size: u32,
 }
 
 /// Pasta criada pelo usuário numa conta.
@@ -355,7 +361,7 @@ pub(crate) const SUMMARY_COLS: &str = concat!(
     (SELECT c.category FROM message_categories c WHERE c.account = m.account AND c.msg_key = ",
     msg_key!(),
     "),
-    m.pinned, m.importance"
+    m.pinned, m.importance, m.size"
 );
 
 /// Adiada e ainda dentro do prazo: some das listas até a hora marcada. (`snooze_until` é mantida na gravação.)
@@ -386,6 +392,7 @@ pub(crate) fn row_to_summary(r: &rusqlite::Row) -> rusqlite::Result<MessageSumma
         category: r.get(13)?,
         pinned: r.get(14)?,
         importance: r.get(15)?,
+        size: r.get(16)?,
     })
 }
 
@@ -696,6 +703,8 @@ impl Store {
         self.add_column("messages", "importance", "INTEGER NOT NULL DEFAULT 0")?;
         // NULL = ainda não lido; as anteriores buscam no servidor uma vez, ao abrir.
         self.add_column("messages", "unsub", "TEXT")?;
+        // Tamanho em bytes (RFC822.SIZE). 0 = não conhecido: o sync completa as antigas aos poucos (`unsized_uids`).
+        self.add_column("messages", "size", "INTEGER NOT NULL DEFAULT 0")?;
         // Corte de citação calculado ao abrir (NULL = nada a cortar); `fresh_rev` diferente de `quotes::CUT_REV` recalcula.
         self.add_column("messages", "fresh", "TEXT")?;
         self.add_column("messages", "fresh_rev", "INTEGER NOT NULL DEFAULT 0")?;
@@ -726,6 +735,7 @@ impl Store {
              CREATE INDEX IF NOT EXISTS messages_by_msgid ON messages (account, message_id) WHERE message_id <> '';
              CREATE INDEX IF NOT EXISTS messages_by_subject ON messages (account, subject_key) WHERE subject_key <> '';
              CREATE INDEX IF NOT EXISTS messages_by_top ON messages (account, mailbox, pinned DESC, visible_date DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS messages_nosize ON messages (account, mailbox) WHERE size = 0;
              CREATE INDEX IF NOT EXISTS messages_unread ON messages (account, mailbox, snooze_until) WHERE seen = 0;
              CREATE INDEX IF NOT EXISTS messages_starred ON messages (date DESC, id DESC) WHERE flagged = 1;",
         )?;
@@ -941,8 +951,8 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR IGNORE INTO messages
                  (account, mailbox, uid, from_name, from_addr, subject, date, snippet, body_text, body_html, seen,
-                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub, size)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             )?;
             let mut refs = tx.prepare_cached("INSERT OR IGNORE INTO msg_refs (id, account, ref) VALUES (?1, ?2, ?3)")?;
             for m in msgs {
@@ -970,7 +980,8 @@ impl Store {
                     re,
                     !m.header_only,
                     m.importance,
-                    m.unsub
+                    m.unsub,
+                    m.size
                 ])?;
                 if n == 0 {
                     continue;
@@ -1261,9 +1272,14 @@ impl Store {
 
     /// Pasta virtual "Com estrela": todas as contas, exceto Lixeira e Spam.
     pub fn list_starred(&self, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
+        self.list_starred_sorted(Sort::default(), limit, offset)
+    }
+
+    pub fn list_starred_sorted(&self, sort: Sort, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {SUMMARY_COLS} FROM messages m WHERE m.flagged = 1 AND {NOT_DISCARDED}
-             ORDER BY m.date DESC, m.id DESC LIMIT ?1 OFFSET ?2"
+             {order} LIMIT ?1 OFFSET ?2",
+            order = sort.order_plain()
         ))?;
         let rows = stmt
             .query_map(params![limit, offset], row_to_summary)?
@@ -1325,16 +1341,16 @@ impl Store {
                 |r| {
                     let d = MessageDetail {
                         summary: row_to_summary(r)?,
-                        body_text: r.get(16)?,
-                        body_html: r.get(17)?,
-                        reply_addr: r.get(18)?,
-                        attachments: serde_json::from_str(&r.get::<_, String>(19)?).unwrap_or_default(),
-                        to_addrs: r.get(20)?,
-                        cc_addrs: r.get(21)?,
-                        body_loaded: r.get(22)?,
-                        fresh: r.get(23)?,
+                        body_text: r.get(17)?,
+                        body_html: r.get(18)?,
+                        reply_addr: r.get(19)?,
+                        attachments: serde_json::from_str(&r.get::<_, String>(20)?).unwrap_or_default(),
+                        to_addrs: r.get(21)?,
+                        cc_addrs: r.get(22)?,
+                        body_loaded: r.get(23)?,
+                        fresh: r.get(24)?,
                     };
-                    Ok((d, r.get::<_, i64>(24)?))
+                    Ok((d, r.get::<_, i64>(25)?))
                 },
             )
             .optional()?;
@@ -1369,6 +1385,27 @@ impl Store {
     /// Linhas de cancelamento guardadas; `None` = ainda não lidas (mensagem antiga ou cabeçalho cortado).
     pub fn unsub(&self, id: i64) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT unsub FROM messages WHERE id = ?1", params![id], |r| r.get(0)).optional()?.flatten())
+    }
+
+    /// UIDs da pasta sem tamanho conhecido (mensagens de antes do recurso), os mais novos primeiro.
+    pub fn unsized_uids(&self, account: &str, mailbox: &str, limit: u32) -> Result<Vec<u32>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT uid FROM messages WHERE account = ?1 AND mailbox = ?2 AND size = 0 ORDER BY uid DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![account, mailbox, limit], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Grava `RFC822.SIZE` por (uid, bytes). Tamanho 0 vira 1 para a mensagem não voltar a ser pedida a cada sync.
+    pub fn set_sizes(&mut self, account: &str, mailbox: &str, sizes: &[(u32, u32)]) -> Result<()> {
+        let tx = self.write_tx()?;
+        {
+            let mut stmt = tx.prepare_cached("UPDATE messages SET size = ?4 WHERE account = ?1 AND mailbox = ?2 AND uid = ?3")?;
+            for (uid, size) in sizes {
+                stmt.execute(params![account, mailbox, uid, (*size).max(1)])?;
+            }
+        }
+        Ok(tx.commit()?)
     }
 
     pub fn set_unsub(&self, id: i64, lines: &str) -> Result<()> {
@@ -1418,42 +1455,61 @@ impl Store {
         Ok(found.or_else(|| (role == Role::Inbox).then(|| "INBOX".to_string())))
     }
 
-    /// Uma pasta de uma conta na ordem da lista (fixadas, data visível, id), a partir do cursor (exclusivo).
-    /// Usa o índice `messages_by_top`: custa O(limite + offset), não O(mensagens da pasta).
+    /// Uma pasta de uma conta na ordem da lista, a partir da posição (exclusiva). Na ordem padrão (fixadas, data visível,
+    /// id) usa o índice `messages_by_top`: custa O(limite + offset), não O(mensagens da pasta). Devolve a chave de ordem
+    /// de cada linha, que o cursor e a junção de contas usam.
     fn box_top(
         &self,
         account: &str,
         mailbox: &str,
-        cursor: Option<Cursor>,
+        pos: Option<&Pos>,
+        sort: Sort,
         limit: u32,
         offset: u32,
-    ) -> Result<Vec<(MessageSummary, i64)>> {
-        let after = if cursor.is_some() { "AND (m.pinned, m.visible_date, m.id) < (?5, ?6, ?7)" } else { "" };
+    ) -> Result<Vec<(MessageSummary, Key)>> {
+        let (after, order) = match (pos, sort.is_default()) {
+            (Some(_), true) => ("AND (m.pinned, m.visible_date, m.id) < (?5, ?6, ?7)".to_string(), ORDER_TOP.to_string()),
+            (Some(_), false) => (sort.after(5, 6, 7), sort.order_top()),
+            (None, true) => (String::new(), ORDER_TOP.to_string()),
+            (None, false) => (String::new(), sort.order_top()),
+        };
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT {SUMMARY_COLS}, m.visible_date FROM messages m
+            "SELECT {SUMMARY_COLS}, {key} FROM messages m
              WHERE m.account = ?1 AND m.mailbox = ?2 AND {NOT_SNOOZED} {after}
-             {ORDER_TOP} LIMIT ?3 OFFSET ?4"
+             {order} LIMIT ?3 OFFSET ?4",
+            key = sort.key_expr()
         ))?;
-        let map = |r: &rusqlite::Row| Ok((row_to_summary(r)?, r.get::<_, i64>(16)?));
-        let rows = match cursor {
-            Some(c) => stmt
-                .query_map(params![account, mailbox, limit, offset, c.pinned, c.visible_date, c.id], map)?
+        let map = |r: &rusqlite::Row| Ok((row_to_summary(r)?, Key::from_value(r.get::<_, rusqlite::types::Value>(17)?)));
+        let rows = match pos {
+            Some(p) => stmt
+                .query_map(
+                    rusqlite::params_from_iter([
+                        Value::Text(account.into()),
+                        Value::Text(mailbox.into()),
+                        Value::Integer(limit as i64),
+                        Value::Integer(offset as i64),
+                        Value::Integer(p.pinned as i64),
+                        p.key.to_value(),
+                        Value::Integer(p.id),
+                    ]),
+                    map,
+                )?
                 .collect::<rusqlite::Result<_>>()?,
             None => stmt.query_map(params![account, mailbox, limit, offset], map)?.collect::<rusqlite::Result<_>>()?,
         };
         Ok(rows)
     }
 
-    /// Junta as pastas de várias contas na ordem da lista, já com `limit` itens depois do cursor.
-    fn merged_top(&self, boxes: &[(String, String)], cursor: Option<Cursor>, limit: u32, offset: u32) -> Result<Vec<(MessageSummary, i64)>> {
+    /// Junta as pastas de várias contas na ordem da lista, já com `limit` itens depois da posição.
+    fn merged_top(&self, boxes: &[(String, String)], pos: Option<&Pos>, sort: Sort, limit: u32, offset: u32) -> Result<Vec<(MessageSummary, Key)>> {
         if let [(acc, mb)] = boxes {
-            return self.box_top(acc, mb, cursor, limit, offset);
+            return self.box_top(acc, mb, pos, sort, limit, offset);
         }
         let mut all = Vec::new();
         for (acc, mb) in boxes {
-            all.extend(self.box_top(acc, mb, cursor, limit.saturating_add(offset), 0)?);
+            all.extend(self.box_top(acc, mb, pos, sort, limit.saturating_add(offset), 0)?);
         }
-        all.sort_by(|a, b| (b.0.pinned, b.1, b.0.id).cmp(&(a.0.pinned, a.1, a.0.id)));
+        all.sort_by(|a, b| sort.cmp_rows((a.0.pinned, &a.1, a.0.id), (b.0.pinned, &b.1, b.0.id)));
         Ok(all.into_iter().skip(offset as usize).take(limit as usize).collect())
     }
 
@@ -1477,31 +1533,38 @@ impl Store {
 
     /// Pasta unificada: o papel em todas as contas, mais recentes primeiro.
     pub fn list_folder(&self, role: Role, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
+        self.list_folder_sorted(role, Sort::default(), limit, offset)
+    }
+
+    /// Pasta unificada em qualquer ordem, por janela de offset.
+    pub fn list_folder_sorted(&self, role: Role, sort: Sort, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
         let boxes = self.role_boxes(role)?;
-        Ok(self.merged_top(&boxes, None, limit, offset)?.into_iter().map(|(m, _)| m).collect())
+        Ok(self.merged_top(&boxes, None, sort, limit, offset)?.into_iter().map(|(m, _)| m).collect())
     }
 
     /// Página da pasta unificada por cursor (sem OFFSET). `cursor` vem do `next` da página anterior.
     pub fn list_folder_page(&self, role: Role, cursor: Option<&str>, limit: u32) -> Result<Page> {
+        self.list_folder_page_sorted(role, Sort::default(), cursor, limit)
+    }
+
+    /// Como `list_folder_page`, na ordem pedida. O cursor só vale na ordem em que foi gerado.
+    pub fn list_folder_page_sorted(&self, role: Role, sort: Sort, cursor: Option<&str>, limit: u32) -> Result<Page> {
         let boxes = self.role_boxes(role)?;
-        self.page_of(&boxes, cursor, limit)
+        self.page_of(&boxes, sort, cursor, limit)
     }
 
     /// Página de uma pasta de uma conta por cursor.
     pub fn list_box_page(&self, account: &str, mailbox: &str, cursor: Option<&str>, limit: u32) -> Result<Page> {
-        self.page_of(&[(account.to_string(), mailbox.to_string())], cursor, limit)
+        self.page_of(&[(account.to_string(), mailbox.to_string())], Sort::default(), cursor, limit)
     }
 
-    fn page_of(&self, boxes: &[(String, String)], cursor: Option<&str>, limit: u32) -> Result<Page> {
-        let cursor = match cursor {
-            Some(c) => Some(Cursor::decode(c).ok_or_else(|| crate::Error::Invalid("cursor inválido".into()))?),
-            None => None,
-        };
-        let mut rows = self.merged_top(boxes, cursor, limit.saturating_add(1), 0)?;
+    fn page_of(&self, boxes: &[(String, String)], sort: Sort, cursor: Option<&str>, limit: u32) -> Result<Page> {
+        let pos = cursor.map(|c| sort.decode_pos(c)).transpose()?;
+        let mut rows = self.merged_top(boxes, pos.as_ref(), sort, limit.saturating_add(1), 0)?;
         let more = rows.len() > limit as usize;
         rows.truncate(limit as usize);
         let next = match (more, rows.last()) {
-            (true, Some((m, vd))) => Some(Cursor { pinned: m.pinned, visible_date: *vd, id: m.id }.encode()),
+            (true, Some((m, key))) => Some(sort.encode_pos(&Pos { pinned: m.pinned, key: key.clone(), id: m.id })),
             _ => None,
         };
         Ok(Page { items: rows.into_iter().map(|(m, _)| m).collect(), next })
@@ -1689,7 +1752,11 @@ impl Store {
 
     /// Mensagens de uma pasta de uma conta (as pastas do usuário não se juntam entre contas).
     pub fn list_box(&self, account: &str, mailbox: &str, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
-        Ok(self.box_top(account, mailbox, None, limit, offset)?.into_iter().map(|(m, _)| m).collect())
+        self.list_box_sorted(account, mailbox, Sort::default(), limit, offset)
+    }
+
+    pub fn list_box_sorted(&self, account: &str, mailbox: &str, sort: Sort, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
+        Ok(self.box_top(account, mailbox, None, sort, limit, offset)?.into_iter().map(|(m, _)| m).collect())
     }
 
     pub fn search_box(&self, account: &str, mailbox: &str, query: &str, limit: u32) -> Result<Vec<MessageSummary>> {
@@ -1734,12 +1801,17 @@ impl Store {
 
     /// Mensagens de uma categoria, em todas as contas, exceto Lixeira e Spam.
     pub fn list_category(&self, category: &str, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
+        self.list_category_sorted(category, Sort::default(), limit, offset)
+    }
+
+    pub fn list_category_sorted(&self, category: &str, sort: Sort, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {SUMMARY_COLS} FROM messages m
              WHERE (SELECT c.category FROM message_categories c WHERE c.account = m.account AND c.msg_key = {key}) = ?1
                AND {NOT_DISCARDED}
-             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3",
-            key = msg_key!()
+             {order} LIMIT ?2 OFFSET ?3",
+            key = msg_key!(),
+            order = sort.order_plain()
         ))?;
         let rows = stmt
             .query_map(params![category, limit, offset], row_to_summary)?

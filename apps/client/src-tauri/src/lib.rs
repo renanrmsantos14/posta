@@ -560,14 +560,16 @@ async fn sync_folder(app: AppHandle, role: Role, keep: usize) -> CmdResult<SyncR
 }
 
 #[tauri::command]
-async fn list_messages(app: AppHandle, role: Role, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_folder(role, limit, offset).map_err(err)).await
+async fn list_messages(app: AppHandle, role: Role, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_folder_sorted(role, sort, limit, offset).map_err(err)).await
 }
 
 /// Página por cursor (custo O(limit), estável com chegada de mensagens). `cursor` vem do `next` da página anterior.
 #[tauri::command]
-async fn list_messages_page(app: AppHandle, folder: Role, cursor: Option<String>, limit: u32) -> CmdResult<Page> {
-    blocking(app, move |state| state.store.lk().list_folder_page(folder, cursor.as_deref(), limit).map_err(err)).await
+async fn list_messages_page(app: AppHandle, folder: Role, cursor: Option<String>, limit: u32, sort: Option<String>) -> CmdResult<Page> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_folder_page_sorted(folder, sort, cursor.as_deref(), limit).map_err(err)).await
 }
 
 /// Resumos por id (aplica o `mail-delta` sem recarregar a lista). Ids ausentes ou adiados não voltam.
@@ -578,8 +580,9 @@ async fn get_summaries(app: AppHandle, ids: Vec<i64>) -> CmdResult<Vec<MessageSu
 
 /// Pasta virtual "Com estrela": todas as contas, fora Lixeira e Spam.
 #[tauri::command]
-async fn list_starred(app: AppHandle, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_starred(limit, offset).map_err(err)).await
+async fn list_starred(app: AppHandle, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_starred_sorted(sort, limit, offset).map_err(err)).await
 }
 
 /// Mensagens do mesmo fio (conversa) da mensagem `id`, da mais antiga à mais nova.
@@ -1179,8 +1182,9 @@ async fn user_folder_unread(app: AppHandle) -> CmdResult<Vec<mail_core::FolderUn
 }
 
 #[tauri::command]
-async fn list_user_folder(app: AppHandle, account: String, folder: String, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_box(&account, &folder, limit, offset).map_err(err)).await
+async fn list_user_folder(app: AppHandle, account: String, folder: String, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_box_sorted(&account, &folder, sort, limit, offset).map_err(err)).await
 }
 
 #[tauri::command]
@@ -1255,8 +1259,9 @@ async fn set_category(app: AppHandle, ids: Vec<i64>, category: Option<String>) -
 }
 
 #[tauri::command]
-async fn list_category(app: AppHandle, category: String, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_category(&category, limit, offset).map_err(err)).await
+async fn list_category(app: AppHandle, category: String, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_category_sorted(&category, sort, limit, offset).map_err(err)).await
 }
 
 #[tauri::command]

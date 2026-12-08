@@ -1,7 +1,7 @@
 // Menu de contexto (botão direito / tecla Menu): portal, teclado completo e submenus de um nível.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CaretRight } from "@phosphor-icons/react";
+import { CaretRight, Check } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 
 export interface MenuItem {
@@ -11,6 +11,8 @@ export interface MenuItem {
   kbd?: string;
   onSelect?: () => void;
   disabled?: boolean;
+  /** Opção de escolha única: marca a ativa (`true`) e deixa o espaço das demais (`false`). */
+  checked?: boolean;
   danger?: boolean;
   /** Linha divisória (sem rótulo). */
   separator?: boolean;
@@ -48,11 +50,11 @@ function Items({ items, onClose, label, sub, onLeave }: { items: MenuItem[]; onC
     <div ref={root} className="ctx-menu" role="menu" aria-label={label} data-sub={sub || undefined} data-flip={flip || undefined} onKeyDown={onKey}>
       {items.map((it, idx) => it.separator ? <div key={idx} className="ctx-sep" role="separator" /> : (
         <div key={idx} className="ctx-wrap" onMouseEnter={() => it.items && setOpen(idx)} onMouseLeave={() => it.items && setOpen((o) => (o === idx ? null : o))}>
-          <button type="button" role="menuitem" className="ctx-item" disabled={it.disabled} data-danger={it.danger || undefined}
+          <button type="button" role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked} className="ctx-item" disabled={it.disabled} data-danger={it.danger || undefined}
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === idx : undefined}
             onClick={() => { if (it.items) setOpen(idx); else { onClose(); it.onSelect?.(); } }}
             onKeyDown={(e) => { if (it.items && (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); setOpen(idx); } }}>
-            {it.icon && <it.icon size={15} weight="bold" aria-hidden />}
+            {it.checked !== undefined ? (it.checked ? <Check size={15} weight="bold" aria-hidden /> : <span className="ctx-pad" aria-hidden />) : it.icon && <it.icon size={15} weight="bold" aria-hidden />}
             <span className="ctx-label">{it.label}</span>
             {it.kbd && <kbd>{it.kbd}</kbd>}
             {it.items && <CaretRight size={12} weight="bold" aria-hidden />}

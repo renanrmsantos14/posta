@@ -3,6 +3,8 @@ import type { Category, MessageSummary } from "./api";
 import { CategoryPicker } from "./Categories";
 import { WhenMenu } from "./WhenMenu";
 import type { ListRow } from "./MessageList";
+import { SortButton } from "./SortMenu";
+import type { SortSpec } from "./listSort";
 
 type Tab = "focused" | "other";
 
@@ -12,6 +14,8 @@ export function ListHead(p: {
   tabsOn: boolean; tab: Tab; unread: { focused: number; other: number }; onTab: (t: Tab) => void;
   /** Indicador do puxar para sincronizar, preso à borda de baixo do título. */ children?: React.ReactNode;
   /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
+  /** Ordem atual e abertura do menu "Ordenar por" (ausente = sem controle: busca, rascunhos, Hoje...). */
+  sort?: SortSpec; onSort?: (x: number, y: number) => void;
 }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -45,6 +49,7 @@ export function ListHead(p: {
           </button>
         </div>
       )}
+      {p.sort && p.onSort && <SortButton sort={p.sort} onOpen={p.onSort} />}
       {p.children}
     </div>
   );

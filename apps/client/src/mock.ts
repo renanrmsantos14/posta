@@ -4,6 +4,7 @@ import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type Sche
 import type { Digest } from "./digest";
 import { parseBox, parseCat } from "./views";
 import cotacao from "./mock-cotacao.json";
+import { DEFAULT_SORT, isDefaultSort, parseSort, sortKeyOf, type SortSpec } from "./listSort";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -80,7 +81,7 @@ const LOGO = "data:image/svg+xml;utf8," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="48"><rect width="160" height="48" rx="8" fill="#1f6c9f"/><text x="80" y="31" font-family="sans-serif" font-size="20" fill="#fff" text-anchor="middle">Lumen</text></svg>`);
 // Exemplo de remetente suspeito (Reply-To de outro domínio): mostra a faixa de aviso no leitor.
 messages.unshift({
-  id: 1101, account: accounts[0].id, uid: 1101, from_name: "Banco Aurora", from_addr: "avisos@bancoaurora.com.br",
+  id: 1190, account: accounts[0].id, uid: 1190, from_name: "Banco Aurora", from_addr: "avisos@bancoaurora.com.br",
   subject: "Atualize seu cadastro hoje", date: now - Math.round(0.1 * H),
   snippet: "Seu acesso será bloqueado. Responda com seus dados.", body_text: "Seu acesso será bloqueado. Responda com seus dados para manter a conta ativa.",
   body_html: "", seen: false, flagged: false, reply_addr: "suporte@aurora-seguro.top", role: "inbox", thread_id: 0,
@@ -246,8 +247,10 @@ const withCount = <T extends MockMessage>(m: T) => ({
 });
 const summary = (m: MockMessage): MessageSummary => {
   const { box: _x, snoozeUntil: _s, woke: _w, noBody: _n, body_text: _b, body_html: _h, reply_addr: _r, attachments: _a, to_addrs: _t, cc_addrs: _c, ...s } = withCount(m);
-  return s;
+  return { ...s, size: mockSize(m) };
 };
+/** Tamanho de exemplo (bytes), estável por mensagem; uma em cada 17 fica 0 ("ainda não conhecido"), como as antigas no app real. */
+const mockSize = (m: MockMessage) => (m.size ?? (m.id % 17 === 0 ? 0 : 900 + ((m.id * 7919) % 180) * 5000 + m.body_text.length * 3 + m.attachments.length * 400_000));
 /** Espelho enxuto da heurística de `crates/mail-core/src/digest.rs` (a fonte da verdade, com testes), só para o navegador. */
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const NOTIFY = /^(notifications?|notificacao|notificacoes|alerts?|alertas?|mailer-daemon|postmaster|bounces?|security|receipts?|billing|invoices?|fatura|faturas|system|sistema)$/;
@@ -286,8 +289,9 @@ const inView = (m: MockMessage, view: View) => {
  * Pasta ordenada para a paginação. Reordenar 50 mil mensagens a cada página custaria mais que o app inteiro, então guarda o
  * resultado e só refaz quando a assinatura (quem está na pasta e quem está fixada) muda.
  */
-let viewCache: { ref: MockMessage[]; folder: Role; sig: string; list: MockMessage[] } | null = null;
-function sortedView(folder: Role): MockMessage[] {
+let viewCache: { ref: MockMessage[]; folder: Role; sort: string; sig: string; list: MockMessage[]; keys: (number | string)[] } | null = null;
+/** Ordem pedida na lista (`sort` ausente = padrão). Fora da data, ordena por chave calculada uma vez por reordenação. */
+function sortedView(folder: Role, spec: SortSpec = DEFAULT_SORT): { list: MockMessage[]; keys: (number | string)[] } {
   let n = 0, sum = 0, pins = 0, pinSum = 0;
   for (const m of messages) {
     if (!inView(m, folder)) continue;
@@ -295,10 +299,39 @@ function sortedView(folder: Role): MockMessage[] {
     if (m.pinned) { pins++; pinSum += m.id; }
   }
   const sig = `${n}:${sum}:${pins}:${pinSum}`;
-  if (viewCache && viewCache.ref === messages && viewCache.folder === folder && viewCache.sig === sig) return viewCache.list;
-  const list = messages.filter((m) => inView(m, folder)).sort(byTop);
-  viewCache = { ref: messages, folder, sig, list };
-  return list;
+  const sortId = `${spec.key}:${spec.desc}`;
+  if (viewCache && viewCache.ref === messages && viewCache.folder === folder && viewCache.sort === sortId && viewCache.sig === sig) return viewCache;
+  const { list, keys } = orderBy(messages.filter((m) => inView(m, folder)), spec);
+  viewCache = { ref: messages, folder, sort: sortId, sig, list, keys };
+  return viewCache;
+}
+/** Ordena como o backend: fixadas primeiro; depois a chave e o id no sentido pedido. */
+function orderBy(list: MockMessage[], spec: SortSpec): { list: MockMessage[]; keys: (number | string)[] } {
+  if (isDefaultSort(spec)) { const l = [...list].sort(byTop); return { list: l, keys: l.map(topKey) }; }
+  const keyed = list.map((m) => ({ m, k: sortKeyOf({ ...m, size: mockSize(m) }, spec.key, topKey(m)) }));
+  keyed.sort((a, b) => cmpPos(spec, { p: Number(!!a.m.pinned), k: a.k, id: a.m.id }, { p: Number(!!b.m.pinned), k: b.k, id: b.m.id }));
+  return { list: keyed.map((x) => x.m), keys: keyed.map((x) => x.k) };
+}
+type Pos = { p: number; k: number | string; id: number };
+/** Negativo se `a` vem antes de `b` na ordem da lista. */
+function cmpPos(spec: SortSpec, a: Pos, b: Pos): number {
+  if (a.p !== b.p) return b.p - a.p;
+  const c = a.k < b.k ? -1 : a.k > b.k ? 1 : a.id - b.id;
+  return spec.desc ? -c : c;
+}
+/** Cursor opaco como o do backend: `fixada:chave:id` no padrão; `x:fixada:id:tipo:valor` nas outras ordens. */
+const encodeCursor = (spec: SortSpec, p: Pos) =>
+  isDefaultSort(spec) ? `${p.p}:${p.k}:${p.id}` : `x:${p.p}:${p.id}:${typeof p.k === "number" ? "i" : "t"}:${p.k}`;
+function decodeCursor(spec: SortSpec, c: string): Pos {
+  if (isDefaultSort(spec)) {
+    const [p, k, id] = c.split(":").map(Number);
+    if ([p, k, id].some(Number.isNaN)) throw "cursor inválido";
+    return { p, k, id };
+  }
+  const [x, p, id, t, ...v] = c.split(":");
+  const value = v.join(":");
+  if (x !== "x" || Number.isNaN(Number(p)) || Number.isNaN(Number(id)) || (t !== "i" && t !== "t") || (t === "i" && Number.isNaN(Number(value)))) throw "cursor inválido";
+  return { p: Number(p), k: t === "i" ? Number(value) : value, id: Number(id) };
 }
 /** Mesmo vocabulário do núcleo: de:, para:, assunto:, tem:anexo, é:não-lida, antes:, depois:; o resto é texto livre. */
 function matchFilters(m: MockMessage, query: string): boolean {
@@ -644,33 +677,32 @@ export const mockApi = {
     arrive(1);
     return { fetched: 1, total: messages.length, errors: [], skipped: false, offline: false };
   },
-  async list(view: View, limit: number, offset: number): Promise<MessageSummary[]> {
+  async list(view: View, limit: number, offset: number, sort?: string): Promise<MessageSummary[]> {
     calls.list++;
     wake();
-    return messages.filter((m) => inView(m, view)).sort(byTop).slice(offset, offset + limit).map(summary);
+    const spec = parseSort(sort);
+    const rows = messages.filter((m) => inView(m, view));
+    return orderBy(rows, spec).list.slice(offset, offset + limit).map(summary);
   },
-  /** Cursor opaco como o do backend: `fixada:chave:id` da última linha entregue. */
-  async listPage(folder: Role, cursor: string | null, limit: number): Promise<MessagePage> {
+  async listPage(folder: Role, cursor: string | null, limit: number, sort?: string): Promise<MessagePage> {
     calls.listPage++;
     wake();
-    const all = sortedView(folder);
+    const spec = parseSort(sort);
+    const { list: all, keys } = sortedView(folder, spec);
     let from = 0;
     if (cursor) {
-      const [p, k, id] = cursor.split(":").map(Number);
-      if ([p, k, id].some(Number.isNaN)) throw "cursor inválido";
-      // Busca binária: a lista está ordenada por (fixada, chave, id) decrescentes.
+      const pos = decodeCursor(spec, cursor);
+      // Busca binária: a lista está ordenada por (fixada, chave, id) no sentido da ordem.
       let lo = 0, hi = all.length;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        const m = all[mid];
-        const after = Number(!!m.pinned) < p || (Number(!!m.pinned) === p && (topKey(m) < k || (topKey(m) === k && m.id < id)));
-        if (after) hi = mid; else lo = mid + 1;
+        if (cmpPos(spec, { p: Number(!!all[mid].pinned), k: keys[mid], id: all[mid].id }, pos) > 0) hi = mid; else lo = mid + 1;
       }
       from = lo;
     }
     const items = all.slice(from, from + limit);
-    const last = items[items.length - 1];
-    const next = last && from + limit < all.length ? `${Number(!!last.pinned)}:${topKey(last)}:${last.id}` : null;
+    const li = from + items.length - 1;
+    const next = items.length && from + limit < all.length ? encodeCursor(spec, { p: Number(!!all[li].pinned), k: keys[li], id: all[li].id }) : null;
     return { items: items.map(summary), next };
   },
   async summaries(ids: number[]): Promise<MessageSummary[]> {

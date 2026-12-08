@@ -46,6 +46,8 @@ import { useNarrow } from "./layout/narrow";
 import { ReaderPane, splitAddrs } from "./ReaderPane";
 import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
 import { PAGE, useMessageList } from "./useMessageList";
+import { SORT_SETTING, encodeSort, parseSort, type SortSpec } from "./listSort";
+import { sortMenuItems } from "./SortMenu";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
 import { fmtLong } from "./dates";
@@ -228,7 +230,9 @@ export default function App() {
     api.unreadCounts().then(setAcctCounts).catch(() => {});
     api.userFolderUnread().then((l) => setFolderUnread(new Map(l.map((x) => [folderKey(x), x.unread])))).catch(() => {});
   }, []);
-  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown } = useMessageList(folder, pendingMove, refreshCounts);
+  /** Ordem da lista (global, não por pasta); guardada em `list:sort`. */
+  const sort = useMemo(() => parseSort(settings[SORT_SETTING]), [settings[SORT_SETTING]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, loadedSort } = useMessageList(folder, pendingMove, refreshCounts, sort);
   /** Tamanho atual da lista, para os "Desfazer" recarregarem sem encolher a janela. */
   const listLen = useRef(0);
   listLen.current = messages.length;
@@ -859,6 +863,12 @@ export default function App() {
     setSettings((s) => ({ ...s, "folders:open": next }));
     api.setSetting("folders:open", next).catch((e) => toast(`Não consegui salvar a configuração: ${e}`, "error"));
   }, []);
+
+  function pickSort(next: SortSpec) {
+    if (encodeSort(next) === encodeSort(sort)) return;
+    changeSetting(SORT_SETTING, encodeSort(next));
+    listRef.current?.toTop();
+  }
 
   function changeSetting(key: string, value: string) {
     setSettings((s) => ({ ...s, [key]: value }));
@@ -1897,7 +1907,8 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
-            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
+            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
+            sort={sort} onSort={inList && !showOutbox && !results ? (x, y) => setMenu({ x, y, label: "Ordenar por", items: sortMenuItems(sort, pickSort) }) : undefined}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
@@ -1936,7 +1947,7 @@ export default function App() {
           ) : (
             <MessageList ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
               fresh={freshIds} dragIds={dragIds} popId={popId} showAcct={multi && (!scopeAccount || searchAll)} acctLabel={acctLabel} acctColor={acctColor} categories={categories}
-              intro={intro} byDate={!results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
+              intro={intro} byDate={!results && loadedSort.key === "date"} showSize={loadedSort.key === "size" && !results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
               onOpen={(e, m) => { if (!justSwiped()) onRowClick(e, m); }} onCheck={toggleCheck} onStar={(row) => toggleStar(row.members)}
               onContext={rowContext}
               onDragStart={startRowDrag} onDouble={() => setFull(true)} onNearEnd={() => void loadMore()} onScrollTop={fab.onScroll}
