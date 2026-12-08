@@ -1,0 +1,17 @@
+/* Janelas separadas (popout.ts põe `data-janela` no <html>). */
+
+/* Mensagem: só o leitor, sem a barra de busca (a lista e o trilho já somem no modo tela cheia). */
+html[data-janela="mensagem"] .topbar { display: none; }
+html[data-janela="mensagem"] .app[data-full] .message { max-width: none; }
+
+/* Escrita: o Composer ocupa a janela inteira; minimizar e maximizar não fazem sentido aqui. */
+html[data-janela="escrita"] .topbar { display: none; }
+html[data-janela="escrita"] .composer {
+  inset: 0; width: auto; height: auto;
+  border: 0; border-radius: 0; box-shadow: none;
+}
+html[data-janela] .composer-win .icon-btn[data-win] { display: none; }
+
+/* Na janela da mensagem não há para onde "voltar": sai-se pelo X da janela ou pelo Esc (que fecha a janela). */
+html[data-janela="mensagem"] .app[data-full] .back,
+html[data-janela="mensagem"] .expand-btn { display: none; }

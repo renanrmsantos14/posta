@@ -3,7 +3,7 @@
 // (com confirmação se há texto). Ctrl/Cmd+Enter envia.
 // O corpo é um editor formatado (contentEditable); `draft.html` é a fonte e `draft.body` o texto simples derivado.
 import { useEffect, useRef, useState } from "react";
-import { ArrowArcLeft, ArrowArcRight, ArrowsIn, ArrowsOut, ChatTeardropText, Clock, Eraser, Minus, File as FileIcon, LinkSimple, ListBullets, ListNumbers, Paperclip, PaperPlaneTilt, Quotes, TextB, TextItalic, TextUnderline, Trash, X } from "@phosphor-icons/react";
+import { ArrowArcLeft, ArrowArcRight, ArrowSquareOut, ArrowsIn, ArrowsOut, ChatTeardropText, Clock, Eraser, Minus, File as FileIcon, LinkSimple, ListBullets, ListNumbers, Paperclip, PaperPlaneTilt, Quotes, TextB, TextItalic, TextUnderline, Trash, X } from "@phosphor-icons/react";
 import { aliasLines } from "./aliases";
 import { api, type Account, type Draft, type OutAttachment, type Settings } from "./api";
 import { fmtSize } from "./format";
@@ -32,6 +32,8 @@ interface Props {
   /** Respostas prontas para inserir no corpo. */
   templates: Template[];
   onDiscard: () => void;
+  /** "Destacar": leva a escrita para uma janela própria (só desktop, só na janela principal). */
+  onPopOut?: (draft: ComposeInit & { draftId: string }) => void;
 }
 
 /** HTML inicial: o do rascunho/resposta, ou o texto simples (rascunhos antigos) convertido. */
@@ -67,7 +69,7 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
-export function Composer({ init, accounts, settings, onSend, onSchedule, templates, onDiscard }: Props) {
+export function Composer({ init, accounts, settings, onSend, onSchedule, templates, onDiscard, onPopOut }: Props) {
   const [base] = useState(() => { const html = initialHtml(init); return { html, body: htmlToText(html) }; });
   const [draft, setDraft] = useState<ComposeInit>(() => ({ ...init, ...base }));
   /** Arquivo do sistema passando por cima do compositor: realça e, ao soltar, anexa. */
@@ -181,6 +183,14 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
 
   function requestClose() {
     saveAndClose();
+  }
+
+  /** Grava o rascunho e passa tudo (com anexos) para a janela nova; este painel fecha sem descartar nada. */
+  async function popOut() {
+    if (!onPopOut || !(await persist())) return;
+    const d = latest.current;
+    skipFlush.current = true;
+    leave(() => onPopOut({ ...d, draftId }));
   }
 
   function requestDiscard() {
@@ -361,11 +371,16 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
       <header className="composer-head">
         <h2 id="composer-title" onDoubleClick={() => setMinimized((m) => !m)}>{draft.title}</h2>
         <div className="composer-win">
-          <button type="button" className="icon-btn" aria-label={minimized ? "Restaurar" : "Minimizar"} title={minimized ? "Restaurar" : "Minimizar"}
+          {onPopOut && (
+            <button type="button" className="icon-btn" aria-label="Destacar em nova janela" title="Destacar em nova janela" onClick={() => void popOut()}>
+              <ArrowSquareOut size={16} weight="bold" />
+            </button>
+          )}
+          <button type="button" className="icon-btn" data-win aria-label={minimized ? "Restaurar" : "Minimizar"} title={minimized ? "Restaurar" : "Minimizar"}
             onClick={() => { setMinimized((m) => !m); setMaxed(false); }}>
             <Minus size={16} weight="bold" />
           </button>
-          <button type="button" className="icon-btn" aria-label={maxed ? "Reduzir" : "Maximizar"} title={maxed ? "Reduzir" : "Maximizar"}
+          <button type="button" className="icon-btn" data-win aria-label={maxed ? "Reduzir" : "Maximizar"} title={maxed ? "Reduzir" : "Maximizar"}
             onClick={() => { setMaxed((m) => !m); setMinimized(false); }}>
             {maxed ? <ArrowsIn size={16} weight="bold" /> : <ArrowsOut size={16} weight="bold" />}
           </button>

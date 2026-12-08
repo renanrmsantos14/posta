@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowSquareOut, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
 import { colorKey } from "./accountColors";
 import { accountColor, accountLabel, labelKey } from "./accountMeta";
@@ -53,6 +53,8 @@ import { isFocused, repliedThreads } from "./focus";
 import { dropUndo, popUndo, pushUndo } from "./undo";
 import { isTyping, ownsKeys, shortcutOf, type ShortcutAction } from "./shortcuts";
 import build from "./version.json";
+import { canPopout, handOffSend, openMessageWindow, popOutCompose, solo } from "./popout";
+import { usePopout } from "./usePopout";
 
 const AccountDialog = lazyScreen(() => import("./AccountDialog").then((m) => m.AccountDialog));
 const CardTriage = lazyScreen(() => import("./CardTriage").then((m) => m.CardTriage));
@@ -318,7 +320,8 @@ export default function App() {
         : parseCat(v) ? categories.some((c) => catView(c.id) === v) : false);
   }, [settings.favorites, folderList, userFolders, categories]);
 
-  const current = visible.find((m) => m.id === selectedId) ?? null;
+  // Janela da mensagem: ela pode não estar na primeira página da Entrada carregada por trás; vale o detalhe aberto.
+  const current = visible.find((m) => m.id === selectedId) ?? (solo && detail?.id === selectedId ? detail : null);
   const pane = settings.pane === "bottom" || settings.pane === "off" ? settings.pane : "right";
   const size = (key: string, d: number) => (Number(settings[key]) > 0 ? Number(settings[key]) : d);
   const railW = size("w:rail", RAIL.def);
@@ -428,6 +431,7 @@ export default function App() {
 
   // O backend só notifica com a janela sem foco: avisa a cada mudança de foco ou visibilidade.
   useEffect(() => {
+    if (solo) return;
     const report = () => api.setFocused(document.hasFocus() && document.visibilityState === "visible").catch(() => {});
     report();
     window.addEventListener("focus", report);
@@ -444,6 +448,7 @@ export default function App() {
   useEffect(() => {
     const inboxUnread = counts.inbox ?? 0;
     const title = inboxUnread > 0 ? `(${inboxUnread}) RenanMail` : "RenanMail";
+    if (solo) return;
     document.title = title;
     if (!isTauri) return;
     import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title)).catch(() => {});
@@ -488,7 +493,8 @@ export default function App() {
   const syncRef = useRef(sync);
   syncRef.current = sync;
   useEffect(() => {
-    if (!accounts?.length) return;
+    // Janela separada não sincroniza: a principal já faz isso.
+    if (!accounts?.length || solo) return;
     syncRef.current(false);
     const t = setInterval(() => syncRef.current(false), SYNC_EVERY_MS);
     // Android suspende o app em segundo plano: ao voltar, sincroniza na hora.
@@ -569,7 +575,7 @@ export default function App() {
   const trayRef = useRef({ write: () => {}, sync: () => {} });
   trayRef.current = { write: writeNew, sync: () => void sync(true) };
   useEffect(() => {
-    if (!isTauri) return;
+    if (!isTauri || solo) return;
     const offs: (() => void)[] = [];
     let alive = true;
     import("@tauri-apps/api/event").then(async ({ listen }) => {
@@ -592,7 +598,7 @@ export default function App() {
     toast("Esse email não está mais aqui. Abri a pasta.", "info");
   };
   const accountsReady = accounts !== null;
-  useEffect(() => (accountsReady ? watchOpenTarget((t) => void openTarget.current(t)) : undefined), [accountsReady]);
+  useEffect(() => (accountsReady && !solo ? watchOpenTarget((t) => void openTarget.current(t)) : undefined), [accountsReady]);
 
   // Busca local a cada tecla: sem debounce, o SQLite responde em < 1 ms.
   useEffect(() => {
@@ -832,6 +838,24 @@ export default function App() {
   function openComposer(init: ComposeInit) {
     setComposeKey((k) => k + 1);
     setCompose(init);
+  }
+
+  /** Mensagem numa janela própria (duplo clique, menu, Ctrl+Shift+O); a já aberta só vem para a frente. */
+  function openWindow(id: number) {
+    const m = visible.find((x) => x.id === id) ?? (detail?.id === id ? detail : null);
+    openMessageWindow(id, m?.subject || "Mensagem").catch((e) => toast(`Não foi possível abrir a janela: ${e}`, "error"));
+  }
+
+  /** "Destacar" no Composer: a escrita segue numa janela própria e a principal fica livre. */
+  function popOut(d: ComposeInit & { draftId: string }) {
+    setCompose(null);
+    popOutCompose(d).then(refreshDrafts).catch((e) => { toast(`Não foi possível destacar: ${e}`, "error"); openComposer({ ...d, restored: true }); });
+  }
+
+  /** Janela separada: quem envia (com "Desfazer" e Caixa de saída) é a principal. */
+  function sendFromWindow(d: ComposeInit) {
+    handOffSend(d);
+    setCompose(null);
   }
 
   /** Assinatura da conta, no padrão "-- " que os leitores de email reconhecem. */
@@ -1720,6 +1744,7 @@ export default function App() {
         { label: "Responder", icon: ArrowBendUpLeft, kbd: "Ctrl+R", onSelect: () => void act("reply", headId) },
         { label: "Responder a todos", icon: ArrowBendDoubleUpLeft, kbd: "Ctrl+Shift+R", onSelect: () => void act("replyAll", headId) },
         { label: "Encaminhar", icon: ArrowBendUpRight, kbd: "Ctrl+F", onSelect: () => void act("forward", headId) },
+        ...(canPopout && !solo ? [{ label: "Abrir em nova janela", icon: ArrowSquareOut, kbd: "Ctrl+Shift+O", onSelect: () => openWindow(headId) }] : []),
         { separator: true },
       );
     }
@@ -1844,6 +1869,7 @@ export default function App() {
         case "first": return go(0);
         case "last": return go(rows.length - 1);
         case "open": return setFull(true);
+        case "popout": return selectedId !== null && !solo ? openWindow(selectedId) : undefined;
         case "search": searchRef.current?.focus(); searchRef.current?.select(); return;
         case "reply": return void act("reply");
         case "replyAll": return void act("replyAll");
@@ -1913,6 +1939,7 @@ export default function App() {
   const cmds = buildCommands({
     targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen,
     toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml, reportPhishing, canReport,
+    openWindow: canPopout && !solo ? openWindow : undefined,
   });
   /** Barra de ações do leitor: só no celular (no desktop quem cuida disso é a faixa de comandos). */
   const mobileActions = (
@@ -1950,6 +1977,10 @@ export default function App() {
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
   const listScope = multi ? (listScopeId ? { label: acctLabel(listScopeId), color: acctColor(listScopeId) } : { label: "Todas as contas" }) : undefined;
   const pickTab = (t: "focused" | "other") => changeSetting("inbox:tab", t);
+  usePopout({
+    ready: accounts !== null, full, selectedId, detail, compose, select, openComposer, send,
+    refresh: () => { reload(listLen.current).catch(() => {}); refreshCounts(); refreshDrafts(); },
+  });
   const pull = usePullToRefresh(syncing, narrow && accounts?.length ? () => void sync(true) : undefined);
 
   return (
@@ -2015,7 +2046,7 @@ export default function App() {
               intro={intro} byDate={!results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
               onOpen={(e, m) => { if (!justSwiped()) onRowClick(e, m); }} onCheck={toggleCheck} onStar={(row) => toggleStar(row.members)}
               onContext={rowContext}
-              onDragStart={startRowDrag} onDouble={() => setFull(true)} onNearEnd={() => void loadMore()} onScrollTop={fab.onScroll}
+              onDragStart={startRowDrag} onDouble={() => (isTauri && canPopout && selectedId !== null ? openWindow(selectedId) : setFull(true))} onNearEnd={() => void loadMore()} onScrollTop={fab.onScroll}
               swipe={(row) => swipeProps(swipeAction, (dir) => swipeRow(row, dir))}
               tools={{
                 archive: (row) => archive(withThread(row.members)),
@@ -2097,7 +2128,8 @@ export default function App() {
         />
       )}
       {compose && accounts && (
-        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)} />
+        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={solo ? sendFromWindow : send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)}
+          onPopOut={canPopout && !solo ? popOut : undefined} />
       )}
       {settingsOpen && (
         <SettingsPage initialSection={settingsSection} accounts={accounts ?? []} settings={settings} onSetting={changeSetting} onRemoveAccount={removeAccount}
