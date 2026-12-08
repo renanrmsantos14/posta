@@ -365,6 +365,7 @@ export const api = isTauri
       open: (id: number) => invoke<MessageDetail | null>("open_message", { id }),
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
+      readAttachment: (id: number, index: number) => invoke<ArrayBuffer>("read_attachment", { id, index }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
       unsubscribeInfo: (id: number) => invoke<Unsubscribe | null>("unsubscribe_info", { id }),
       cancelSubscription: (id: number, method: "one-click" | "mailto") => invoke<void>("cancel_subscription", { id, method }),

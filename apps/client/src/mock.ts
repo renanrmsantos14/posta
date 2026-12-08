@@ -4,6 +4,7 @@ import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type Sche
 import type { Digest } from "./digest";
 import { parseBox, parseCat } from "./views";
 import cotacao from "./mock-cotacao.json";
+import { mockAttachmentBytes } from "./mockAttachments";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -97,6 +98,25 @@ messages.unshift({
     { name: "planta-sala-reuniao-v3.pdf", mime: "application/pdf", size: 2_516_582, index: 0 },
     { name: "orçamento.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 48_210, index: 1 },
     { name: "foto-obra.jpg", mime: "image/jpeg", size: 874_112, index: 2 },
+  ],
+});
+
+// Casos de borda da pré-visualização de anexos (texto, HTML/SVG que não podem executar, Office, corrompido, enorme, nome longo).
+messages.unshift({
+  id: 1190, account: accounts[0].id, uid: 1190, from_name: "Marina Duarte", from_addr: "marina@lumenarquitetura.com.br",
+  subject: "Anexos variados para conferir", date: now - Math.round(0.3 * H),
+  snippet: "Contrato, relatório, fatura e um arquivo grande.", body_text: "Contrato, relatório, fatura e um arquivo grande.\n\nMarina",
+  body_html: "", seen: false, flagged: false, reply_addr: "marina@lumenarquitetura.com.br", role: "inbox", thread_id: 1190,
+  to_addrs: "contato@exemplo.com", cc_addrs: "",
+  attachments: [
+    { name: "contrato-prestacao-de-servicos.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 31_744, index: 0 },
+    { name: "relatorio.txt", mime: "text/plain", size: 148, index: 1 },
+    { name: "tabela.csv", mime: "text/csv", size: 112, index: 2 },
+    { name: "fatura-malicioso.html", mime: "text/html", size: 190, index: 3 },
+    { name: "logo-malicioso.svg", mime: "image/svg+xml", size: 260, index: 4 },
+    { name: "pdf-corrompido.pdf", mime: "application/pdf", size: 40, index: 5 },
+    { name: "video-obra-completo-com-um-nome-muito-comprido-que-nao-cabe-na-tela-do-celular-nem-no-cabecalho-v12-final-FINAL.mp4", mime: "video/mp4", size: 41_943_040, index: 6 },
+    { name: "foto-lento.png", mime: "image/png", size: 52_000, index: 7 },
   ],
 });
 
@@ -808,6 +828,16 @@ export const mockApi = {
     if (offline) throw "Sem conexão: o anexo ainda não foi baixado.";
     if (a.name.includes("falha")) throw "IMAP: conexão recusada";
     return `/home/renan/Downloads/${a.name}`;
+  },
+  /** Conteúdo do anexo para a pré-visualização (nome com "falha" erra; offline recusa; "lento" demora). */
+  async readAttachment(id: number, index: number): Promise<ArrayBuffer> {
+    await wait(messages.find((x) => x.id === id)?.attachments.find((x) => x.index === index)?.name.includes("lento") ? 1800 : 250);
+    const a = messages.find((x) => x.id === id)?.attachments.find((x) => x.index === index);
+    if (!a) throw "anexo não encontrado na mensagem";
+    if (offline) throw "Sem conexão: o anexo ainda não foi baixado.";
+    if (a.name.includes("falha")) throw "IMAP: conexão recusada";
+    const bytes = await mockAttachmentBytes(a.name, a.mime);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   },
   async deleteForeverMany(ids: number[]): Promise<void> {
     await wait(400);

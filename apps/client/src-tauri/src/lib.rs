@@ -875,6 +875,17 @@ async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> Cmd
     Ok(path.display().to_string())
 }
 
+/// Conteúdo do anexo para a pré-visualização na interface (bytes crus, sem gravar em disco).
+#[tauri::command]
+async fn read_attachment(app: AppHandle, id: i64, index: u32) -> CmdResult<tauri::ipc::Response> {
+    let data = blocking(app, move |st| {
+        let raw = fetch_raw_online(st, id)?;
+        mail_core::attachments::extract_for_preview(&raw, index)
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(data))
+}
+
 /// Grava a mensagem original (RFC 822, como o servidor a guarda) em Downloads como `.eml`. Devolve o caminho.
 #[tauri::command]
 async fn save_eml(app: AppHandle, id: i64) -> CmdResult<String> {
@@ -1933,6 +1944,7 @@ pub fn run() {
             delete_forever_many,
             open_message,
             save_attachment,
+            read_attachment,
             forward_attachments,
             save_eml,
             unsubscribe_info,
