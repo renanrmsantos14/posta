@@ -157,7 +157,7 @@ export default function AttachmentPreview({ id, attachments, start, onClose }: P
 function Notice({ title, text, retry }: { title: string; text: string; retry?: () => void }) {
   return (
     <div className="pv-notice" role="status">
-      <FileDashed size={40} weight="light" aria-hidden />
+      <FileDashed size={40} weight="regular" aria-hidden />
       <h3>{title}</h3>
       <p>{text}</p>
       {retry && <button type="button" className="btn small" onClick={retry}>Tentar de novo</button>}
