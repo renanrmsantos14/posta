@@ -1,6 +1,6 @@
 // Configurações em página inteira: menu de seções à esquerda; voltar (botão ou Esc) devolve a caixa de entrada.
 import { useEffect, useState } from "react";
-import { AirplaneTilt, ArrowLeft, ArrowsClockwise, Bell, ChatTeardropText, FunnelSimple, Gauge, Keyboard, PencilSimple, Plus, Tag, Trash, UserCircle, Layout, Desktop, Palette, WifiSlash, X } from "@phosphor-icons/react";
+import { AirplaneTilt, ArrowLeft, ArrowsClockwise, Bell, ChatTeardropText, FunnelSimple, Gauge, Keyboard, PencilSimple, Plus, Signature, Tag, Trash, UserCircle, Layout, Desktop, Palette, WifiSlash, X } from "@phosphor-icons/react";
 import { api, providerOf, PROVIDER_LABEL, type Account, type Settings } from "./api";
 import { OauthAdvanced } from "./OauthSettings";
 import { AccountEditDialog } from "./AccountEditDialog";
@@ -12,6 +12,8 @@ import { RulesSection, TemplatesSection, VacationSection } from "./ProductivityS
 import { MAX_CATEGORIES, PALETTE, parseCategories } from "./Categories";
 import { autoCheck, checkUpdate, setAutoCheck, type Update } from "./updater";
 import { aliasLines } from "./aliases";
+import { SignaturesSection } from "./SignatureSettings";
+import { FONTS, parseComposeFont, SIZES } from "./editor/fonts";
 import { reauthenticate, toast } from "./toast";
 import build from "./version.json";
 
@@ -45,6 +47,7 @@ const SECTIONS = [
   { id: "appearance", label: "Aparência", icon: Palette },
   { id: "layout", label: "Leitura e layout", icon: Layout },
   { id: "write", label: "Escrita", icon: PencilSimple },
+  { id: "signatures", label: "Assinaturas", icon: Signature },
   { id: "notify", label: "Notificações", icon: Bell },
   { id: "system", label: "Sistema", icon: Desktop },
   { id: "offline", label: "Offline", icon: WifiSlash },
@@ -74,7 +77,6 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
   const [section, setSection] = useState<SectionId>(SECTIONS.some((x) => x.id === initialSection) ? (initialSection as SectionId) : "accounts");
   const [auto, setAuto] = useState(autoCheck);
   const [checking, setChecking] = useState(false);
-  const [sigAccount, setSigAccount] = useState(accounts[0]?.id ?? "");
   const [editing, setEditing] = useState<Account | null>(null);
   const [removing, setRemoving] = useState<Account | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -91,7 +93,8 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
       toast(`Não consegui mudar o início com o sistema: ${e}`, "error");
     }
   }
-  const sigId = accounts.some((a) => a.id === sigAccount) ? sigAccount : accounts[0]?.id ?? "";
+  const composeFont = parseComposeFont(settings.composeFont);
+  const setComposeFont = (change: Partial<typeof composeFont>) => onSetting("composeFont", JSON.stringify({ ...composeFont, ...change }));
 
   const categories = parseCategories(settings.categories);
   const saveCategories = (list: typeof categories) => onSetting("categories", JSON.stringify(list));
@@ -144,6 +147,7 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (document.querySelector(".pop:not([data-leaving])")) return; // painel do editor aberto: o Esc é dele
       e.stopPropagation();
       if (editing || document.querySelector(".rule-dialog")) return; // os diálogos de edição tratam o próprio Esc
       if (leaving) setLeaving(null);
@@ -278,20 +282,23 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
                 <Segmented label="Desfazer envio" value={settings.undoSend} fallback="4" onChange={(v) => onSetting("undoSend", v)}
                   options={UNDO_OPTIONS.map((s): [string, string] => [s, `${s} s`])} />
               </Row>
-              {accounts.length > 0 && (
-                <div className="settings-col">
-                  <div className="settings-strong">Assinatura</div>
-                  {accounts.length > 1 && (
-                    <select aria-label="Conta da assinatura" value={sigId} onChange={(e) => setSigAccount(e.target.value)}>
-                      {accounts.map((a) => <option key={a.id} value={a.id}>{a.username}</option>)}
-                    </select>
-                  )}
-                  <textarea className="signature-input" rows={4} aria-label="Assinatura" placeholder="Entra no fim das mensagens novas e das respostas"
-                    value={settings[`signature:${sigId}`] ?? ""} onChange={(e) => onSetting(`signature:${sigId}`, e.target.value)} />
+              <Row title="Fonte padrão" sub="A do texto que você escreve e da mensagem que sai; a formatação da barra vale por cima">
+                <div className="font-pick">
+                  <select aria-label="Fonte padrão" value={composeFont.family} onChange={(e) => setComposeFont({ family: e.target.value })}>
+                    {FONTS.map((f) => <option key={f.label} value={f.family}>{f.label}</option>)}
+                  </select>
+                  <select aria-label="Tamanho padrão" value={composeFont.size} onChange={(e) => setComposeFont({ size: Number(e.target.value) })}>
+                    {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
-              )}
+              </Row>
+              <Row title="Assinaturas" sub="Com formatação e imagem, várias por conta">
+                <button type="button" className="btn" onClick={() => setSection("signatures")}>Abrir assinaturas</button>
+              </Row>
             </section>
           )}
+
+          {section === "signatures" && <SignaturesSection accounts={accounts} settings={settings} onSetting={onSetting} />}
 
           {section === "notify" && (
             <section className="settings-group" aria-label="Notificações">
