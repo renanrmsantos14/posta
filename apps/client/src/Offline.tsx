@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, Trash, WifiSlash } from "@phosphor-icons/react";
 import { api, isTauri, type OutboxItem, type QueueStatus } from "./api";
+import { lazyFmt } from "./dates";
 import { toast } from "./toast";
 
 const POLL_MS = 15_000;
-const when = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = lazyFmt("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
  * Estado da rede e da fila offline. Consulta o núcleo a cada 15 s e quando o sistema avisa (`online`/`offline`,
