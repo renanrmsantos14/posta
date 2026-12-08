@@ -1,16 +1,20 @@
 // Escrever e responder. Painel fixo, sem cobrir a mensagem que está sendo respondida.
 // Salva sozinho como rascunho (debounce de 1,5 s); Esc e X guardam o rascunho e fecham, a lixeira descarta
 // (com confirmação se há texto). Ctrl/Cmd+Enter envia.
-// O corpo é um editor formatado (contentEditable); `draft.html` é a fonte e `draft.body` o texto simples derivado.
-import { useEffect, useRef, useState } from "react";
-import { ArrowArcLeft, ArrowArcRight, ArrowsIn, ArrowsOut, ChatTeardropText, Clock, Eraser, Minus, File as FileIcon, LinkSimple, ListBullets, ListNumbers, Paperclip, PaperPlaneTilt, Quotes, TextB, TextItalic, TextUnderline, Trash, X } from "@phosphor-icons/react";
+// O corpo é o editor formatado (editor/RichEditor); `draft.html` é a fonte e `draft.body` o texto simples derivado.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowsIn, ArrowsOut, ChatTeardropText, Check, Clock, GearSix, Minus, File as FileIcon, Paperclip, PaperPlaneTilt, Signature as SignatureIcon, Trash, X } from "@phosphor-icons/react";
 import { aliasLines } from "./aliases";
 import { api, type Account, type Draft, type OutAttachment, type Settings } from "./api";
 import { fmtSize } from "./format";
 import { Recipients } from "./Recipients";
-import { escapeHtml, htmlToText, outgoingHtml, sanitizeHtml, textToHtml } from "./richtext";
+import { htmlToText, nodeToText, outgoingHtml, QUOTE_CLASS, sanitizeHtml, SIGNATURE_CLASS, textToHtml } from "./richtext";
 import { toast } from "./toast";
 import { type Template } from "./productivity";
+import { parseComposeFont } from "./editor/fonts";
+import { Popover } from "./editor/Popover";
+import { RichEditor, type RichEditorHandle } from "./editor/RichEditor";
+import { defaultSignature, parseSignatures, signatureBlock, signaturesFor, type Signature, type SigKind } from "./signatures";
 import { useDismiss, WhenMenu } from "./WhenMenu";
 
 export interface ComposeInit extends Draft {
@@ -19,6 +23,10 @@ export interface ComposeInit extends Draft {
   restored?: boolean;
   /** Rascunho salvo que este painel continua; ausente = o painel cria um id novo. */
   draftId?: string;
+  /** Mensagem nova ou resposta/encaminhamento: decide a assinatura padrão ao trocar de conta. */
+  kind?: SigKind;
+  /** Id da assinatura que já veio no corpo (vazio = nenhuma; ausente = rascunho retomado, não se sabe). */
+  sig?: string;
 }
 
 interface Props {
@@ -32,6 +40,8 @@ interface Props {
   /** Respostas prontas para inserir no corpo. */
   templates: Template[];
   onDiscard: () => void;
+  /** Abre Configurações, Assinaturas. */
+  onManageSignatures: () => void;
 }
 
 /** HTML inicial: o do rascunho/resposta, ou o texto simples (rascunhos antigos) convertido. */
@@ -41,8 +51,47 @@ const EXIT_MS = 150;
 const AUTOSAVE_MS = 1500;
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** Limite do total anexado (o servidor recusa acima de 25 MB). */
+/** Bytes do arquivo a partir do base64. */
+const b64Size = (data: string) => Math.floor((data.length * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+
+/** Limite do total anexado, com as imagens do corpo (o servidor recusa acima de 25 MB). */
 const MAX_BYTES = 25 * 1024 * 1024;
+const INLINE_IMAGE = /src="data:image\/[a-z]+;base64,([^"]*)"/g;
+
+/** Bytes das imagens embutidas no corpo: no envio viram partes da mensagem, como os anexos. */
+function inlineBytes(html: string): number {
+  let sum = 0;
+  for (const m of html.matchAll(INLINE_IMAGE)) sum += b64Size(m[1]);
+  return sum;
+}
+
+/** A assinatura de quem escreve: a de uma mensagem citada não conta. */
+const ownSignature = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>(`.${SIGNATURE_CLASS}`)).find((s) => !s.closest(`blockquote, .${QUOTE_CLASS}`));
+
+/**
+ * Troca a assinatura do corpo (a de quem escreve, não a de uma mensagem citada). Sem assinatura no corpo, a nova entra
+ * antes da mensagem original ou, em mensagem nova, no fim.
+ */
+function swapSignature(root: HTMLElement, block: string) {
+  const old = ownSignature(root);
+  const holder = document.createElement("template");
+  holder.innerHTML = sanitizeHtml(block);
+  if (old) {
+    if (block) return old.replaceWith(holder.content);
+    // Sem assinatura: some também a linha em branco que a separava da original.
+    const gap = old.nextElementSibling;
+    if (gap?.nextElementSibling?.classList.contains(QUOTE_CLASS) && gap.innerHTML.toLowerCase() === "<br>") gap.remove();
+    return old.remove();
+  }
+  if (!block) return;
+  const quote = Array.from(root.children).find((c) => c.classList.contains(QUOTE_CLASS));
+  if (!quote) return root.append(holder.content);
+  const gap = document.createElement("div");
+  gap.append(document.createElement("br"));
+  root.insertBefore(holder.content, quote);
+  root.insertBefore(gap, quote);
+}
 
 /** Cada destinatário precisa ter algo@algo. */
 function badAddress(list: string): string | undefined {
@@ -55,9 +104,6 @@ function invalidRecipient(to: string): string | null {
   return bad ? `Endereço inválido: ${bad}` : null;
 }
 
-/** Bytes do arquivo a partir do base64. */
-const b64Size = (data: string) => Math.floor((data.length * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
-
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -67,13 +113,11 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
-export function Composer({ init, accounts, settings, onSend, onSchedule, templates, onDiscard }: Props) {
+export function Composer({ init, accounts, settings, onSend, onSchedule, templates, onDiscard, onManageSignatures }: Props) {
   const [base] = useState(() => { const html = initialHtml(init); return { html, body: htmlToText(html) }; });
   const [draft, setDraft] = useState<ComposeInit>(() => ({ ...init, ...base }));
   /** Arquivo do sistema passando por cima do compositor: realça e, ao soltar, anexa. */
   const [fileOver, setFileOver] = useState(false);
-  const [link, setLink] = useState<string | null>(null);
-  const linkRange = useRef<Range | null>(null);
   const [error, setError] = useState("");
   const [errorKey, setErrorKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -85,7 +129,12 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
   const [attachNote, setAttachNote] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const editor = useRef<RichEditorHandle>(null);
+  const [sigId, setSigId] = useState(init.sig);
+  const font = useMemo(() => parseComposeFont(settings.composeFont), [settings.composeFont]);
+  const signatures = useMemo(() => parseSignatures(settings), [settings]);
+  // Rascunho retomado não guarda o tipo: encaminhamento não tem `reply_to`, mas tem a mensagem original no corpo.
+  const kind: SigKind = init.kind ?? (init.reply_to !== null || init.html?.includes(`class="${QUOTE_CLASS}"`) ? "reply" : "fresh");
   const [draftId] = useState(() => init.draftId ?? crypto.randomUUID());
   const [saved, setSaved] = useState(false);
   /** Última versão gravada; evita regravar o mesmo texto. */
@@ -100,24 +149,13 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
     ...aliasLines(settings[`aliases:${a.id}`]).map((al) => ({ value: `${a.id}|${al}`, label: al })),
   ]);
   const files = draft.attachments ?? [];
-  const total = files.reduce((n, f) => n + b64Size(f.data), 0);
+  const inline = useMemo(() => inlineBytes(draft.html ?? ""), [draft.html]);
+  const total = files.reduce((n, f) => n + b64Size(f.data), 0) + inline;
 
   // Resposta: cursor no topo do corpo, acima da citação. Nova: começa pelo destinatário.
   useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.innerHTML = base.html;
-    if (el && init.reply_to !== null && init.to) {
-      el.focus();
-      const r = document.createRange();
-      r.setStart(el, 0);
-      r.collapse(true);
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(r);
-      el.scrollTo(0, 0);
-    } else {
-      toRef.current?.focus();
-    }
+    if (init.reply_to !== null && init.to) editor.current?.focus("start");
+    else toRef.current?.focus();
   }, [init]);
 
   const isBlank = !draft.to.trim() && !draft.subject.trim() && !draft.body.trim();
@@ -206,7 +244,12 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
       setErrorKey((k) => k + 1);
       return null;
     }
-    return { ...draft, html: outgoingHtml(draft.html ?? ""), draftId };
+    if (total > MAX_BYTES) {
+      setError("A mensagem passa de 25 MB com os anexos e as imagens do texto. Remova ou reduza algum deles.");
+      setErrorKey((k) => k + 1);
+      return null;
+    }
+    return { ...draft, html: outgoingHtml(draft.html ?? "", font), draftId };
   }
 
   function send() {
@@ -225,27 +268,35 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
     }
   }
 
-  /** Insere a resposta pronta onde está o cursor (ou no fim do corpo). */
-  function insertTemplate(t: Template) {
-    const el = bodyRef.current;
-    if (!el) return;
-    el.focus();
-    if (!el.contains(window.getSelection()?.anchorNode ?? null)) {
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      r.collapse(false);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(r);
-    }
-    document.execCommand("insertHTML", false, textToHtml(t.body));
-    onEditorInput();
+  /** Insere a resposta pronta onde está o cursor (sem cursor no texto, no começo). */
+  const insertTemplate = (t: Template) => editor.current?.insertHtml(textToHtml(t.body));
+
+  /** Põe a assinatura escolhida no lugar da atual (vazio = sem assinatura). */
+  function applySignature(sig: Signature | undefined) {
+    setSigId(sig?.id ?? "");
+    editor.current?.mutate((root) => swapSignature(root, sig ? signatureBlock(sig.html) : ""));
+  }
+
+  /** Outra conta em "De": entra a assinatura padrão dela. Outro remetente da mesma conta não mexe no texto. */
+  function changeSender(value: string) {
+    const [account, ...from] = value.split("|");
+    const moved = account !== latest.current.account;
+    set("account", account);
+    set("from", from.join("|") || undefined);
+    if (!moved) return;
+    // Rascunho retomado não diz qual assinatura estava em uso: se a pessoa a tirou do texto, ela não volta sozinha.
+    const root = editor.current?.root();
+    if (sigId === undefined && root && !ownSignature(root)) return;
+    const next = defaultSignature(settings, account, kind);
+    if ((next?.id ?? "") !== (sigId ?? "")) applySignature(next);
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        // Lista de sugestões e barra de link tratam o próprio Esc.
-        if (document.querySelector(".suggest-list, .link-bar")) return;
+        // Lista de sugestões e painéis do editor tratam o próprio Esc; com as Configurações por cima (abertas pelo
+        // "Gerenciar assinaturas…"), o Esc fecha só elas e a mensagem continua aqui.
+        if (document.querySelector(".suggest-list, .pop:not([data-leaving]), .settings-page")) return;
         e.stopPropagation();
         if (confirming) setConfirming(false);
         else requestClose();
@@ -267,58 +318,11 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
     if (k === "to" || k === "cc" || k === "bcc") setError("");
   };
 
-  function onEditorInput() {
-    const html = bodyRef.current?.innerHTML ?? "";
-    setDraft((d) => ({ ...d, html, body: htmlToText(html) }));
+  function onEditorChange(html: string, root: HTMLDivElement) {
+    const body = nodeToText(root);
+    latest.current = { ...latest.current, html, body };
+    setDraft((d) => ({ ...d, html, body }));
     setSaved(false);
-  }
-
-  function format(cmd: string, arg?: string) {
-    bodyRef.current?.focus();
-    document.execCommand(cmd, false, arg);
-  }
-
-  const inQuote = () => document.queryCommandValue("formatBlock").toLowerCase() === "blockquote";
-  const toggleQuote = () => format("formatBlock", inQuote() ? "div" : "blockquote");
-  const clearFormat = () => { format("removeFormat"); format("unlink"); format("formatBlock", "div"); };
-
-  function openLink() {
-    const sel = window.getSelection();
-    linkRange.current = sel?.rangeCount && bodyRef.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
-    setLink("");
-  }
-
-  function applyLink() {
-    let url = (link ?? "").trim();
-    setLink(null);
-    const el = bodyRef.current;
-    if (!el || !url) return el?.focus();
-    el.focus();
-    if (linkRange.current) {
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(linkRange.current);
-    }
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = url.includes("@") && !url.includes("/") ? `mailto:${url}` : `https://${url}`;
-    if (!/^(https?:|mailto:|tel:)/i.test(url)) return void toast("Use um link http, https ou mailto.", "error");
-    if (window.getSelection()?.isCollapsed ?? true) format("insertHTML", `<a href="${escapeHtml(url)}">${escapeHtml(url.replace(/^mailto:/i, ""))}</a>`);
-    else format("createLink", url);
-  }
-
-  function onEditorKey(e: React.KeyboardEvent) {
-    if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
-    const cmd = { b: "bold", i: "italic", u: "underline" }[e.key.toLowerCase()];
-    if (cmd) { e.preventDefault(); format(cmd); }
-    else if (e.key.toLowerCase() === "k") { e.preventDefault(); openLink(); }
-  }
-
-  /** Cola sempre limpo: só a estrutura do HTML (sem estilos, scripts nem imagens) ou o texto simples. */
-  function onPaste(e: React.ClipboardEvent) {
-    e.preventDefault();
-    const html = e.clipboardData.getData("text/html");
-    const text = e.clipboardData.getData("text/plain");
-    if (html) format("insertHTML", sanitizeHtml(html));
-    else if (text) format("insertText", text);
   }
 
   async function addFiles(list: FileList | null) {
@@ -389,6 +393,7 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
           <Paperclip size={16} weight="bold" />
         </button>
         <TemplateMenu templates={templates} onPick={insertTemplate} />
+        <SignatureMenu list={signaturesFor(signatures, draft.account)} current={sigId} onPick={applySignature} onManage={() => { setMinimized(true); setMaxed(false); onManageSignatures(); }} />
         <select className="imp-select" aria-label="Importância" title="Importância" value={draft.importance ?? "normal"}
           onChange={(e) => set("importance", e.target.value === "normal" ? undefined : (e.target.value as "high" | "low"))}>
           <option value="normal">Importância normal</option>
@@ -406,11 +411,7 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
           <label className="line">
             <span>De</span>
             <select aria-label="De" value={`${draft.account}|${draft.from ?? ""}`}
-              onChange={(e) => {
-                const [account, ...from] = e.target.value.split("|");
-                set("account", account);
-                set("from", from.join("|") || undefined);
-              }}>
+              onChange={(e) => changeSender(e.target.value)}>
               {senders.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
@@ -443,36 +444,7 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
         </label>
       </div>
 
-      <div className="fmt-bar" role="toolbar" aria-label="Formatação">
-        {([
-          ["Desfazer", `${mac ? "⌘" : "Ctrl+"}Z`, <ArrowArcLeft size={15} weight="bold" />, () => format("undo")],
-          ["Refazer", `${mac ? "⌘⇧" : "Ctrl+"}${mac ? "Z" : "Y"}`, <ArrowArcRight size={15} weight="bold" />, () => format("redo")],
-          ["Negrito", `${mac ? "⌘" : "Ctrl+"}B`, <TextB size={15} weight="bold" />, () => format("bold")],
-          ["Itálico", `${mac ? "⌘" : "Ctrl+"}I`, <TextItalic size={15} weight="bold" />, () => format("italic")],
-          ["Sublinhado", `${mac ? "⌘" : "Ctrl+"}U`, <TextUnderline size={15} weight="bold" />, () => format("underline")],
-          ["Lista com marcadores", "", <ListBullets size={15} weight="bold" />, () => format("insertUnorderedList")],
-          ["Lista numerada", "", <ListNumbers size={15} weight="bold" />, () => format("insertOrderedList")],
-          ["Link", `${mac ? "⌘" : "Ctrl+"}K`, <LinkSimple size={15} weight="bold" />, openLink],
-          ["Citação", "", <Quotes size={15} weight="bold" />, toggleQuote],
-          ["Limpar formatação", "", <Eraser size={15} weight="bold" />, clearFormat],
-        ] as [string, string, React.ReactNode, () => void][]).map(([name, key, icon, run]) => (
-          <button key={name} type="button" className="icon-btn" aria-label={name} title={key ? `${name} (${key})` : name}
-            onMouseDown={(e) => e.preventDefault()} onClick={run}>
-            {icon}
-          </button>
-        ))}
-      </div>
-      {link !== null && (
-        <form className="link-bar" onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
-          <input autoFocus type="text" value={link} placeholder="https://exemplo.com" aria-label="Endereço do link"
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Escape") { setLink(null); bodyRef.current?.focus(); } }} />
-          <button type="submit" className="btn small">Aplicar</button>
-        </form>
-      )}
-      <div ref={bodyRef} className="composer-body rich" contentEditable suppressContentEditableWarning spellCheck
-        role="textbox" aria-multiline="true" aria-label="Mensagem"
-        onInput={onEditorInput} onPaste={onPaste} onKeyDown={onEditorKey} />
+      <RichEditor ref={editor} initialHtml={base.html} onChange={onEditorChange} label="Mensagem" font={font} placeholder="Escreva a mensagem" />
 
       {(files.length > 0 || attachNote) && (
         <div className="attach-bar">
@@ -490,7 +462,7 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
               ))}
             </ul>
           )}
-          {files.length > 0 && <span className="attach-total">{fmtSize(total)} de 25 MB</span>}
+          {files.length > 0 && <span className="attach-total" title={inline ? "Inclui as imagens do texto" : undefined}>{fmtSize(total)} de 25 MB</span>}
           {attachNote && <p className="form-error" role="alert">{attachNote}</p>}
         </div>
       )}
@@ -535,5 +507,39 @@ function TemplateMenu({ templates, onPick }: { templates: Template[]; onPick: (t
         </div>
       )}
     </span>
+  );
+}
+
+/** Botão "Assinatura": troca a assinatura do corpo pelas da conta, tira ou abre as configurações. */
+function SignatureMenu({ list, current, onPick, onManage }: { list: Signature[]; current: string | undefined; onPick: (s: Signature | undefined) => void; onManage: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [kb, setKb] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const pick = (run: () => void) => { setOpen(false); run(); };
+  return (
+    <>
+      <button ref={anchor} type="button" className="icon-btn" aria-label="Assinatura" title="Assinatura" aria-haspopup="menu" aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()} onClick={(e) => { setKb(e.detail === 0); setOpen((o) => !o); }}>
+        <SignatureIcon size={16} weight="bold" />
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label="Assinatura" role="menu" focusFirst={kb} className="pop-list pop-sig">
+        {list.map((s) => (
+          <button key={s.id} type="button" className="pop-item" role="menuitemradio" aria-checked={s.id === current} onClick={() => pick(() => onPick(s))}>
+            <span className="pop-item-text">{s.name || "(sem nome)"}</span>
+            {s.id === current && <Check className="pop-check" size={14} weight="bold" aria-hidden />}
+          </button>
+        ))}
+        {list.length === 0 && <p className="pop-empty">Nenhuma assinatura para esta conta.</p>}
+        <button type="button" className="pop-item" role="menuitemradio" aria-checked={current === ""} onClick={() => pick(() => onPick(undefined))}>
+          <span className="pop-item-text">Sem assinatura</span>
+          {current === "" && <Check className="pop-check" size={14} weight="bold" aria-hidden />}
+        </button>
+        <span className="pop-sep" role="separator" />
+        <button type="button" className="pop-item" role="menuitem" onClick={() => pick(onManage)}>
+          <GearSix size={15} weight="bold" aria-hidden />
+          <span className="pop-item-text">Gerenciar assinaturas…</span>
+        </button>
+      </Popover>
+    </>
   );
 }
