@@ -237,7 +237,11 @@ const leaf = (name: string) => {
 };
 
 /** Campos que as regras olham. */
-const target = (m: MockMessage): RuleTarget => ({ from_name: m.from_name, from_addr: m.from_addr, subject: m.subject, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, hasAttachment: m.attachments.length > 0 });
+const target = (m: MockMessage): RuleTarget => ({
+  from_name: m.from_name, from_addr: m.from_addr, subject: m.subject, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, hasAttachment: m.attachments.length > 0,
+  // Tamanho aproximado: texto + anexos. Corpo só existe se já foi baixado (`noBody` = só cabeçalhos).
+  size: m.body_text.length + m.body_html.length + m.attachments.reduce((n, a) => n + a.size, 0), importance: m.importance ?? 0, body: m.noBody ? null : m.body_text,
+});
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const withCount = <T extends MockMessage>(m: T) => ({
@@ -703,6 +707,7 @@ export const mockApi = {
     let changed = 0;
     for (const m of messages.filter((x) => x.role === "inbox" && !snoozed(x))) {
       const p = planFor(rules, target(m));
+      // `p.forward` é ignorado de propósito: "Aplicar agora" nunca encaminha (só mensagem nova).
       if (!p.read && !p.star && !p.archive && !p.trash && !p.category && !p.moveTo) continue;
       changed++;
       if (p.read) m.seen = true;

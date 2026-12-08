@@ -600,6 +600,7 @@ fn candidate(subject: &str) -> rules::Candidate {
         reply_addr: String::new(),
         date: 0,
         has_attachment: false,
+        ..Default::default()
     }
 }
 
@@ -629,5 +630,45 @@ proptest! {
         let c = candidate(&format!("Aviso {}", w));
         prop_assert!(rule(&strip_accents(&w)).matches(&c), "regra {:?} não casou com {:?}", strip_accents(&w), w);
         prop_assert!(rule(&w).matches(&candidate(&format!("Aviso {}", strip_accents(&w)))), "regra com acento");
+    }
+
+    /// Condição de corpo: mesma comparação sem acento e sem caixa; corpo ainda não baixado nunca casa.
+    #[test]
+    fn regra_de_corpo_ignora_caixa_e_acento(pre in "[a-z ]{0,8}", w in word(), post in "[a-z ]{0,8}") {
+        let body_rule = |v: &str| rules::Rule { conditions: vec![rules::Condition { field: "body".into(), value: v.into() }], ..rule("x") };
+        let mut c = candidate("sem a palavra");
+        c.body = format!("{}{}{}", pre, w.to_uppercase(), post);
+        c.body_loaded = true;
+        prop_assert!(body_rule(&strip_accents(&w)).matches(&c), "regra {:?} não casou com o corpo {:?}", strip_accents(&w), c.body);
+        prop_assert!(body_rule(&w).matches(&c));
+        c.body_loaded = false;
+        prop_assert!(!body_rule(&w).matches(&c), "corpo não baixado não casa");
+    }
+
+    /// `parse_size`: o que o usuário escreve com unidade vira os mesmos bytes, e maior/menor nunca casam juntos.
+    #[test]
+    fn tamanho_com_unidade_e_comparacoes_exclusivas(n in 1u64..5000, size in 1u64..(8 << 30)) {
+        prop_assert_eq!(rules::parse_size(&format!("{n} KB")), Some(n * 1024));
+        prop_assert_eq!(rules::parse_size(&format!("{n}mb")), Some(n * 1024 * 1024));
+        prop_assert_eq!(rules::parse_size(&format!("{n}")), Some(n));
+        let size_rule = |f: &str| rules::Rule { conditions: vec![rules::Condition { field: f.into(), value: format!("{n} KB") }], ..rule("x") };
+        let mut c = candidate("x");
+        c.size = size;
+        let (gt, lt) = (size_rule("size_gt").matches(&c), size_rule("size_lt").matches(&c));
+        prop_assert_eq!(gt, size > n * 1024);
+        prop_assert_eq!(lt, size < n * 1024);
+        prop_assert!(!(gt && lt));
+        c.size = 0;
+        prop_assert!(!size_rule("size_gt").matches(&c) && !size_rule("size_lt").matches(&c), "tamanho 0 = não preenchido");
+    }
+
+    /// O destino de encaminhar só vale com um endereço simples; texto qualquer nunca gera `forward` com lixo.
+    #[test]
+    fn encaminhar_so_com_endereco_simples(target in "[ -~]{0,24}") {
+        let r = rules::Rule { actions: vec![rules::Action { kind: "forward".into(), arg: target.clone() }], ..rule("x") };
+        let plan = rules::plan(&[r], &candidate("x"));
+        for t in &plan.forward {
+            prop_assert!(rules::valid_forward_address(t) && t == &t.to_lowercase() && !t.contains(char::is_whitespace), "{t:?}");
+        }
     }
 }
