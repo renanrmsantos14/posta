@@ -631,7 +631,7 @@ kbd {
 .composer {
   position: fixed; right: 24px; bottom: 0; z-index: 20;
   display: flex; flex-direction: column;
-  width: min(560px, calc(100vw - 48px)); height: min(560px, calc(100vh - 48px));
+  width: min(640px, calc(100vw - 48px)); height: min(620px, calc(100vh - 48px));
   border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r12) var(--r12) 0 0;
   background: var(--surface);
   box-shadow: 0 -8px 40px rgba(0, 0, 0, calc(0.06 * var(--sh)));
@@ -653,18 +653,16 @@ kbd {
 .line[data-invalid] { border-bottom-color: var(--red); }
 .from-value { color: var(--muted); }
 .composer-error { margin-top: 8px; }
-.composer-body {
-  flex: 1; min-height: 0; resize: none;
-  padding: 16px 20px; border: 0; outline: 0;
-  background: transparent; color: var(--text);
-  font: 15px/1.7 var(--sans);
-}
 .composer-foot { display: flex; align-items: center; gap: 10px; padding: 8px 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 .attach-hint { margin-left: auto; }
 .composer-win { display: flex; gap: 2px; }
 /* Barra de comandos no topo, como o Outlook: Enviar em destaque, depois anexar, modelos e importância. */
 .composer-cmd { display: flex; align-items: center; gap: 6px; padding: 6px 12px 8px 20px; border-bottom: 1px solid var(--line); }
 .composer-cmd .icon-btn { border-color: transparent; }
+/* Em tela estreita quem cede é o seletor de importância e o aviso de rascunho: Enviar, anexar e descartar ficam. */
+.composer-cmd > * { flex: none; }
+.composer-cmd > .imp-select { flex: 0 1 150px; min-width: 44px; text-overflow: ellipsis; }
+.composer-cmd > .draft-saved { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer-cmd .btn.primary { padding-inline: 16px; }
 .cmd-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
 .cc-toggles { display: inline-flex; gap: 2px; }
@@ -717,7 +715,7 @@ kbd {
 .toast[data-kind="info"] svg { color: var(--muted); }
 /* Com o painel de escrita aberto, os avisos ficam no espaço livre à esquerda dele. */
 @media (min-width: 721px) {
-  .app:has(.composer) .toaster { left: calc((100% - 584px) / 2); transition: left 240ms var(--ease-out); }
+  .app:has(.composer) .toaster { left: calc((100% - 664px) / 2); transition: left 240ms var(--ease-out); }
 }
 .toast[data-kind="sending"] svg { color: var(--blue); }
 .toast:has(.toast-action) { position: relative; overflow: hidden; padding-right: 6px; }
@@ -863,7 +861,7 @@ kbd {
   }
   .composer[data-leaving] { opacity: 1; transform: translateY(100%); transition-duration: 220ms; }
   .composer .confirm { border-radius: 0; }
-  .composer-fields, .composer-body { padding-left: 16px; padding-right: 16px; }
+  .composer-fields { padding-left: 16px; padding-right: 16px; }
   .hint-keys { display: none; }
   /* Espaço para o Escrever e o selo de versão não cobrirem a última linha. */
   .list { padding-bottom: calc(88px + var(--sa-bottom)); }
@@ -1015,16 +1013,7 @@ kbd {
 .fold-date { font: 11px/1.4 var(--num); color: var(--faint); white-space: nowrap; }
 @media (hover: none) { .thread-fold:hover { background: transparent; } }
 
-/* ---------- Editor formatado e destinatários ---------- */
-.fmt-bar { display: flex; align-items: center; gap: 2px; padding: 4px 14px; border-bottom: 1px solid var(--line); }
-.fmt-bar .icon-btn { width: 28px; height: 28px; border-color: transparent; }
-.link-bar { display: flex; align-items: center; gap: 8px; padding: 6px 20px; border-bottom: 1px solid var(--line); }
-.link-bar input { flex: 1; min-width: 0; padding: 6px 0; border: 0; outline: 0; background: transparent; color: var(--strong); font-size: 14px; }
-.composer-body.rich { overflow-y: auto; overflow-wrap: anywhere; }
-.rich blockquote { margin: 4px 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); }
-.rich ul, .rich ol { margin: 4px 0; padding-left: 24px; }
-.rich a { color: var(--blue); text-decoration: underline; }
-.rich pre { white-space: pre-wrap; font-family: var(--mono); font-size: 13px; }
+/* ---------- Destinatários (o editor formatado fica em editor/editor.css) ---------- */
 .recip { align-items: flex-start; padding-top: 0; cursor: text; }
 .recip > span:first-child { padding-top: 12px; }
 .recip-field { position: relative; display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding: 5px 0; }
@@ -1042,7 +1031,6 @@ kbd {
 .suggest[data-active] { background: var(--selected); }
 .suggest-name { color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest-addr { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 760px) { .link-bar { padding-left: 16px; padding-right: 16px; } }
 
 /* ---------- Pastas do usuário, categorias e arrastar ---------- */
 .rail-head { display: flex; align-items: center; justify-content: space-between; padding-right: 2px; }
@@ -1501,6 +1489,66 @@ button.scope-chip { cursor: pointer; }
 
 /* ---------- Aparência: grupos, editor de tema e preview ao vivo ---------- */
 .settings-body:has(> .appearance) { max-width: 1080px; }
+.settings-body:has(> .signatures) { max-width: 940px; }
+
+/* ---------- Configurações: fonte padrão e assinaturas ---------- */
+.font-pick { display: flex; gap: 6px; flex-shrink: 0; }
+.font-pick select, .sig-account, .sig-name {
+  height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r8);
+  background: var(--bg); color: var(--strong);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.font-pick select:focus, .sig-account:focus, .sig-name:focus { outline: 0; border-color: var(--muted); background: var(--surface); }
+.sig-intro { margin: 0 0 16px; }
+.sig-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "list detail"; gap: 20px; align-items: start; }
+.sig-list { grid-area: list; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sig-list ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.sig-item {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; align-items: center;
+  width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r8);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, transform 160ms var(--ease-out);
+}
+.sig-item:active { transform: scale(0.98); }
+.sig-item[aria-current="true"] { background: var(--selected); }
+.sig-item-name { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--strong); font-weight: 500; }
+.sig-item-sub { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.sig-badge { grid-column: 2; grid-row: 1 / span 2; padding: 2px 6px; border-radius: var(--r4); background: var(--blue-bg); color: var(--blue); font-size: 11px; font-weight: 600; }
+.sig-add { align-self: flex-start; }
+.sig-detail { grid-area: detail; display: flex; flex-direction: column; gap: 10px; min-width: 0; animation: reader-in 180ms var(--ease-out); }
+.sig-head { display: flex; align-items: center; gap: 6px; }
+.sig-name { flex: 1; min-width: 0; font-weight: 500; }
+.sig-account { flex: 0 1 220px; min-width: 0; }
+.sig-editor {
+  display: flex; flex-direction: column; height: 340px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r8); background: var(--surface);
+  transition: border-color 120ms ease;
+}
+.sig-editor:focus-within { border-color: var(--muted); }
+.sig-code { flex: 1; padding: 12px 14px; border: 0; outline: 0; resize: none; background: var(--bg); color: var(--strong); font: 12.5px/1.6 var(--mono); tab-size: 2; }
+.sig-foot { display: flex; align-items: center; gap: 12px; }
+.sig-foot .seg button { display: inline-flex; align-items: center; gap: 6px; }
+.sig-note { min-width: 0; font-size: 12px; color: var(--faint); }
+.sig-note[data-warn] { color: var(--red); }
+.sig-defaults { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; }
+.sig-default-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 220px)); gap: 12px; align-items: end;
+  padding: 12px 0; border-top: 1px solid var(--line);
+}
+.sig-default-account { padding-bottom: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--strong); }
+.sig-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 56px 24px; border: 1px dashed var(--line); border-radius: var(--r12); text-align: center; }
+.sig-empty p { margin: 0; max-width: 380px; }
+.sig-empty .btn { margin-top: 12px; }
+.sig-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: var(--selected); color: var(--muted); }
+.pop-confirm p { margin: 0; color: var(--text); line-height: 1.45; }
+@media (hover: hover) and (pointer: fine) { .sig-item:hover:not([aria-current="true"]) { background: var(--hover); } }
+@media (max-width: 860px) {
+  .sig-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "list" "detail"; }
+  .sig-default-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sig-default-account { padding-bottom: 0; }
+  .sig-head { flex-wrap: wrap; }
+  .sig-name { flex-basis: 100%; }
+}
 .appearance { display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 28px; align-items: start; }
 .appearance-opts { min-width: 0; }
 .settings-h { margin: 28px 0 4px; font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }

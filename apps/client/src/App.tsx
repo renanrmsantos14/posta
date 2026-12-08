@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
-import { AccountDialog } from "./AccountDialog";
 import { colorKey } from "./accountColors";
 import { accountColor, accountLabel, labelKey } from "./accountMeta";
 import { NavDrawer, useDrawer } from "./NavDrawer";
@@ -13,14 +12,16 @@ import { newSearchId, parseSavedSearches, serializeSavedSearches, suggestName, t
 import { OutboxPane, useQueue } from "./Offline";
 import { DraftList, ScheduledList } from "./DraftLists";
 import { TodayPane } from "./TodayPane";
-import { CardTriage, type Revert } from "./CardTriage";
+import type { Revert } from "./CardTriage";
 import type { Digest } from "./digest";
 import { dueMessages, type DueReport } from "./sendReport";
 import { boxView, catView, parseBox, parseCat, roleOf } from "./views";
-import { Composer, type ComposeInit } from "./Composer";
+import type { ComposeInit } from "./Composer";
 import { aliasFor, aliasLines, addrOf } from "./aliases";
 import { justSwiped, swipeProps, type SwipeAction, type SwipeDir } from "./swipe";
-import { escapeHtml, htmlToText, outgoingHtml, textToHtml } from "./richtext";
+import { escapeHtml, htmlToText, outgoingHtml, QUOTE_CLASS, textToHtml } from "./richtext";
+import { defaultSignature, legacyAccount, parseSignatures, serializeSignatures, sigDefaultsKey, signatureBlock, SIGNATURES_KEY, type SigKind } from "./signatures";
+import { parseComposeFont } from "./editor/fonts";
 import { Toaster, toast } from "./toast";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
@@ -29,7 +30,7 @@ import { DragGhost, placeGhost } from "./DragGhost";
 import { canDragOut, dragOut } from "./dragout";
 import { dropViewAt, trackPointerDrag } from "./pointerdrag";
 import { Resizer } from "./Resizer";
-import { SettingsPage } from "./SettingsPage";
+import { lazyScreen, preloadWhenIdle } from "./lazy";
 import { UpdateDialog } from "./UpdateDialog";
 import { autoCheck, checkUpdate, CHECK_EVERY_MS, skip, skipped, type Update } from "./updater";
 import { addFilter, hasFilters, isPast, newRule, parseRules, parseTemplates, whenLabel, whenPresets, type ScheduledItem } from "./productivity";
@@ -45,7 +46,8 @@ import { usePullToRefresh } from "./PullToRefresh";
 import { useNarrow } from "./layout/narrow";
 import { ReaderPane, splitAddrs } from "./ReaderPane";
 import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
-import { PAGE, useMessageList } from "./useMessageList";
+import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
+import { boot } from "./boot";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
 import { fmtLong } from "./dates";
@@ -53,6 +55,12 @@ import { isFocused, repliedThreads } from "./focus";
 import { dropUndo, popUndo, pushUndo } from "./undo";
 import { isTyping, ownsKeys, shortcutOf, type ShortcutAction } from "./shortcuts";
 import build from "./version.json";
+
+const AccountDialog = lazyScreen(() => import("./AccountDialog").then((m) => m.AccountDialog));
+const CardTriage = lazyScreen(() => import("./CardTriage").then((m) => m.CardTriage));
+const Composer = lazyScreen(() => import("./Composer").then((m) => m.Composer));
+const SettingsPage = lazyScreen(() => import("./SettingsPage").then((m) => m.SettingsPage));
+const LAZY_SCREENS = [Composer, SettingsPage, AccountDialog, CardTriage];
 
 /** O WebView do Android não tem impressão por `window.print`. */
 const ANDROID = /Android/i.test(navigator.userAgent);
@@ -68,6 +76,9 @@ const DELTA_GRACE_MS = 2000;
 const DETAIL_CACHE = 50;
 /** Depois disto sem resposta, o leitor mostra erro com "Tentar de novo" em vez de esperar para sempre. */
 const OPEN_TIMEOUT_MS = 25_000;
+/** Espera pelo banco local antes de mostrar o estado intermediário (pasta vazia, leitor "abrindo"): quase sempre ele chega antes. */
+const FOLDER_GRACE_MS = 60;
+const OPEN_GRACE_MS = 40;
 /** Larguras padrão e limites das colunas (px); o resto da janela fica com a leitura. */
 const RAIL = { def: 232, min: 180, max: 360 };
 const LIST = { def: 360, min: 280, max: 720 };
@@ -78,13 +89,17 @@ const DEFAULT_FAVORITES: View[] = ["inbox", "starred"];
 /** Original citado com a formatação que ele tinha (o Composer limpa o HTML); sem HTML, o texto. */
 const quoted = (d: MessageDetail) => `<blockquote>${d.body_html || textToHtml(d.body_text.trimEnd())}</blockquote>`;
 
-/** Corpo da resposta: espaço para escrever no topo e a mensagem original citada. */
+const BLANK = "<div><br></div>";
+/** Corpo de quem escreve: duas linhas para o texto, a assinatura e, em resposta ou encaminhamento, a original (`tail`). */
+const bodyHtml = (signature: string, tail = "") => `${BLANK}${BLANK}${signature}${tail && signature ? BLANK : ""}${tail}`;
+
+/** A mensagem original citada, com a linha de quem escreveu; o invólucro marca onde a assinatura entra (antes dele). */
 function replyHtml(d: MessageDetail) {
   const who = escapeHtml(d.from_name || d.from_addr);
-  return `<div><br></div><div><br></div><div>Em ${fmtLong.format(new Date(d.date * 1000))}, ${who} escreveu:</div>${quoted(d)}`;
+  return `<div class="${QUOTE_CLASS}"><div>Em ${fmtLong.format(new Date(d.date * 1000))}, ${who} escreveu:</div>${quoted(d)}</div>`;
 }
 
-/** Corpo do encaminhamento: cabeçalho da original e a mensagem citada. */
+/** Encaminhamento: cabeçalho da original e a mensagem citada. */
 function forwardHtml(d: MessageDetail) {
   const head = [
     "---------- Mensagem encaminhada ----------",
@@ -94,7 +109,7 @@ function forwardHtml(d: MessageDetail) {
     d.to_addrs && `Para: ${d.to_addrs}`,
     d.cc_addrs && `Cc: ${d.cc_addrs}`,
   ].filter(Boolean).join("\n");
-  return `<div><br></div><div><br></div>${textToHtml(head)}<div><br></div>${quoted(d)}`;
+  return `<div class="${QUOTE_CLASS}">${textToHtml(head)}${BLANK}${quoted(d)}</div>`;
 }
 
 /** Para onde "Arquivar" leva: de Lixeira/Spam volta à entrada. */
@@ -106,8 +121,11 @@ type Row = ListRow;
 
 /** Separa "A <a@x>, B <b@x>" em endereços (vírgulas dentro de aspas não separam). */
 
+/** Para `setState`: conteúdo igual ao que já está na tela mantém o objeto antigo, e a janela não redesenha. */
+const keepSame = <T,>(next: T) => (prev: T): T => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+
 export default function App() {
-  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [accounts, setAccounts] = useState<Account[] | null>(() => boot.accounts ?? null);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<MessageDetail | null>(null);
@@ -130,20 +148,20 @@ export default function App() {
   /** Só a mensagem, ocupando a janela (clique duplo, botão expandir ou painel desligado). */
   const [full, setFull] = useState(false);
   /** As preferências chegam do backend: até lá a janela fica invisível para não piscar o tema. */
-  const [prefsReady, setPrefsReady] = useState(false);
+  const [prefsReady, setPrefsReady] = useState(() => !!boot.settings);
   const [update, setUpdate] = useState<Update | null>(null);
   /** Remonta o painel a cada abertura, mesmo com o mesmo rascunho. */
   const [composeKey, setComposeKey] = useState(0);
   /** Cascata só na primeira abertura; buscas e atualizações trocam a lista sem animar. */
   const [intro, setIntro] = useState(true);
   const [folder, setFolder] = useState<View>("inbox");
-  const [folderList, setFolderList] = useState<(Role | "starred")[]>(["inbox", "starred"]);
+  const [folderList, setFolderList] = useState<(Role | "starred")[]>(() => (boot.folders ? withStarred(boot.folders) : ["inbox", "starred"]));
   /** Janela da pasta atual no servidor e total que o servidor informou. */
   const [keep, setKeep] = useState(KEEP);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [loadingFolder, setLoadingFolder] = useState(true);
   /** Não lidas por conta (id) e papel de pasta: fonte única; o total por papel deriva daqui. */
-  const [acctCounts, setAcctCounts] = useState<Record<string, UnreadCounts>>({});
+  const [acctCounts, setAcctCounts] = useState<Record<string, UnreadCounts>>(() => boot.unread ?? {});
   const counts = useMemo(() => {
     const total: UnreadCounts = {};
     for (const own of Object.values(acctCounts)) for (const [role, n] of Object.entries(own)) total[role as Role] = (total[role as Role] ?? 0) + (n ?? 0);
@@ -158,8 +176,8 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState<MessageSummary[] | null>(null);
   const [confirmPhish, setConfirmPhish] = useState<MessageSummary[] | null>(null);
   /** Rascunhos locais, a configuração (assinaturas, notificações) e os filtros de visão. */
-  const [drafts, setDrafts] = useState<StoredDraft[]>([]);
-  const [settings, setSettings] = useState<Settings>({});
+  const [drafts, setDrafts] = useState<StoredDraft[]>(() => boot.drafts ?? []);
+  const [settings, setSettings] = useState<Settings>(() => boot.settings ?? {});
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const [showDrafts, setShowDrafts] = useState(false);
@@ -168,7 +186,7 @@ export default function App() {
   const [showToday, setShowToday] = useState(false);
   const [digest, setDigest] = useState<Digest | null>(null);
   const [digestError, setDigestError] = useState<string | null>(null);
-  const [scheduled, setScheduled] = useState<ScheduledItem[]>([]);
+  const [scheduled, setScheduled] = useState<ScheduledItem[]>(() => boot.scheduled ?? []);
   const [scope, setScope] = useState<SearchScope>("folder");
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [contact, setContact] = useState<ContactState | null>(null);
@@ -189,7 +207,7 @@ export default function App() {
   /** Conversas em bolhas ("conta:fio"), só nesta sessão; o padrão é a visualização atual. */
   const [bubbleThreads, setBubbleThreads] = useState<Set<string>>(new Set());
   /** Pastas do usuário (todas as contas), o diálogo de criar/renomear e a exclusão à espera de confirmação. */
-  const [userFolders, setUserFolders] = useState<UserFolder[]>([]);
+  const [userFolders, setUserFolders] = useState<UserFolder[]>(() => boot.userFolders ?? []);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
   const [searchDialog, setSearchDialog] = useState<SearchDialogState | null>(null);
   /** Mensagens à espera de "Escolher data e hora…" do Adiar. */
@@ -209,7 +227,7 @@ export default function App() {
   const narrow = useNarrow();
   const ghostPos = useRef({ x: 0, y: 0 });
   /** Não lidas por pasta do usuário (chave de `folderKey`). */
-  const [folderUnread, setFolderUnread] = useState<Map<string, number>>(new Map());
+  const [folderUnread, setFolderUnread] = useState<Map<string, number>>(() => new Map((boot.folderUnread ?? []).map((x) => [folderKey(x), x.unread])));
   const folderRef = useRef(folder);
   /** Verdadeiro enquanto uma ação de deslizar roda (takeOut não troca a seleção). */
   const swiping = useRef(false);
@@ -224,11 +242,17 @@ export default function App() {
   const detailCache = useRef(new Map<number, MessageDetail>());
   const selectedRef = useRef<number | null>(null);
 
+  // Os dois contadores chegam juntos e só trocam de objeto quando mudam: conferir não redesenha a janela.
   const refreshCounts = useCallback(() => {
-    api.unreadCounts().then(setAcctCounts).catch(() => {});
-    api.userFolderUnread().then((l) => setFolderUnread(new Map(l.map((x) => [folderKey(x), x.unread])))).catch(() => {});
+    void Promise.all([api.unreadCounts().catch(() => null), api.userFolderUnread().catch(() => null)]).then(([all, own]) => {
+      if (all) setAcctCounts(keepSame(all));
+      if (own) setFolderUnread((prev) => {
+        const next = new Map(own.map((x) => [folderKey(x), x.unread]));
+        return next.size === prev.size && [...next].every(([k, n]) => prev.get(k) === n) ? prev : next;
+      });
+    });
   }, []);
-  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown } = useMessageList(folder, pendingMove, refreshCounts);
+  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox);
   /** Tamanho atual da lista, para os "Desfazer" recarregarem sem encolher a janela. */
   const listLen = useRef(0);
   listLen.current = messages.length;
@@ -379,21 +403,24 @@ export default function App() {
   const refreshOutbox = useCallback(() => { api.listOutbox().then(setOutbox).catch(() => {}); refreshNet(); }, [refreshNet]);
   useEffect(() => { if (showOutbox || net.outbox) refreshOutbox(); }, [showOutbox, net.outbox, refreshOutbox]);
 
-  const refreshDrafts = useCallback(() => api.listDrafts().then(setDrafts).catch(() => {}), []);
-  const refreshScheduled = useCallback(() => api.listScheduled().then(setScheduled).catch(() => {}), []);
+  // A conferência ao abrir e ao fechar o Escrever quase sempre traz a mesma lista.
+  const refreshDrafts = useCallback(() => api.listDrafts().then((d) => setDrafts(keepSame(d))).catch(() => {}), []);
+  const refreshScheduled = useCallback(() => api.listScheduled().then((d) => setScheduled(keepSame(d))).catch(() => {}), []);
 
   useEffect(() => {
-    api.listAccounts().then(setAccounts).catch((e) => window.renanmailBootLog?.(`ui: list_accounts falhou: ${e}`));
-    api.folders().then((r) => setFolderList(withStarred(r))).catch(() => {});
-    api.userFolders().then(setUserFolders).catch(() => {});
-    refreshDrafts();
-    refreshScheduled();
-    api.settings().then((s) => {
-      setSettings(s);
+    // Contas, pastas e preferências que a carga inicial (`boot.ts`) já trouxe não são pedidas de novo.
+    // Rascunhos e agendados são conferidos pelo efeito de `compose`, logo abaixo.
+    if (!boot.accounts) api.listAccounts().then(setAccounts).catch((e) => window.renanmailBootLog?.(`ui: list_accounts falhou: ${e}`));
+    if (!boot.folders) api.folders().then((r) => setFolderList(withStarred(r))).catch(() => {});
+    if (!boot.userFolders) api.userFolders().then(setUserFolders).catch(() => {});
+    const prefs = boot.settings ? Promise.resolve(boot.settings) : api.settings().then((s) => { setSettings(s); return s; });
+    prefs.then((s) => {
       // Android 13+ só mostra notificações depois do aceite; no desktop a chamada é inofensiva.
-      if (s.notify !== "0") api.listAccounts().then((a) => (a.length ? api.requestNotifyPermission() : false)).catch(() => {});
+      if (s.notify !== "0") Promise.resolve(boot.accounts ?? api.listAccounts()).then((a) => (a.length ? api.requestNotifyPermission() : false)).catch(() => {});
     }).catch((e) => window.renanmailBootLog?.(`ui: get_settings falhou: ${e}`)).finally(() => setPrefsReady(true));
-  }, [refreshDrafts, refreshScheduled]);
+  }, []);
+
+  useEffect(() => preloadWhenIdle(LAZY_SCREENS), []);
 
   // Fechar ou enviar o painel muda os rascunhos salvos e a fila de agendados.
   useEffect(() => { if (!compose) { refreshDrafts(); refreshScheduled(); } }, [compose, refreshDrafts, refreshScheduled]);
@@ -565,8 +592,7 @@ export default function App() {
   openTarget.current = async (t) => {
     setQuery("");
     setResults(null);
-    navigate(t.folder, t.account);
-    if (t.id == null) return;
+    if (!(await navigate(t.folder, t.account)) || t.id == null) return;
     const d = await api.open(t.id).catch(() => null);
     if (d && d.account === t.account && d.role === roleOf(t.folder)) return select(t.id);
     toast("Esse email não está mais aqui. Abri a pasta.", "info");
@@ -585,11 +611,15 @@ export default function App() {
   }, [query, folder, scope, accounts?.length]);
 
   // Foco/Outros: fios em que já escrevi saem dos enviados.
+  const repliedSeq = useRef(0);
   useEffect(() => {
     if (folder !== "inbox" || settings.focusTabs === "0") return;
-    let alive = true;
-    api.list("sent", 500, 0).then((s) => alive && setReplied(repliedThreads(s))).catch(() => {});
-    return () => { alive = false; };
+    // Durante a sincronização os enviados ainda estão chegando: busca de novo só quando ela termina. A primeira busca
+    // não espera (o app já abre sincronizando, e sem ela o Foco ficaria sem os fios respondidos até o fim).
+    if (syncing && repliedSeq.current) return;
+    // Vale a resposta da busca mais nova: a sincronização que começa no meio não descarta a que já saiu.
+    const seq = ++repliedSeq.current;
+    api.list("sent", 500, 0).then((s) => { if (repliedSeq.current === seq) setReplied(repliedThreads(s)); }).catch(() => {});
   }, [folder, settings.focusTabs, syncing]);
 
   // Mock (navegador): `__mockMany`/`__mockOffline` avisam que o banco simulado mudou.
@@ -603,43 +633,72 @@ export default function App() {
   // Fio da mensagem aberta: recarrega quando chega mensagem nova nele.
   const threadCount = current?.thread_count;
   useEffect(() => {
-    if (selectedId === null || !grouped) return setThread([]);
+    if (selectedId === null || !grouped) return setThread((t) => (t.length ? [] : t));
     let alive = true;
-    api.thread(selectedId).then((t) => alive && setThread(t)).catch(() => {});
+    // Abrir outra mensagem do mesmo fio traz o mesmo fio.
+    api.thread(selectedId).then((t) => alive && setThread(keepSame(t))).catch(() => {});
     return () => { alive = false; };
   }, [selectedId, grouped, threadCount]);
-  useEffect(() => { setBodies({}); setExpanded(new Set()); }, [selectedId]);
+  useEffect(() => {
+    setBodies((b) => (Object.keys(b).length ? {} : b));
+    setExpanded((s) => (s.size ? new Set() : s));
+  }, [selectedId]);
 
   // Com a conta removida só resta uma caixa: não há mais conta ativa.
   useEffect(() => { if (accounts && accounts.length < 2 && accountFilter) setAccountFilter(null); }, [accounts, accountFilter]);
 
-  function openFolder(role: View) {
+  /** Sobe a cada troca de pasta: a primeira página de uma troca que já foi substituída é descartada. */
+  const navSeq = useRef(0);
+  /**
+   * Abre a pasta. A primeira página é pedida antes de a tela trocar: como o banco local responde em poucos ms, a pasta
+   * nova já entra com a lista (um desenho só, sem passar pela pasta vazia). `before` e `after` rodam junto com a troca
+   * (antes e depois de ela limpar busca e seleção). A promessa diz se a troca valeu (false: outra troca veio depois).
+   */
+  function openFolder(role: View, before?: () => void, after?: () => void): Promise<boolean> {
     // "all" (visão antiga de todas as caixas) agora é a Entrada sem conta ativa.
     if (role === "all") role = "inbox";
-    setShowDrafts(false);
-    setShowScheduled(false);
-    setShowToday(false);
-    setShowOutbox(false);
-    if (role === folder) return;
-    setQuery("");
-    setResults(null);
-    setMessages([]);
-    setSelectedId(null);
-    setDetail(null);
-    setChecked(new Set());
-    setReaderOpen(false);
-    setFull(false);
-    setIntro(false);
-    setLoadingFolder(true);
-    setFolder(role);
+    const seq = ++navSeq.current;
+    const leave = () => {
+      before?.();
+      setShowDrafts(false);
+      setShowScheduled(false);
+      setShowToday(false);
+      setShowOutbox(false);
+    };
+    if (role === folder) {
+      leave();
+      after?.();
+      return Promise.resolve(true);
+    }
+    const go = (first: FirstPage | null) => {
+      if (navSeq.current !== seq) return false;
+      leave();
+      setQuery("");
+      setResults(null);
+      replace(role, first);
+      setSelectedId(null);
+      selectedRef.current = null;
+      setDetail(null);
+      setChecked(new Set());
+      setReaderOpen(false);
+      setFull(false);
+      setIntro(false);
+      setLoadingFolder(true);
+      setFolder(role);
+      after?.();
+      return true;
+    };
+    const late = new Promise<null>((r) => setTimeout(r, FOLDER_GRACE_MS, null));
+    return Promise.race([firstPage(role).catch(() => null), late]).then(go);
   }
 
   /** Abre a visão na conta ativa `account` (null = todas as contas). Pastas do usuário trazem a própria conta. */
-  function navigate(view: View, account: string | null = null) {
+  function navigate(view: View, account: string | null = null, after?: () => void) {
     const acc = multi ? parseBox(view)?.account ?? account : null;
-    setAccountFilter(acc);
-    if (acc && !openAccounts.includes(acc)) setOpenAccounts(oneAtATime ? [acc] : [...openAccounts, acc]);
-    openFolder(view);
+    return openFolder(view, () => {
+      setAccountFilter(acc);
+      if (acc && !openAccounts.includes(acc)) setOpenAccounts(oneAtATime ? [acc] : [...openAccounts, acc]);
+    }, after);
   }
   /** "Uma por vez" (sanfona): abrir uma conta fecha as outras. */
   const oneAtATime = settings.railAccounts === "one";
@@ -678,31 +737,48 @@ export default function App() {
     return Promise.race([api.open(id), late]).finally(() => clearTimeout(timer));
   };
 
-  async function select(id: number, keyboard = false) {
-    setViaKeyboard(keyboard);
-    setSelectedId(id);
+  /** `alone`: a mensagem ocupa a janela (painel de leitura desligado); entra junto com a seleção. */
+  async function select(id: number, keyboard = false, alone = false) {
     selectedRef.current = id;
-    setReaderOpen(true);
-    setOpenError(null);
+    const mark = () => {
+      setViaKeyboard(keyboard);
+      setSelectedId(id);
+      setReaderOpen(true);
+      setOpenError(null);
+      if (alone) setFull(true);
+    };
     const hit = detailCache.current.get(id);
     let d: MessageDetail | null;
     if (hit) {
+      mark();
       d = hit;
       setDetail(hit);
       remember(hit);
       const sum = rowOf.get(id)?.members.find((m) => m.id === id);
       if (sum && !sum.seen) void markSeen([sum], true, false);
     } else {
-      setOpening(id);
+      // Clique: o banco local responde em poucos ms, então a seleção espera um instante e entra junto com o corpo
+      // (um desenho em vez de dois). Pelo teclado a seleção anda na hora, para acompanhar a repetição da tecla.
+      let shown = false;
+      const show = () => {
+        if (shown || selectedRef.current !== id) return;
+        shown = true;
+        mark();
+        setOpening(id);
+      };
+      const grace = keyboard ? undefined : setTimeout(show, OPEN_GRACE_MS);
+      if (keyboard) show();
       try {
         d = await openWithin(id, OPEN_TIMEOUT_MS);
       } catch (e) {
-        if (selectedRef.current === id) { setDetail(null); setOpenError({ id, msg: String(e) }); }
+        if (selectedRef.current === id) { if (!shown) mark(); setDetail(null); setOpenError({ id, msg: String(e) }); }
         return;
       } finally {
+        clearTimeout(grace);
         setOpening((cur) => (cur === id ? null : cur));
       }
       if (selectedRef.current !== id) return;
+      if (!shown) mark();
       setDetail(d);
       if (d) { remember(d); markLocalSeen(id); }
     }
@@ -764,15 +840,16 @@ export default function App() {
     setCompose(init);
   }
 
-  /** Assinatura da conta, no padrão "-- " que os leitores de email reconhecem. */
-  const signatureFor = (account: string) => {
-    const sig = settings[`signature:${account}`]?.trim();
-    return sig ? `<div><br></div>${textToHtml(`-- \n${sig}`)}` : "";
+  /** Assinatura padrão da conta para o caso: o id (o Composer marca no menu) e o bloco que entra no corpo. */
+  const signatureFor = (account: string, kind: SigKind) => {
+    const sig = defaultSignature(settings, account, kind);
+    return { sig: sig?.id ?? "", block: sig ? signatureBlock(sig.html) : "" };
   };
 
   function writeNew(to = "") {
     if (!accounts?.length) return setDialog(true);
-    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: `<div><br></div>${signatureFor(accounts[0].id)}` });
+    const { sig, block } = signatureFor(accounts[0].id, "fresh");
+    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: bodyHtml(block), kind: "fresh", sig });
   }
 
   function openDraft(d: StoredDraft) {
@@ -785,7 +862,9 @@ export default function App() {
     api.dailyDigest().then((d) => { setDigest(d); setDigestError(null); }).catch((e) => setDigestError(String(e)));
   }, []);
 
+  // As quatro visões abaixo sobem o `navSeq`: uma troca de pasta ainda esperando a primeira página não as fecha depois.
   function openToday() {
+    navSeq.current++;
     setShowToday(true);
     setShowScheduled(false);
     setShowOutbox(false);
@@ -797,6 +876,7 @@ export default function App() {
   }
 
   function openScheduled() {
+    navSeq.current++;
     setShowToday(false);
     setShowScheduled(true);
     setShowOutbox(false);
@@ -806,6 +886,7 @@ export default function App() {
   }
 
   function openOutbox() {
+    navSeq.current++;
     setShowToday(false);
     setShowDrafts(true);
     setShowOutbox(true);
@@ -815,6 +896,7 @@ export default function App() {
   }
 
   function openDrafts() {
+    navSeq.current++;
     setShowToday(false);
     setShowDrafts(true);
     setShowScheduled(false);
@@ -870,9 +952,10 @@ export default function App() {
   const writeSearches = (list: SavedSearch[]) => changeSetting("searches", serializeSavedSearches(list));
   const activeSearch = savedSearches.find((s) => s.query === query.trim() && s.scope === scope && (scope === "all" || s.folder === folder))?.id ?? null;
   function openSearch(s: SavedSearch) {
-    navigate(s.folder as View, s.account);
-    setScope(s.scope === "all" && multi ? "all" : "folder");
-    setQuery(s.query);
+    void navigate(s.folder as View, s.account, () => {
+      setScope(s.scope === "all" && multi ? "all" : "folder");
+      setQuery(s.query);
+    });
   }
   function submitSearch(name: string) {
     if (!searchDialog) return;
@@ -917,7 +1000,7 @@ export default function App() {
     if (!box || box.account !== node.account) return;
     const under = box.name === node.name || (node.delimiter !== "" && box.name.startsWith(node.name + node.delimiter));
     if (!under) return;
-    if (renamedTo === null) openFolder("inbox");
+    if (renamedTo === null) void openFolder("inbox");
     else setFolder(boxView(box.account, renamedTo + box.name.slice(node.name.length)));
   }
 
@@ -1074,7 +1157,10 @@ export default function App() {
   async function removeAccount(id: string) {
     await api.removeAccount(id);
     setAccounts((l) => (l ?? []).filter((a) => a.id !== id));
-    setSettings((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== `signature:${id}` && k !== colorKey(id) && k !== labelKey(id))));
+    const signatures = parseSignatures(settings);
+    const kept = signatures.filter((s) => s.account !== id && legacyAccount(s.id) !== id);
+    setSettings((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== `signature:${id}` && k !== sigDefaultsKey(id) && k !== colorKey(id) && k !== labelKey(id))));
+    if (settings[SIGNATURES_KEY] !== undefined && kept.length !== signatures.length) changeSetting(SIGNATURES_KEY, serializeSignatures(kept));
     setAccountFilter((f) => (f === id ? null : f));
     setSelectedId(null);
     setDetail(null);
@@ -1093,7 +1179,8 @@ export default function App() {
     if (!d || !accounts?.length) return;
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
-    openComposer({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: "", html: signatureFor(account) + replyHtml(d), from: replyFrom(d, account) });
+    const { sig, block } = signatureFor(account, "reply");
+    openComposer({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: "", html: bodyHtml(block, replyHtml(d)), from: replyFrom(d, account), kind: "reply", sig });
   }
 
   /** Minhas contas e aliases (minúsculos): fora do Cc ao responder a todos, e à direita nas bolhas. */
@@ -1110,9 +1197,10 @@ export default function App() {
     });
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
+    const { sig, block } = signatureFor(account, "reply");
     openComposer({
       title: "Responder a todos", account, reply_to: d.id,
-      to: d.reply_addr, cc: others.join(", "), subject, body: "", html: replyHtml(d), from: replyFrom(d, account),
+      to: d.reply_addr, cc: others.join(", "), subject, body: "", html: bodyHtml(block, replyHtml(d)), from: replyFrom(d, account), kind: "reply", sig,
     });
   }
 
@@ -1128,7 +1216,8 @@ export default function App() {
         toast(`Anexos não incluídos no encaminhamento: ${e}`, "error");
       }
     }
-    openComposer({ title: "Encaminhar", account, reply_to: null, to: "", subject, body: "", html: forwardHtml(d), attachments });
+    const { sig, block } = signatureFor(account, "reply");
+    openComposer({ title: "Encaminhar", account, reply_to: null, to: "", subject, body: "", html: bodyHtml(block, forwardHtml(d)), attachments, kind: "reply", sig });
   }
 
   /** Responder/encaminhar a partir de qualquer lugar (atalho, faixa de comandos, menu): usa o email já aberto ou busca. */
@@ -1461,7 +1550,8 @@ export default function App() {
     if (!d || !accounts?.length) { toast("Não consegui abrir a mensagem para responder", "error"); throw new Error("sem mensagem"); }
     const account = accounts.some((a) => a.id === d.account) ? d.account : accounts[0].id;
     const subject = /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`;
-    const html = outgoingHtml(textToHtml(text) + signatureFor(account) + replyHtml(d));
+    const block = signatureFor(account, "reply").block;
+    const html = outgoingHtml(`${textToHtml(text)}${BLANK}${block}${block ? BLANK : ""}${replyHtml(d)}`, parseComposeFont(settings.composeFont));
     send({ title: "Responder", account, reply_to: d.id, to: d.reply_addr, subject, body: htmlToText(html), html, from: replyFrom(d, account) });
     return archive(row.members, onFail);
   }
@@ -1572,8 +1662,7 @@ export default function App() {
       e.preventDefault();
       toggleCheck(m, e.shiftKey);
     } else {
-      select(m.id);
-      if (pane === "off") setFull(true);
+      void select(m.id, false, pane === "off");
     }
   }
 
@@ -1692,7 +1781,7 @@ export default function App() {
 
   const folderContext = (x: number, y: number, view: View) => {
     const items: MenuItem[] = [
-      { label: "Abrir", icon: FolderOpen, onSelect: () => openFolder(view) },
+      { label: "Abrir", icon: FolderOpen, onSelect: () => void openFolder(view) },
       { label: favorites.includes(view) ? "Remover dos Favoritos" : "Adicionar aos Favoritos", icon: Star, onSelect: () => toggleFavorite(view) },
     ];
     if (!LOCAL_VIEWS.includes(view) && !parseCat(view)) {
@@ -1915,7 +2004,7 @@ export default function App() {
           )}
 
           {showToday ? (
-            <TodayPane digest={digest} error={digestError} selectedId={selectedId} onOpen={(m) => { void select(m.id); if (pane === "off") setFull(true); }} onRetry={refreshDigest} />
+            <TodayPane digest={digest} error={digestError} selectedId={selectedId} onOpen={(m) => void select(m.id, false, pane === "off")} onRetry={refreshDigest} />
           ) : showScheduled ? (
             <ScheduledList items={scheduled} onEdit={editScheduled} onCancel={cancelScheduled} onRetry={retryScheduled} />
           ) : showOutbox ? (
@@ -1934,7 +2023,8 @@ export default function App() {
           ) : !results && visible.length === 0 ? (
             <div className="empty quiet"><p>{loadingFolder ? "Carregando…" : tabsOn ? (tab === "focused" ? "Nada em Foco. Veja a aba Outros." : "Nada em Outros.") : info.empty}</p></div>
           ) : (
-            <MessageList ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
+            // `key`: cada pasta monta a sua lista (rolagem, foco e destaque do mouse não passam de uma pasta para a outra).
+            <MessageList key={folder} ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
               fresh={freshIds} dragIds={dragIds} popId={popId} showAcct={multi && (!scopeAccount || searchAll)} acctLabel={acctLabel} acctColor={acctColor} categories={categories}
               intro={intro} byDate={!results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
               onOpen={(e, m) => { if (!justSwiped()) onRowClick(e, m); }} onCheck={toggleCheck} onStar={(row) => toggleStar(row.members)}
@@ -2016,12 +2106,13 @@ export default function App() {
           }}
           onDone={(a) => {
             setSettingsOpen(false);
-            navigate("inbox", a.id);
+            void navigate("inbox", a.id);
           }}
         />
       )}
       {compose && accounts && (
-        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)} />
+        <Composer key={composeKey} init={compose} accounts={accounts} settings={settings} onSend={send} onSchedule={schedule} templates={templates} onDiscard={() => setCompose(null)}
+          onManageSignatures={() => { setSettingsSection("signatures"); setSettingsOpen(true); }} />
       )}
       {settingsOpen && (
         <SettingsPage initialSection={settingsSection} accounts={accounts ?? []} settings={settings} onSetting={changeSetting} onRemoveAccount={removeAccount}
