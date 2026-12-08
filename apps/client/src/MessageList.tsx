@@ -16,6 +16,8 @@ export type Density = "compact" | "medium" | "comfortable";
 export const ROW_H: Record<Density, number> = { compact: 32, medium: 56, comfortable: 78 };
 const HEAD_H = 30;
 const OVERSCAN = 8;
+/** Altura medida da última lista montada: palpite para a próxima (cada pasta monta a sua). */
+let lastHeight = 0;
 
 type Item = { kind: "head"; key: string; label: string; top: number } | { kind: "row"; key: string; row: ListRow; index: number; top: number };
 
@@ -151,9 +153,17 @@ const RowView = memo(function RowView({ item: it, rowH, live, setFocusId, groupe
 export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p, ref) {
   const box = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0);
-  const [height, setHeight] = useState(600);
+  // Antes de medir: a altura da última lista (ou a da janela, na abertura). A tela já nasce com as linhas visíveis, sem segundo desenho para completá-las.
+  const [height, setHeight] = useState(() => lastHeight || window.innerHeight);
   const [focusId, setFocusId] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  // Lista recém-aberta (o app monta uma por pasta): só as linhas visíveis, mais uma de folga.
+  // As de fora da tela entram logo depois do primeiro desenho, ou na primeira rolagem.
+  const [over, setOver] = useState(1);
+  useEffect(() => {
+    const id = setTimeout(() => setOver(OVERSCAN), 150);
+    return () => clearTimeout(id);
+  }, []);
   const rowH = ROW_H[p.density];
   const live = useRef(p);
   live.current = p;
@@ -179,8 +189,14 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    setHeight(el.clientHeight);
-    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    // O observador avisa já na primeira medição, depois do layout da tela: ler a altura aqui forçaria um layout a mais.
+    const ro = new ResizeObserver(() => {
+      const h = el.clientHeight;
+      // Lista escondida mede 0: vale a última altura.
+      if (!h) return;
+      lastHeight = h;
+      setHeight(h);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -188,22 +204,22 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
   // Janela visível por busca binária nas posições.
   const first = useMemo(() => {
     let lo = 0, hi = items.length - 1, ans = 0;
-    const from = scroll - OVERSCAN * rowH;
+    const from = scroll - over * rowH;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (items[mid].top + (items[mid].kind === "head" ? HEAD_H : rowH) >= from) { ans = mid; hi = mid - 1; } else lo = mid + 1;
     }
     return ans;
-  }, [items, scroll, rowH]);
+  }, [items, scroll, rowH, over]);
   const last = useMemo(() => {
-    const to = scroll + height + OVERSCAN * rowH;
+    const to = scroll + height + over * rowH;
     let lo = first, hi = items.length - 1, ans = first;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (items[mid].top <= to) { ans = mid; lo = mid + 1; } else hi = mid - 1;
     }
     return ans;
-  }, [items, scroll, height, first, rowH]);
+  }, [items, scroll, height, first, rowH, over]);
 
   const focusItem = focusId !== null ? byId.get(focusId) : undefined;
   const visible = items.slice(first, last + 1);
@@ -218,9 +234,9 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     cancelAnimationFrame(raf.current);
-    raf.current = requestAnimationFrame(() => setScroll(el.scrollTop));
+    raf.current = requestAnimationFrame(() => { setScroll(el.scrollTop); setOver(OVERSCAN); });
     p.onScrollTop(el.scrollTop);
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) p.onNearEnd();
+    if (total - el.scrollTop - height < 600) p.onNearEnd();
   };
 
   const reveal = useCallback((id: number, focus = false) => {

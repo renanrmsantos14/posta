@@ -788,15 +788,27 @@ async fn open_message_inner(app: &AppHandle, id: i64, downloaded: &mut bool) -> 
     let Some((loc, was_seen)) = loc else { return Ok(Some(detail)) };
     let (account, mailbox, uid) = (loc.account, loc.mailbox, loc.uid);
     let handle = app.clone();
-    let acc = st.account_with_password(&account);
     // Mensagem enviada por mim, baixada antes da correção: busca o destinatário real.
-    let own = acc.as_ref().ok().filter(|a| detail.reply_addr.eq_ignore_ascii_case(&a.username)).cloned();
+    // Aqui basta o endereço da conta. A senha (cofre do sistema, ou token OAuth que pode ir à rede) só é lida
+    // na tarefa em segundo plano: abrir a mensagem não espera por ela.
+    let mine = st
+        .accounts()
+        .is_ok_and(|all| all.iter().any(|a| a.id == account && detail.reply_addr.eq_ignore_ascii_case(&a.username)));
     // O detalhe volta na hora; o destinatário vem em segundo plano, uma vez por mensagem por execução,
     // para não ocupar a sessão Read a cada abertura (a próxima abertura já o encontra gravado).
-    if let Some(own) = own.filter(|_| st.own_to_fetched.lk().insert(id)) {
-        let (mailbox, loader) = (mailbox.clone(), app.clone());
+    if mine && st.own_to_fetched.lk().insert(id) {
+        let (account, mailbox, loader) = (account.clone(), mailbox.clone(), app.clone());
         tauri::async_runtime::spawn_blocking(move || {
             let st = loader.state::<AppState>();
+            let own = match st.account_with_password(&account) {
+                Ok(a) => a,
+                Err(e) => {
+                    // Sem credencial agora (cofre fechado, token vencido): a próxima abertura tenta de novo.
+                    st.own_to_fetched.lk().remove(&id);
+                    eprintln!("buscar destinatário falhou ({account}/{uid}): {e}");
+                    return;
+                }
+            };
             match st.hub.with(&own, Kind::Read, |l| imap_sync::fetch_to_on(l, &mailbox, uid)) {
                 Ok(Some(to)) => {
                     if let Err(e) = st.store.lk().set_reply_addr(id, &to) {

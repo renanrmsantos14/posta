@@ -31,7 +31,9 @@ export function dueMessages(r: DueReport): { text: string; kind: ToastKind }[] {
   return out;
 }
 
-const hhmm = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+// Criado no primeiro uso (construir o formatador custa alguns ms na abertura do app).
+let hhmmFmt: Intl.DateTimeFormat | undefined;
+const hhmm = { format: (d: Date) => (hhmmFmt ??= new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })).format(d) };
 
 /** Texto do estado de um agendado na lista. */
 export function scheduledStatus(s: { status: string; error: string; attempts: number; send_at: number }, max = 3): string {

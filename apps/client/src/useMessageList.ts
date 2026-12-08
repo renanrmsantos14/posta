@@ -7,6 +7,22 @@ import { DEFAULT_SORT, encodeSort, isDefaultSort, sortParam, type SortSpec } fro
 import { roleOf } from "./views";
 
 export const PAGE = 100;
+/** Páginas seguintes (rolagem): maiores, para a lista não parar para buscar a cada tela rolada. */
+const PAGE_MORE = 300;
+
+/** Primeira página de uma visão, já no formato que a lista guarda. */
+export interface FirstPage { items: MessageSummary[]; next: string | null; more: boolean }
+
+/** Busca a primeira página de `view` sem tocar em estado: quem chama decide quando ela entra na tela. */
+export async function firstPage(view: View, count = PAGE, sort?: string): Promise<FirstPage> {
+  const role = roleOf(view);
+  if (role) {
+    const pg = await api.listPage(role, null, count, sort);
+    return { items: pg.items, next: pg.next, more: pg.next !== null };
+  }
+  const all = await api.list(view, count, 0, sort);
+  return { items: all, next: null, more: all.length >= count };
+}
 
 const same = (a: MessageSummary, b: MessageSummary) =>
   a.id === b.id && a.seen === b.seen && a.flagged === b.flagged && a.pinned === b.pinned && a.category === b.category &&
@@ -65,17 +81,20 @@ export function applyDeltaToList(prev: MessageSummary[], fresh: Map<number, Mess
 }
 
 /**
+ * `seed`: primeira página da pasta inicial, buscada antes de o React montar (a lista já nasce preenchida); só vale na ordem
+ * padrão, porque a carga inicial a pede assim.
  * `sort`: ordem escolhida (Data, decrescente = padrão, mantém o caminho de sempre). Em qualquer outra, a lista vem na ordem
  * do backend e a chegada de mensagens (delta) recarrega o trecho carregado em vez de inserir por data.
  */
-export function useMessageList(folder: View, pending: React.MutableRefObject<Set<number>>, afterLoad: () => void, sort: SortSpec = DEFAULT_SORT) {
+export function useMessageList(folder: View, pending: React.MutableRefObject<Set<number>>, afterLoad: () => void, seed?: FirstPage, sort: SortSpec = DEFAULT_SORT) {
   const sortRef = useRef(sort);
   sortRef.current = sort;
-  const [messages, setMessages] = useState<MessageSummary[]>([]);
+  const seedNow = isDefaultSort(sort) ? seed : undefined;
+  const [messages, setMessages] = useState<MessageSummary[]>(() => seedNow?.items ?? []);
   const [results, setResults] = useState<MessageSummary[] | null>(null);
   /** Ordem em que a lista carregada foi pedida: cabeçalhos de data e coluna de tamanho seguem a lista, não a escolha, até a recarga chegar. */
   const [loadedSort, setLoadedSort] = useState(sort);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(seedNow?.more ?? true);
   /** Ids que chegaram depois da primeira carga: entram com destaque. */
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
   const known = useRef<Set<number> | null>(null);
@@ -83,12 +102,12 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
   folderRef.current = folder;
   const role = roleOf(folder);
   /** Cursor da próxima página (só pastas reais); null = acabou. */
-  const cursor = useRef<string | null>(null);
+  const cursor = useRef<string | null>(seedNow?.next ?? null);
   /** Sobe a cada recarga: uma página que voltou depois dela pertence à lista antiga e é descartada. */
   const gen = useRef(0);
   /** Sobe a cada delta aplicado: uma página que estava em voo durante um delta pode ter vindo com dados anteriores a ele. */
   const deltaSeq = useRef(0);
-  const moreRef = useRef(true);
+  const moreRef = useRef(seed?.more ?? true);
   const setMore = (v: boolean) => { moreRef.current = v; setHasMore(v); };
 
   const flash = (ids: number[]) => {
@@ -99,23 +118,11 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
 
   /** Recarrega as primeiras `count` linhas e aplica só a diferença. */
   const reload = useCallback(async (count = PAGE) => {
-    const want = Math.max(count, PAGE);
     const g = ++gen.current;
-    let all: MessageSummary[];
-    let more: boolean;
-    if (role) {
-      const pg = await api.listPage(role, null, want, sortParam(sortRef.current));
-      if (gen.current !== g) return;
-      all = pg.items;
-      cursor.current = pg.next;
-      more = pg.next !== null;
-    } else {
-      all = await api.list(folder, want, 0, sortParam(sortRef.current));
-      if (gen.current !== g) return;
-      more = all.length >= want;
-    }
-    if (folderRef.current !== folder) return;
-    const list = all.filter((m) => !pending.current.has(m.id));
+    const first = await firstPage(folder, Math.max(count, PAGE), sortParam(sortRef.current));
+    if (gen.current !== g || folderRef.current !== folder) return;
+    cursor.current = first.next;
+    const list = first.items.filter((m) => !pending.current.has(m.id));
     if (known.current) {
       const seen = known.current;
       flash(list.filter((m) => !seen.has(m.id)).map((m) => m.id));
@@ -123,9 +130,9 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
     known.current = new Set(list.map((m) => m.id));
     setMessages((prev) => mergeList(prev, list));
     setLoadedSort((s) => (encodeSort(s) === encodeSort(sortRef.current) ? s : sortRef.current));
-    setMore(more);
+    setMore(first.more);
     afterLoad();
-  }, [folder, role, pending, afterLoad]);
+  }, [folder, pending, afterLoad]);
 
   /** Próxima página (cursor nas pastas reais, offset nas virtuais); devolve quantas linhas vieram. */
   const loadPage = useCallback(async (offset: number) => {
@@ -133,7 +140,7 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
       if (cursor.current === null) return 0;
       const g = gen.current;
       const seq = deltaSeq.current;
-      const pg = await api.listPage(role, cursor.current, PAGE, sortParam(sortRef.current));
+      const pg = await api.listPage(role, cursor.current, PAGE_MORE, sortParam(sortRef.current));
       if (gen.current !== g || folderRef.current !== folder) return 0;
       cursor.current = pg.next;
       pg.items.forEach((m) => known.current?.add(m.id));
@@ -147,11 +154,11 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
       return pg.items.length;
     }
     const g = gen.current;
-    const more = await api.list(folder, PAGE, offset, sortParam(sortRef.current));
+    const more = await api.list(folder, PAGE_MORE, offset, sortParam(sortRef.current));
     if (gen.current !== g || folderRef.current !== folder) return 0;
     more.forEach((m) => known.current?.add(m.id));
     setMessages((l) => (l.length === offset ? [...l, ...more.filter((m) => !pending.current.has(m.id))] : l));
-    setMore(more.length === PAGE);
+    setMore(more.length === PAGE_MORE);
     return more.length;
   }, [folder, role, pending, reload]);
 
@@ -195,5 +202,19 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
     reload().catch(() => {});
   }, [sortKey, reload]);
 
-  return { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, loadedSort };
+  /**
+   * Troca a lista inteira pela primeira página de `view` (ou a esvazia, se ela ainda não chegou).
+   * Páginas, recargas e deltas em voo da pasta anterior passam a ser descartados; a recarga da pasta nova,
+   * que vem em seguida, cobre o que mudou enquanto a página vinha. `first` tem de ter sido pedida na ordem atual.
+   */
+  const replace = useCallback((view: View, first: FirstPage | null) => {
+    gen.current++;
+    folderRef.current = view;
+    cursor.current = first?.next ?? null;
+    setMessages(first ? first.items.filter((m) => !pending.current.has(m.id)) : []);
+    setLoadedSort(sortRef.current);
+    setMore(first?.more ?? true);
+  }, [pending]);
+
+  return { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loadedSort };
 }

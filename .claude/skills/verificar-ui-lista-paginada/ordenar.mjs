@@ -76,7 +76,7 @@ await pick("Assunto");
 const calls0 = await page.evaluate(() => ({ ...window.__mockCalls }));
 const seq = await scanAll();
 const calls1 = await page.evaluate(() => ({ ...window.__mockCalls }));
-check("3. Assunto: mais de 3 páginas carregadas por cursor", calls1.listPage - calls0.listPage >= 3, `listPage +${calls1.listPage - calls0.listPage}`);
+check("3. Assunto: 3 páginas ao todo (a 1ª + 2 por cursor, de 300)", calls1.listPage - calls0.listPage >= 2, `listPage +${calls1.listPage - calls0.listPage}`);
 const ids = seq.map((x) => x.id);
 check("3. Assunto: nenhuma linha repetida", new Set(ids).size === ids.length, `${ids.length} linhas`);
 const sk = nonPinned(seq).map((x) => subjKey(x.subject));
