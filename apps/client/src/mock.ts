@@ -212,7 +212,25 @@ let drafts: StoredDraft[] = [
 // As preferências sobrevivem ao reload (como no app, que grava no banco local).
 let autostart = false;
 const SETTINGS_KEY = "posta-mock-settings";
-let settings: Settings = { [`signature:${accounts[0].id}`]: "Renan\nBetinhos Executive Service", [`aliases:${accounts[0].id}`]: "Betinhos Executive <contato@exemplo.com>\nreservas@exemplo.com" };
+const SIGNATURE_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAIAAACR5s1WAAAAR0lEQVR42u3XsQ0AIAgEQDZxI/dhep2Bwhj0yJcU1/AJMWZeT0BAQLRHrOJA/IU4sQ8BAfEWQmNCuA4ICAiNCeErh4CAKGYDsXtoqCKDZNIAAAAASUVORK5CYII=";
+const SIGNATURES = [
+  {
+    id: "sig-completa", name: "Completa", account: accounts[0].id,
+    html: `<table cellpadding="0" cellspacing="0" style="border-collapse: collapse"><tbody><tr>`
+      + `<td style="padding: 0 12px 0 0; vertical-align: top"><img src="${SIGNATURE_LOGO}" width="44" height="44" alt="Betinhos"></td>`
+      + `<td style="padding: 0 0 0 12px; border-left: 2px solid #1F4E79; vertical-align: top">`
+      + `<div><b><span style="color: #1F4E79; font-size: 12pt">Renan</span></b></div>`
+      + `<div><span style="color: #595959">TI e Marketing · Betinhos Executive Service</span></div>`
+      + `<div><a href="https://exemplo.com">exemplo.com</a> · (11) 5555-0100</div>`
+      + `</td></tr></tbody></table>`,
+  },
+  { id: "sig-curta", name: "Curta", account: "", html: "<div>Abraço,</div><div><b>Renan</b></div>" },
+];
+let settings: Settings = {
+  signatures: JSON.stringify(SIGNATURES),
+  [`sigdef:${accounts[0].id}`]: JSON.stringify({ fresh: "sig-completa", reply: "sig-curta" }),
+  [`aliases:${accounts[0].id}`]: "Betinhos Executive <contato@exemplo.com>\nreservas@exemplo.com",
+};
 try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { /* sem armazenamento */ }
 
 // Pastas do usuário de exemplo (separador "/"), com duas mensagens na subpasta.
@@ -500,6 +518,7 @@ export const mockApi = {
     drafts = drafts.filter((d) => d.account !== id);
     messages = messages.filter((m) => m.account !== id);
     delete settings[`signature:${id}`];
+    delete settings[`sigdef:${id}`];
     delete settings[`color:${id}`];
   },
   async saveDraft(d: Omit<StoredDraft, "updated">): Promise<void> {
