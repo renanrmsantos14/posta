@@ -3,9 +3,10 @@
 // (com confirmação se há texto). Ctrl/Cmd+Enter envia.
 // O corpo é um editor formatado (contentEditable); `draft.html` é a fonte e `draft.body` o texto simples derivado.
 import { useEffect, useRef, useState } from "react";
-import { ArrowArcLeft, ArrowArcRight, ArrowsIn, ArrowsOut, ChatTeardropText, Clock, Eraser, Minus, File as FileIcon, LinkSimple, ListBullets, ListNumbers, Paperclip, PaperPlaneTilt, Quotes, TextB, TextItalic, TextUnderline, Trash, X } from "@phosphor-icons/react";
+import { ArrowArcLeft, ArrowArcRight, ArrowsIn, ArrowsOut, ChatTeardropText, Clock, Eraser, Minus, File as FileIcon, LinkSimple, ListBullets, ListNumbers, Microphone, Paperclip, PaperPlaneTilt, Quotes, TextB, TextItalic, TextUnderline, Trash, X } from "@phosphor-icons/react";
 import { aliasLines } from "./aliases";
-import { api, type Account, type Draft, type OutAttachment, type Settings } from "./api";
+import { api, isTauri, type Account, type Draft, type OutAttachment, type Settings } from "./api";
+import { dictate, DICTATION_KEY, DICTATION_TIP, dictationPlatform, forcedPlatform, isDictationShortcut, tooSoon, trackBodySelection } from "./dictation";
 import { fmtSize } from "./format";
 import { Recipients } from "./Recipients";
 import { escapeHtml, htmlToText, outgoingHtml, sanitizeHtml, textToHtml } from "./richtext";
@@ -86,6 +87,17 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
   const fileRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Ditado do sistema (Windows/Android): lembra onde o cursor estava no corpo e evita ativar duas vezes seguidas.
+  const dictation = useRef({ platform: dictationPlatform(navigator.userAgent, isTauri, forcedPlatform()), range: null as Range | null, last: { at: 0 } }).current;
+  useEffect(() => (bodyRef.current ? trackBodySelection(bodyRef.current, dictation) : undefined), [dictation]);
+  function dictar() {
+    const body = bodyRef.current;
+    if (!body || !dictation.platform || tooSoon(dictation.last, Date.now())) return;
+    dictate(body, dictation, dictation.platform, isTauri).then(
+      (r) => { if (r === "simulated") toast("Ditado simulado (modo de exemplo)."); },
+      (e: Error) => toast(e.message, "error"),
+    );
+  }
   const [draftId] = useState(() => init.draftId ?? crypto.randomUUID());
   const [saved, setSaved] = useState(false);
   /** Última versão gravada; evita regravar o mesmo texto. */
@@ -243,7 +255,11 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (dictation.platform && isDictationShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        dictar();
+      } else if (e.key === "Escape") {
         // Lista de sugestões e barra de link tratam o próprio Esc.
         if (document.querySelector(".suggest-list, .link-bar")) return;
         e.stopPropagation();
@@ -455,8 +471,9 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
           ["Link", `${mac ? "⌘" : "Ctrl+"}K`, <LinkSimple size={15} weight="bold" />, openLink],
           ["Citação", "", <Quotes size={15} weight="bold" />, toggleQuote],
           ["Limpar formatação", "", <Eraser size={15} weight="bold" />, clearFormat],
-        ] as [string, string, React.ReactNode, () => void][]).map(([name, key, icon, run]) => (
-          <button key={name} type="button" className="icon-btn" aria-label={name} title={key ? `${name} (${key})` : name}
+          ...(dictation.platform ? [["Ditar", DICTATION_KEY, <Microphone size={15} weight="bold" />, dictar, DICTATION_TIP[dictation.platform]]] : []),
+        ] as [string, string, React.ReactNode, () => void, string?][]).map(([name, key, icon, run, tip]) => (
+          <button key={name} type="button" className="icon-btn" aria-label={name} title={tip ? `${tip} (${key})` : key ? `${name} (${key})` : name}
             onMouseDown={(e) => e.preventDefault()} onClick={run}>
             {icon}
           </button>

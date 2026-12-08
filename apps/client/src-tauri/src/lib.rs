@@ -10,6 +10,7 @@ use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
 mod diag;
+mod dictation;
 #[cfg(windows)]
 mod notification_identity;
 mod oauth_app;
@@ -1986,7 +1987,8 @@ pub fn run() {
             take_scheduled,
             retry_scheduled,
             update_splash_start,
-            update_splash_cancel
+            update_splash_cancel,
+            dictation::start_dictation
         ]))
         .build(context)
         .expect("erro ao iniciar o RenanMail")
