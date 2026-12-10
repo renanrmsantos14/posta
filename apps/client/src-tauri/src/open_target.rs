@@ -17,21 +17,24 @@ use crate::{AppState, Lock};
 pub const EXTRA: &str = "open";
 
 /// Destino do clique: `id` ausente = abrir só a pasta (notificação que agrupa vários emails).
+/// `reply` = botão "Responder" (ver `notify_actions`): abre a mensagem já com a resposta.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenTarget {
     pub account: String,
     pub folder: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reply: bool,
 }
 
 impl OpenTarget {
     pub fn message(account: &str, folder: &str, id: i64) -> Self {
-        OpenTarget { account: account.into(), folder: folder.into(), id: Some(id) }
+        OpenTarget { account: account.into(), folder: folder.into(), id: Some(id), reply: false }
     }
 
     pub fn folder(account: &str, folder: &str) -> Self {
-        OpenTarget { account: account.into(), folder: folder.into(), id: None }
+        OpenTarget { account: account.into(), folder: folder.into(), id: None, reply: false }
     }
 
     /// Lê o destino do `extra` da notificação; payload ausente, malformado ou sem conta/pasta vira `None`.
@@ -55,7 +58,7 @@ pub fn init(app: &AppHandle) {
 }
 
 /// Traz a janela para a frente (desktop) e avisa a UI; sem destino reconhecido só foca o app.
-fn request(app: &AppHandle, target: Option<OpenTarget>) {
+pub(crate) fn request(app: &AppHandle, target: Option<OpenTarget>) {
     #[cfg(desktop)]
     crate::tray::show_main(app);
     let Some(target) = target else { return };
@@ -99,5 +102,15 @@ mod tests {
     fn serializa_sem_id_quando_e_pasta() {
         let v = serde_json::to_value(OpenTarget::folder("a", "inbox")).unwrap();
         assert_eq!(v, json!({"account": "a", "folder": "inbox"}));
+    }
+
+    #[test]
+    fn responder_so_aparece_quando_ligado() {
+        let reply = OpenTarget { reply: true, ..OpenTarget::message("a", "inbox", 3) };
+        let v = serde_json::to_value(&reply).unwrap();
+        assert_eq!(v, json!({"account": "a", "folder": "inbox", "id": 3, "reply": true}));
+        assert_eq!(OpenTarget::from_extra(&extra(v)), Some(reply));
+        let v = serde_json::to_value(OpenTarget::message("a", "inbox", 3)).unwrap();
+        assert_eq!(v, json!({"account": "a", "folder": "inbox", "id": 3}));
     }
 }

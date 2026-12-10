@@ -587,14 +587,15 @@ export default function App() {
     return () => { alive = false; offs.forEach((f) => f()); };
   }, []);
 
-  // Clique numa notificação de email novo: vai à conta e à pasta e abre o email; se ele saiu da pasta, fica a pasta e um aviso.
+  // Clique numa notificação de email novo: vai à conta e à pasta e abre o email ("Responder": já com a resposta); se ele
+  // saiu da pasta, fica a pasta e um aviso.
   const openTarget = useRef<(t: OpenTarget) => Promise<void>>(async () => {});
   openTarget.current = async (t) => {
     setQuery("");
     setResults(null);
     if (!(await navigate(t.folder, t.account)) || t.id == null) return;
     const d = await api.open(t.id).catch(() => null);
-    if (d && d.account === t.account && d.role === roleOf(t.folder)) return select(t.id);
+    if (d && d.account === t.account && d.role === roleOf(t.folder)) return select(t.id).then(() => (t.reply ? reply(d) : undefined));
     toast("Esse email não está mais aqui. Abri a pasta.", "info");
   };
   const accountsReady = accounts !== null;

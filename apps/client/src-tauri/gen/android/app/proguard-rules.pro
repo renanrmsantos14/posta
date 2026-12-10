@@ -28,3 +28,10 @@
     <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 -keep class * extends androidx.work.InputMerger { <init>(); }
+
+# O Rust chama MailNotifier.show por JNI (loadClass + nome do método), que o R8
+# não enxerga: sem isto ele renomeia ou remove o método e a notificação com o
+# app aberto não aparece (src-tauri/src/notify_actions.rs).
+-keep class br.com.renan.posta.MailNotifier {
+    public static void show(android.content.Context, java.lang.String);
+}

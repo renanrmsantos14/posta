@@ -7,6 +7,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
@@ -16,6 +17,7 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     Log.i(UiLog.TAG, "activity: onCreate (estado salvo: ${savedInstanceState != null})")
+    NotificationOpen.contextRef = applicationContext
     enableEdgeToEdge()
     // O tao registra o ndk-context aqui dentro; o Worker não pode registrar o dele ao mesmo tempo (assert derruba o app).
     synchronized(SyncWorker.CONTEXT_LOCK) { super.onCreate(savedInstanceState) }
@@ -109,21 +111,37 @@ object NotificationOpen {
 
   @Volatile private var pending: String? = null
 
-  /** Grava o destino no Intent da notificação; `id` nulo abre só a pasta. */
-  fun put(intent: Intent, account: String, folder: String, id: Long?) {
+  private const val REPLY = "posta_open_reply"
+
+  /** Grava o destino no Intent da notificação; `id` nulo abre só a pasta; `reply` abre já na resposta. */
+  fun put(intent: Intent, account: String, folder: String, id: Long?, reply: Boolean = false) {
     intent.putExtra(ACCOUNT, account).putExtra(FOLDER, folder)
     if (id != null) intent.putExtra(ID, id)
+    if (reply) intent.putExtra(REPLY, true)
   }
 
   /** Guarda o destino do Intent (e o consome, para a Activity recriada não reabrir). True se havia um. */
   fun take(intent: Intent?): Boolean {
+    cancelSource(intent)
     val account = intent?.getStringExtra(ACCOUNT)?.takeIf { it.isNotEmpty() } ?: return false
     val json = JSONObject().put("account", account).put("folder", intent.getStringExtra(FOLDER) ?: "inbox")
     if (intent.hasExtra(ID)) json.put("id", intent.getLongExtra(ID, 0))
-    for (key in listOf(ACCOUNT, FOLDER, ID)) intent.removeExtra(key)
+    if (intent.getBooleanExtra(REPLY, false)) json.put("reply", true)
+    for (key in listOf(ACCOUNT, FOLDER, ID, REPLY)) intent.removeExtra(key)
     pending = json.toString()
     return true
   }
+
+  /** O botão "Responder" não fecha a notificação sozinho (só o toque no corpo tem auto-cancel): fecha aqui. */
+  private fun cancelSource(intent: Intent?) {
+    val nid = intent?.getIntExtra(NotificationActionReceiver.NID, -1) ?: -1
+    if (nid < 0) return
+    intent?.removeExtra(NotificationActionReceiver.NID)
+    contextRef?.let { NotificationManagerCompat.from(it).cancel(nid) }
+  }
+
+  /** Contexto da aplicação para cancelar a notificação; gravado pela Activity. */
+  @Volatile var contextRef: android.content.Context? = null
 
   /** Chamado pela UI (`window.RenanMailNative.takePending()`): o JSON do destino, uma vez; vazio se não há. */
   @JavascriptInterface
