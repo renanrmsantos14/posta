@@ -46,3 +46,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter client typecheck
+      - run: pnpm --filter client test
