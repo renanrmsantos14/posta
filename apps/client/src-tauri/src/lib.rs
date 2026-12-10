@@ -10,6 +10,7 @@ use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
 mod diag;
+mod forward_eml;
 #[cfg(windows)]
 mod notification_identity;
 mod oauth_app;
@@ -1946,6 +1947,7 @@ pub fn run() {
             open_message,
             save_attachment,
             forward_attachments,
+            forward_eml::forward_as_eml,
             save_eml,
             unsubscribe_info,
             cancel_subscription,

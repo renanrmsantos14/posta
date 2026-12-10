@@ -20,6 +20,7 @@ description: Verifica as ações em mensagens do RenanMail (lida/não lida, estr
    - Teclado no menu: ao abrir, o foco vai ao primeiro item (`activeElement` dentro de `role=menu`); setas/Home/End movem; → abre o submenu e ← devolve o foco ao item pai; Tab e Esc fecham, e Esc devolve o foco à linha.
    - Atalhos inertes em campos (Delete/j/e no campo de busca não agem) e setas/Home/End só mudam a seleção com o foco na lista ou livre (não com o foco num botão da Rail).
    - Altura das linhas por densidade (`.list-spacer`): Compacta 32, Média 56, Confortável 78 px, sem sobreposição com os cabeçalhos de data.
+   - "Encaminhar como anexo": clique direito numa linha (item `Encaminhar como anexo`; com 3 linhas marcadas `Encaminhar 3 como anexo`) e botão da faixa (`.cmd-slot[data-cmd=fwdEml]`, mesmo rótulo): o Composer abre com assunto `Enc: …` / `Enc: 3 mensagens` e um chip `.eml` por mensagem; o X de um chip o remove. Detalhes e offline em `verificar-anexos`.
    - Console sem erro nem aviso.
 4. Print: sobrescreva `/home/renan/.t3/userdata/attachments/posta-acoes.png` (lista com seleção, estrelas e contadores). Encerre o vite.
 5. Backend: rode `verificar-mail-core` (inclui o cargo check do `posta` no Docker, pois os comandos novos de lib.rs não compilam no host).

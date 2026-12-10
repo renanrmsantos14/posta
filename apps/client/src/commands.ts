@@ -1,6 +1,7 @@
 // Comandos da faixa (CommandBar): o que cada botão faz sobre a seleção atual. Puro: tudo que depende do estado entra por `c`.
-import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, Clock, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, FolderOpen, NotePencil, Printer, PushPin, ShieldWarning, Star, Tag, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, Clock, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Paperclip, FolderOpen, NotePencil, Printer, PushPin, ShieldWarning, Star, Tag, Trash } from "@phosphor-icons/react";
 import type { Cmd } from "./CommandBar";
+import { emlLabel } from "./forwardEml";
 import type { MenuItem } from "./ContextMenu";
 import type { MessageDetail, MessageSummary, Role } from "./api";
 
@@ -27,12 +28,15 @@ export interface CommandContext {
   saveEml: (id: number) => unknown;
   reportPhishing: (ms: MessageSummary[]) => void;
   canReport: (m: MessageSummary) => boolean;
+  /** Quantas mensagens iriam como anexo (marcadas, ou só a aberta). */
+  emlCount: number;
+  forwardEml: () => void;
 }
 
 /** Botões que o usuário pode esconder da faixa (Configurações > Aparência). */
 export const TOOLBAR_ITEMS: [string, string][] = [
   ["new", "Novo email"], ["delete", "Excluir"], ["archive", "Arquivar"], ["reply", "Responder"], ["replyAll", "Responder a todos"],
-  ["forward", "Encaminhar"], ["move", "Mover"], ["read", "Marcar lida/não lida"], ["flag", "Sinalizar"], ["pin", "Fixar"],
+  ["forward", "Encaminhar"], ["fwdEml", "Encaminhar como anexo"], ["move", "Mover"], ["read", "Marcar lida/não lida"], ["flag", "Sinalizar"], ["pin", "Fixar"],
   ["snooze", "Adiar"], ["cats", "Categorias"], ...(!ANDROID ? [["print", "Imprimir"] as [string, string]] : []), ["eml", "Salvar .eml"], ["phish", "Relatar phishing"],
 ];
 export const hiddenTools = (v: string | undefined) => new Set((v ?? "").split(",").filter(Boolean));
@@ -47,6 +51,7 @@ export function buildCommands(c: CommandContext): Cmd[] {
     { id: "reply", label: "Responder", icon: ArrowBendUpLeft, pri: 4, group: 2, kbd: "Ctrl+R", disabled: !current, run: () => void act("reply") },
     { id: "replyAll", label: "Responder a todos", icon: ArrowBendDoubleUpLeft, pri: 5, group: 2, kbd: "Ctrl+Shift+R", disabled: !current, run: () => void act("replyAll") },
     { id: "forward", label: "Encaminhar", icon: ArrowBendUpRight, pri: 6, group: 2, kbd: "Ctrl+F", disabled: !current, run: () => void act("forward") },
+    { id: "fwdEml", label: emlLabel(c.emlCount), icon: Paperclip, pri: 14, group: 2, disabled: c.emlCount === 0, run: () => c.forwardEml() },
     { id: "move", label: "Mover", icon: FolderOpen, pri: 7, group: 3, disabled: none, menu: () => moveItems(targets) },
     targets.length && targets.every((m) => m.seen)
       ? { id: "read", label: "Marcar não lida", icon: EnvelopeSimple, pri: 8, group: 4, kbd: "Ctrl+U", run: () => void markSeen(targets, false) }
