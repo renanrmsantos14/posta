@@ -19,6 +19,7 @@ mod secret;
 mod tray;
 #[cfg(desktop)]
 mod update_splash;
+mod windows;
 #[cfg(target_os = "android")]
 mod android_sync;
 
@@ -1904,18 +1905,8 @@ pub fn run() {
             diag::log(&format!("setup: fim em {} ms", t0.elapsed().as_millis()));
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // Fechar a janela só a esconde na bandeja (opção `closeToTray`, ligada por padrão).
-            #[cfg(desktop)]
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if tray::hide_on_close(window.app_handle()) {
-                    api.prevent_close();
-                    window.hide().ok();
-                }
-            }
-            #[cfg(not(desktop))]
-            let _ = (window, event);
-        })
+        // Fechar a principal só a esconde na bandeja (opção `closeToTray`, ligada por padrão); secundárias fecham de verdade.
+        .on_window_event(windows::on_window_event)
         .invoke_handler(diag::timed(tauri::generate_handler![
             add_imap_account,
             detect_provider,
@@ -1998,7 +1989,10 @@ pub fn run() {
             take_scheduled,
             retry_scheduled,
             update_splash_start,
-            update_splash_cancel
+            update_splash_cancel,
+            windows::open_message_window,
+            windows::open_compose_window,
+            windows::take_compose_handoff
         ]))
         .build(context)
         .expect("erro ao iniciar o RenanMail")
