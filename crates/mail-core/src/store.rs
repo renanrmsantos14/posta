@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS messages (
   thread_id INTEGER NOT NULL DEFAULT 0,
   importance INTEGER NOT NULL DEFAULT 0,
   unsub TEXT,
+  size INTEGER NOT NULL DEFAULT 0,
   UNIQUE (account, mailbox, uid)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages (date DESC);
@@ -179,7 +180,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0007;
+const SCHEMA_REV: i32 = 0x5054_0008;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -211,6 +212,8 @@ pub struct NewMessage {
     pub importance: i8,
     /// Linhas `List-Unsubscribe*` (`unsubscribe::header_lines`); `None` quando o cabeçalho veio cortado.
     pub unsub: Option<String>,
+    /// Tamanho no servidor (RFC822.SIZE), em bytes; 0 = o servidor não informou.
+    pub size: u32,
 }
 
 /// O que é preciso para responder mantendo a conversa agrupada.
@@ -696,6 +699,8 @@ impl Store {
         self.add_column("messages", "importance", "INTEGER NOT NULL DEFAULT 0")?;
         // NULL = ainda não lido; as anteriores buscam no servidor uma vez, ao abrir.
         self.add_column("messages", "unsub", "TEXT")?;
+        // Tamanho no servidor (bytes). Só mensagens novas trazem; as anteriores ficam 0 (não preenchido).
+        self.add_column("messages", "size", "INTEGER NOT NULL DEFAULT 0")?;
         // Corte de citação calculado ao abrir (NULL = nada a cortar); `fresh_rev` diferente de `quotes::CUT_REV` recalcula.
         self.add_column("messages", "fresh", "TEXT")?;
         self.add_column("messages", "fresh_rev", "INTEGER NOT NULL DEFAULT 0")?;
@@ -941,8 +946,8 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR IGNORE INTO messages
                  (account, mailbox, uid, from_name, from_addr, subject, date, snippet, body_text, body_html, seen,
-                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub, size)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             )?;
             let mut refs = tx.prepare_cached("INSERT OR IGNORE INTO msg_refs (id, account, ref) VALUES (?1, ?2, ?3)")?;
             for m in msgs {
@@ -970,7 +975,8 @@ impl Store {
                     re,
                     !m.header_only,
                     m.importance,
-                    m.unsub
+                    m.unsub,
+                    m.size
                 ])?;
                 if n == 0 {
                     continue;
@@ -1842,6 +1848,21 @@ mod tests {
         s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
         let s = Store::init(s.conn).unwrap();
         assert!(s.summaries(&ids).unwrap().iter().all(|m| m.importance == 0));
+    }
+
+    #[test]
+    fn tamanho_e_gravado_e_banco_antigo_fica_com_zero() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut big = msg(1, "Grande", "x", 100);
+        big.size = 6_000_000;
+        s.insert_messages("a", "INBOX", &[big, msg(2, "Sem tamanho", "x", 200)]).unwrap();
+        let sizes = |s: &Store| s.inbox_after("a", 0).unwrap().iter().map(|c| c.size).collect::<Vec<_>>();
+        assert_eq!(sizes(&s), [6_000_000, 0]);
+        // Banco criado antes da coluna: ela é adicionada e as mensagens antigas ficam com 0 (não preenchido).
+        s.conn.execute_batch("ALTER TABLE messages DROP COLUMN size").unwrap();
+        s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
+        let s = Store::init(s.conn).unwrap();
+        assert_eq!(sizes(&s), [0, 0]);
     }
 
     #[test]

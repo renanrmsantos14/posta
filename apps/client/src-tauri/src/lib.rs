@@ -14,6 +14,7 @@ mod diag;
 mod notification_identity;
 mod oauth_app;
 mod open_target;
+mod rules_app;
 mod secret;
 #[cfg(desktop)]
 mod tray;
@@ -1456,10 +1457,15 @@ fn sync_inbox_hooked(st: &AppState, store: &mut Store, acc: &ImapAccount) -> Cmd
     let mark = store.max_id().map_err(err)?;
     let report = sync_via_hub(st, store, acc, "INBOX", Some(offline_keep(st)))?;
     if report.fetched > 0 {
-        let new = st.store.lk().inbox_after(&acc.id, mark).map_err(err)?;
+        let mut new = st.store.lk().inbox_after(&acc.id, mark).map_err(err)?;
         auto_reply(st, acc, &new);
         let rules = rules::parse_rules(setting_of(st, "rules").as_deref());
-        let done = apply_rules(st, &new, &rules);
+        // Corpo só entra em jogo (e só é baixado) quando alguma regra ativa o usa.
+        if rules::Ruleset::new(&rules).needs_body() {
+            rules_app::load_missing_bodies(st, store, acc, &new);
+            new = st.store.lk().inbox_after_with(&acc.id, mark, true).map_err(err)?;
+        }
+        let done = apply_rules(st, &new, &rules, Some(acc));
         for f in &done.missing_folders {
             eprintln!("regra: a pasta \"{f}\" não existe em {}; a mensagem ficou na Entrada", acc.id);
         }
@@ -1507,17 +1513,24 @@ struct RulesReport {
 }
 
 /// Aplica as regras às mensagens e devolve quantas mudaram. Falha em uma ação não impede as outras.
-fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule]) -> RulesReport {
+/// `forward_as`: só com a conta (sync de mensagem nova) as regras de encaminhar saem; "Aplicar agora" passa `None`
+/// e nunca encaminha, para não disparar envio em massa.
+fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule], forward_as: Option<&ImapAccount>) -> RulesReport {
     let set = rules::Ruleset::new(rules);
     let (mut read, mut star, mut archive, mut trash) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut cats: HashMap<String, Vec<i64>> = HashMap::new();
     let mut moves: HashMap<(String, String), Vec<i64>> = HashMap::new();
     let mut touched: HashSet<i64> = HashSet::new();
     let mut missing: Vec<String> = Vec::new();
+    let mut forwards: Vec<(i64, Vec<String>)> = Vec::new();
     let user_folders = st.store.lk().user_folders().unwrap_or_default();
     for c in msgs {
-        let plan = set.plan(c);
-        if plan.is_empty() {
+        let mut plan = set.plan(c);
+        match (std::mem::take(&mut plan.forward), forward_as) {
+            (f, Some(_)) if !f.is_empty() => forwards.push((c.id, f)),
+            _ => {}
+        }
+        if plan.is_empty() && !forwards.last().is_some_and(|(id, _)| *id == c.id) {
             continue;
         }
         touched.insert(c.id);
@@ -1545,6 +1558,10 @@ fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule]) -> Rule
             None if plan.archive => archive.push(c.id),
             None => {}
         }
+    }
+    // Encaminhar primeiro: depois de mover ou arquivar o UID já não vale na Entrada.
+    if let Some(acc) = forward_as.filter(|_| !forwards.is_empty()) {
+        rules_app::forward_new(st, acc, msgs, &forwards);
     }
     let log = |what: &str, r: CmdResult<()>| {
         if let Err(e) = r {
@@ -1582,9 +1599,11 @@ async fn apply_rules_now(app: AppHandle, only: Option<String>) -> CmdResult<Rule
             rules.retain(|r| &r.id == id);
         }
         let mut total = RulesReport::default();
+        let with_body = rules::Ruleset::new(&rules).needs_body();
         for acc in st.accounts()? {
-            let msgs = st.store.lk().inbox_after(&acc.id, 0).map_err(err)?;
-            let done = apply_rules(st, &msgs, &rules);
+            // Corpo: só o que já está baixado (não baixa a Entrada inteira); encaminhar nunca roda aqui.
+            let msgs = st.store.lk().inbox_after_with(&acc.id, 0, with_body).map_err(err)?;
+            let done = apply_rules(st, &msgs, &rules, None);
             total.changed += done.changed;
             for f in done.missing_folders {
                 if !total.missing_folders.contains(&f) {
@@ -1605,7 +1624,7 @@ async fn count_rule_matches(app: AppHandle, rule: rules::Rule) -> CmdResult<usiz
         let set = rules::Ruleset::new(&rules);
         let mut n = 0;
         for acc in st.accounts()? {
-            n += set.count_matching(&st.store.lk().inbox_after(&acc.id, 0).map_err(err)?);
+            n += set.count_matching(&st.store.lk().inbox_after_with(&acc.id, 0, set.needs_body()).map_err(err)?);
         }
         Ok(n)
     })
