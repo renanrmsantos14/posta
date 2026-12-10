@@ -33,11 +33,16 @@ corepack enable
 corepack prepare "${PM_FIELD:-pnpm@latest}" --activate
 pnpm install --frozen-lockfile
 
-if command -v cargo >/dev/null; then
-  log "$(cargo --version) disponível (cargo test -p mail-core roda sem dependências do Tauri)"
+# O mail-core depende de rusqlite 0.41 (rust-version 1.89, edition 2024; time/icu pedem 1.88): um cargo mais velho da imagem
+# não compila (e abaixo de 1.78 nem lê o Cargo.lock v4). Suba MIN_CARGO ao subir o MSRV. O setup não instala Rust.
+MIN_CARGO=89
+CARGO_MINOR="$(cargo --version 2>/dev/null | sed -n 's/^cargo 1\.\([0-9]*\)\..*/\1/p' || true)"
+if [ -n "$CARGO_MINOR" ] && [ "$CARGO_MINOR" -ge "$MIN_CARGO" ]; then
+  CARGO_NOTE="$(cargo --version) (cargo test -p mail-core roda sem dependências do Tauri)"
 else
-  log "AVISO: sem cargo na VM; testes do mail-core só no CI"
+  FOUND="nenhum"; [ -z "$CARGO_MINOR" ] || FOUND="achei 1.$CARGO_MINOR"
+  CARGO_NOTE="sem cargo >= 1.$MIN_CARGO ($FOUND): testes do mail-core só no CI"
 fi
 
 pnpm --filter client typecheck
-log "Pronto. Node $(node -v), pnpm $(pnpm -v), typecheck do front ok."
+log "Pronto. Node $(node -v), pnpm $(pnpm -v), typecheck do front ok; $CARGO_NOTE."
