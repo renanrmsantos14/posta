@@ -7,6 +7,7 @@ import { ImportanceMark } from "./ImportanceMark";
 import type { Category, MessageSummary } from "./api";
 import { CategoryChip } from "./Categories";
 import { dateGroup, shortDate } from "./dates";
+import { fmtSize } from "./format";
 
 export interface ListRow { head: MessageSummary; members: MessageSummary[] }
 export type Density = "compact" | "medium" | "comfortable";
@@ -23,6 +24,8 @@ type Item = { kind: "head"; key: string; label: string; top: number } | { kind: 
 export interface ListHandle {
   /** Rola até a linha (o mínimo necessário) e, se `focus`, leva o foco do teclado até ela. */
   reveal: (id: number, focus?: boolean) => void;
+  /** Volta ao início da lista (ao trocar a ordem). */
+  toTop: () => void;
 }
 
 interface Props {
@@ -41,6 +44,8 @@ interface Props {
   intro: boolean;
   /** Agrupar por data (some em busca ou ordenação por relevância). */
   byDate: boolean;
+  /** Ordenada por tamanho: a coluna da data mostra o tamanho (a data fica na dica). */
+  showSize?: boolean;
   label: string;
   canArchive: (m: MessageSummary) => boolean;
   canTrash: (m: MessageSummary) => boolean;
@@ -79,10 +84,11 @@ interface RowProps {
   /** Cor da conta (faixa lateral) junto do rótulo. */
   acctColor: string | undefined;
   category: Category | undefined;
+  showSize: boolean;
 }
 
 /** Uma linha. Memoizada: ao rolar, as linhas que continuam na janela não são recriadas (só entram as novas). */
-const RowView = memo(function RowView({ item: it, rowH, live, setFocusId, grouped, tab0, open, fresh, checked, dragging, pop, acct, acctColor, category }: RowProps) {
+const RowView = memo(function RowView({ item: it, rowH, live, setFocusId, grouped, tab0, open, fresh, checked, dragging, pop, acct, acctColor, category, showSize }: RowProps) {
   const { row } = it;
   const m = row.head;
   const unread = row.members.some((x) => !x.seen);
@@ -124,7 +130,11 @@ const RowView = memo(function RowView({ item: it, rowH, live, setFocusId, groupe
         <span className="from-name">{m.from_name || m.from_addr}</span>
         {n > 1 && <span className="thread-n" title={`${n} mensagens na conversa`}>{n}</span>}
       </span>
-      <time className="date" dateTime={new Date(m.date * 1000).toISOString()}>{shortDate(m.date)}</time>
+      {showSize ? (
+        <time className="date size" dateTime={new Date(m.date * 1000).toISOString()} title={`${m.size ? fmtSize(m.size) : "Tamanho ainda não conhecido"} · ${shortDate(m.date)}`}>{m.size ? fmtSize(m.size) : "—"}</time>
+      ) : (
+        <time className="date" dateTime={new Date(m.date * 1000).toISOString()} title={m.size ? fmtSize(m.size) : undefined}>{shortDate(m.date)}</time>
+      )}
       <span className="star" data-act="star" data-on={starred || undefined} data-pop={pop || undefined} aria-hidden>
         <Star size={15} weight={starred ? "fill" : "bold"} />
       </span>
@@ -245,7 +255,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
       requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-rid="${it.row.head.id}"]`)?.focus({ preventScroll: true }));
     }
   }, [byId, items, rowH]);
-  useImperativeHandle(ref, () => ({ reveal }), [reveal]);
+  useImperativeHandle(ref, () => ({ reveal, toTop: () => { box.current?.scrollTo({ top: 0 }); setScroll(0); } }), [reveal]);
 
   // Quando a lista encolhe (exclusão), mantém o scroll dentro do novo tamanho.
   useEffect(() => {
@@ -291,7 +301,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
             <RowView key={it.key} item={it} rowH={rowH} live={live} setFocusId={setFocusId} grouped={p.grouped}
               tab0={zeroId === id} open={row.members.some((x) => x.id === p.selectedId)} fresh={p.fresh.has(id)} checked={p.checked.has(id)}
               dragging={row.members.some((x) => p.dragIds.has(x.id))} pop={p.popId === id}
-              acct={p.showAcct ? p.acctLabel(row.head.account) : null} acctColor={p.showAcct ? p.acctColor(row.head.account) : undefined} category={p.categories.find((c) => c.id === row.head.category)} />
+              acct={p.showAcct ? p.acctLabel(row.head.account) : null} acctColor={p.showAcct ? p.acctColor(row.head.account) : undefined} category={p.categories.find((c) => c.id === row.head.category)} showSize={!!p.showSize} />
           );
         })}
       </div>

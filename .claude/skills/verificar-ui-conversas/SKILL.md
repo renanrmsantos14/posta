@@ -17,3 +17,7 @@ description: Verifica conversas agrupadas (fio) e a caixa unificada "Todas as ca
    - Console sem erro (403 de fonte fora do `fs.allow` do vite não conta).
 4. Prints: `/home/renan/.t3/userdata/attachments/posta-conversas.png` e `posta-unificada.png` (bolhas: `posta-bolhas-*.png`). Encerre o vite pelo PID de `ss -ltnp`.
 5. Não validável sem app real: References/In-Reply-To de servidores IMAP reais, custo de `rebuild_threads` em contas muito grandes e o comando `thread_messages` no Tauri (src-tauri não compila neste host).
+
+## Ordenar por com conversas agrupadas
+
+Com "Agrupar por conversa" ligado, a linha da conversa é a primeira mensagem dela na ordem escolhida (a que o `rows` do App.tsx usa como `head`) e a conversa ocupa a posição dela. Confira em Remetente e Tamanho que o contador de mensagens do fio continua na linha e que "Todas as caixas" ordena as contas juntas (`ordenar.mjs` em `verificar-ui-lista-paginada`).

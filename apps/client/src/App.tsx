@@ -48,6 +48,8 @@ import { ReaderPane, splitAddrs } from "./ReaderPane";
 import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
 import { boot } from "./boot";
+import { SORT_SETTING, encodeSort, parseSort, sortParam, type SortSpec } from "./listSort";
+import { sortMenuItems } from "./SortMenu";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
 import { fmtLong } from "./dates";
@@ -252,7 +254,9 @@ export default function App() {
       });
     });
   }, []);
-  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox);
+  /** Ordem da lista (global, não por pasta); guardada em `list:sort`. */
+  const sort = useMemo(() => parseSort(settings[SORT_SETTING]), [settings[SORT_SETTING]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loadedSort } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox, sort);
   /** Tamanho atual da lista, para os "Desfazer" recarregarem sem encolher a janela. */
   const listLen = useRef(0);
   listLen.current = messages.length;
@@ -689,7 +693,7 @@ export default function App() {
       return true;
     };
     const late = new Promise<null>((r) => setTimeout(r, FOLDER_GRACE_MS, null));
-    return Promise.race([firstPage(role).catch(() => null), late]).then(go);
+    return Promise.race([firstPage(role, undefined, sortParam(sort)).catch(() => null), late]).then(go);
   }
 
   /** Abre a visão na conta ativa `account` (null = todas as contas). Pastas do usuário trazem a própria conta. */
@@ -941,6 +945,12 @@ export default function App() {
     setSettings((s) => ({ ...s, "folders:open": next }));
     api.setSetting("folders:open", next).catch((e) => toast(`Não consegui salvar a configuração: ${e}`, "error"));
   }, []);
+
+  function pickSort(next: SortSpec) {
+    if (encodeSort(next) === encodeSort(sort)) return;
+    changeSetting(SORT_SETTING, encodeSort(next));
+    listRef.current?.toTop();
+  }
 
   function changeSetting(key: string, value: string) {
     setSettings((s) => ({ ...s, [key]: value }));
@@ -1986,7 +1996,8 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
-            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
+            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
+            sort={sort} onSort={inList && !showOutbox && !results ? (x, y) => setMenu({ x, y, label: "Ordenar por", items: sortMenuItems(sort, pickSort) }) : undefined}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
@@ -2026,7 +2037,7 @@ export default function App() {
             // `key`: cada pasta monta a sua lista (rolagem, foco e destaque do mouse não passam de uma pasta para a outra).
             <MessageList key={folder} ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
               fresh={freshIds} dragIds={dragIds} popId={popId} showAcct={multi && (!scopeAccount || searchAll)} acctLabel={acctLabel} acctColor={acctColor} categories={categories}
-              intro={intro} byDate={!results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
+              intro={intro} byDate={!results && loadedSort.key === "date"} showSize={loadedSort.key === "size" && !results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
               onOpen={(e, m) => { if (!justSwiped()) onRowClick(e, m); }} onCheck={toggleCheck} onStar={(row) => toggleStar(row.members)}
               onContext={rowContext}
               onDragStart={startRowDrag} onDouble={() => setFull(true)} onNearEnd={() => void loadMore()} onScrollTop={fab.onScroll}

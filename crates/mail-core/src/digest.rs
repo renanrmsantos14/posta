@@ -154,7 +154,7 @@ impl Store {
                  ORDER BY m.date DESC, m.id DESC LIMIT ?5"
             ))?;
             let rows = st.query_map(params![account, mailbox, since, now, MAX_ROWS], |r| {
-                Ok((row_to_summary(r)?, r.get::<_, bool>(16)?, r.get::<_, bool>(17)?))
+                Ok((row_to_summary(r)?, r.get::<_, bool>(17)?, r.get::<_, bool>(18)?))
             })?;
             for row in rows {
                 let (m, has_unsub, i_wrote) = row?;

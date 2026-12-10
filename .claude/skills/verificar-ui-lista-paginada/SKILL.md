@@ -17,3 +17,11 @@ description: Verifica a lista paginada por cursor e a atualização por delta do
 7. Encerre o vite pelo PID.
 
 Limite: o mock não prova o evento `mail-delta` real do Tauri; isso depende do app nativo.
+
+## Ordenar por (Data, Remetente, Assunto, Tamanho)
+
+Ao mudar `listSort.ts`, `SortMenu.tsx`, `sort.rs`, o parâmetro `sort` de `list`/`listPage` (api.ts, mock.ts, lib.rs) ou o trecho de ordem do `useMessageList.ts`:
+
+1. `cargo test -p mail-core sort` (cada ordem, paginação estável com duas contas, fixadas, tamanho 0) e `pnpm --filter client test`.
+2. Com o dev no ar: `mkdir -p /tmp/ordenar-shots && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node .claude/skills/verificar-ui-lista-paginada/ordenar.mjs` roda os cenários (A→Z e inverter, maior primeiro com tamanho na linha, 3+ páginas por assunto sem repetir nem faltar, persistência após recarregar, chegada por `__mockArrive` fora da data, volta à Data com cabeçalhos, busca sem o controle) e imprime PASS/FAIL. Ele desliga Foco/Outros e conversas nas configurações do mock para comparar a lista inteira.
+3. Olhe os PNGs em `/tmp/ordenar-shots`.
