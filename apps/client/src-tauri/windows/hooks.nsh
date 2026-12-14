@@ -25,3 +25,12 @@
     !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\${PRODUCTNAME}.lnk"
   ${EndIf}
 !macroend
+
+; Chaves do programa de email (gravadas pelo app a cada início, ver src/default_mail.rs).
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegKey HKCU "Software\Classes\RenanMail.mailto"
+    DeleteRegKey HKCU "Software\Clients\Mail\RenanMail"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "RenanMail"
+  ${EndIf}
+!macroend

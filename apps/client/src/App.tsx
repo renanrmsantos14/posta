@@ -24,6 +24,7 @@ import { defaultSignature, legacyAccount, parseSignatures, serializeSignatures, 
 import { parseComposeFont } from "./editor/fonts";
 import { Toaster, toast } from "./toast";
 import { handleMailto } from "./HtmlBody";
+import { watchMailto } from "./mailtoWatch";
 import { parseMailto, type Mailto } from "./mailto";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
@@ -855,13 +856,16 @@ export default function App() {
     const { sig, block } = signatureFor(account, "fresh");
     openComposer({ title: "Nova mensagem", account, reply_to: null, to, cc: extra.cc, bcc: extra.bcc, subject: extra.subject ?? "", body: extra.body ?? "", html: (extra.body ? textToHtml(extra.body) : "") + bodyHtml(block), from, kind: "fresh", sig });
   }
-  // Sem dependências: `writeNew` muda a cada render (contas e assinaturas atuais).
-  useEffect(() => handleMailto((url) => {
+  function writeMailto(url: string, source?: MessageDetail | null) {
     // Trocar o painel aberto perderia os anexos (o rascunho não os guarda).
     if (compose) return toast("Envie ou feche a mensagem aberta para usar este link.", "info");
     const m = parseMailto(url);
-    writeNew(m.to, m, detail); // sai da conta (e do alias) que recebeu o email aberto
-  }));
+    writeNew(m.to, m, source);
+  }
+  const mailtoRef = useRef(writeMailto);
+  mailtoRef.current = writeMailto;
+  // Sem dependências: `writeMailto` muda a cada render. No email aberto, sai da conta (e do alias) que o recebeu.
+  useEffect(() => handleMailto((url) => writeMailto(url, detail)));
 
   function openDraft(d: StoredDraft) {
     if (!accounts?.length) return;
