@@ -13,7 +13,9 @@ use crate::Result;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Condition {
     /// `from` (nome ou endereço), `domain` (domínio do remetente, com subdomínios), `subject`,
-    /// `to`, `cc`, `recipients` (Para ou Cc) ou `attachment` (`yes`/vazio = tem anexo, `no` = não tem).
+    /// `to`, `cc`, `recipients` (Para ou Cc), `attachment` (`yes`/vazio = tem anexo, `no` = não tem),
+    /// `body` (corpo contém), `size_gt` / `size_lt` (maior / menor que `5 MB`, `500 KB`, bytes) ou
+    /// `importance` (`high` / `low`, o que o remetente declarou).
     pub field: String,
     #[serde(default)]
     pub value: String,
@@ -22,9 +24,10 @@ pub struct Condition {
 /// Ação de uma regra.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Action {
-    /// `move`, `read`, `star`, `category`, `archive` ou `trash` (bloquear remetente).
+    /// `move`, `read`, `star`, `category`, `archive`, `trash` (bloquear remetente) ou `forward`
+    /// (encaminhar para o endereço de `arg`; só vale para mensagem nova, nunca em "Aplicar agora").
     pub kind: String,
-    /// Pasta (`move`) ou id da categoria (`category`).
+    /// Pasta (`move`), id da categoria (`category`) ou endereço (`forward`).
     #[serde(default)]
     pub arg: String,
 }
@@ -90,7 +93,7 @@ fn yes() -> bool {
 }
 
 /// Mensagem da Caixa de entrada vista pelas regras.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Candidate {
     pub id: i64,
     pub account: String,
@@ -103,6 +106,14 @@ pub struct Candidate {
     pub reply_addr: String,
     pub date: i64,
     pub has_attachment: bool,
+    /// Tamanho da mensagem no servidor (RFC822.SIZE), em bytes; 0 = ainda não preenchido.
+    pub size: u64,
+    /// Importância declarada: 1 alta, -1 baixa, 0 normal.
+    pub importance: i8,
+    /// O corpo inteiro já está no banco (`body` só vale com isto; senão é só uma prévia).
+    pub body_loaded: bool,
+    /// Texto do corpo. Só é lido do banco quando alguma regra ativa usa `body` (`Ruleset::needs_body`).
+    pub body: String,
 }
 
 /// O que fazer com uma mensagem depois de passar pelas regras.
@@ -116,6 +127,8 @@ pub struct Plan {
     pub trash: bool,
     /// Pasta do usuário de destino. Só a primeira regra de mover vale.
     pub move_to: Option<String>,
+    /// Endereços para encaminhar (sem repetição, em minúsculas). O app só os usa em mensagem nova.
+    pub forward: Vec<String>,
 }
 
 impl Plan {
@@ -135,6 +148,9 @@ fn domain_of(addr: &str) -> String {
     addr.rsplit_once('@').map(|(_, d)| d).unwrap_or("").trim().trim_end_matches('>').to_lowercase()
 }
 
+/// Maior trecho do corpo que as regras olham (o resto de uma mensagem enorme não muda o resultado na prática).
+const BODY_LIMIT: usize = 256 * 1024;
+
 /// Campos da mensagem já normalizados (sem acento, minúsculos): feito uma vez por mensagem, não por regra.
 struct Prepared {
     from: String,
@@ -143,10 +159,21 @@ struct Prepared {
     to: String,
     cc: String,
     attachment: bool,
+    size: u64,
+    importance: i8,
+    /// `None` = corpo inteiro ainda não baixado (condição de corpo não casa) ou nenhuma regra o usa.
+    body: Option<String>,
 }
 
 impl Prepared {
-    fn new(c: &Candidate) -> Prepared {
+    fn new(c: &Candidate, needs_body: bool) -> Prepared {
+        let body = (needs_body && c.body_loaded).then(|| {
+            let mut end = c.body.len().min(BODY_LIMIT);
+            while !c.body.is_char_boundary(end) {
+                end -= 1;
+            }
+            plain(&c.body[..end])
+        });
         Prepared {
             from: plain(&format!("{} {}", c.from_name, c.from_addr)),
             domain: domain_of(&c.from_addr),
@@ -154,8 +181,40 @@ impl Prepared {
             to: plain(&c.to_addrs),
             cc: plain(&c.cc_addrs),
             attachment: c.has_attachment,
+            size: c.size,
+            importance: c.importance,
+            body,
         }
     }
+}
+
+/// Tamanho escrito pelo usuário: `5 MB`, `500kb`, `1,5 MB`, `2G` ou só bytes (`1048576`). KB = 1024 bytes.
+pub fn parse_size(text: &str) -> Option<u64> {
+    let t = text.trim().to_lowercase().replace(',', ".");
+    let split = t.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(t.len());
+    let (num, unit) = (t[..split].trim(), t[split..].trim());
+    let n: f64 = num.parse().ok().filter(|n: &f64| n.is_finite() && *n >= 0.0)?;
+    let mult: f64 = match unit {
+        "" | "b" => 1.0,
+        "k" | "kb" | "kib" => 1024.0,
+        "m" | "mb" | "mib" => 1024.0 * 1024.0,
+        "g" | "gb" | "gib" => 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some((n * mult).round() as u64)
+}
+
+/// Endereço de destino válido para encaminhar: um só (`ana@x.com`), sem nome, vírgula, espaço ou `<>`.
+pub fn valid_forward_address(addr: &str) -> bool {
+    let a = addr.trim();
+    let Some((local, domain)) = a.split_once('@') else { return false };
+    !local.is_empty()
+        && !a.chars().any(|c| c.is_whitespace() || matches!(c, ',' | ';' | '<' | '>' | '"' | '(' | ')' | '\\'))
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains("..")
 }
 
 /// Condição com o texto já normalizado.
@@ -164,20 +223,38 @@ struct Needle {
     text: String,
     /// Só para `attachment`: exige que NÃO tenha anexo.
     negate: bool,
+    /// `size_gt` / `size_lt`: limite em bytes. `importance`: 1 ou -1 (guardado aqui como número).
+    limit: i64,
 }
 
 impl Needle {
+    fn plain(field: &str, text: String) -> Needle {
+        Needle { field: field.to_string(), text, negate: false, limit: 0 }
+    }
+
     /// `None` = condição incompleta ou desconhecida (a regra inteira não vale).
     fn compile(c: &Condition) -> Option<Needle> {
         match c.field.as_str() {
-            "attachment" => Some(Needle { field: c.field.clone(), text: String::new(), negate: c.value.trim().eq_ignore_ascii_case("no") }),
-            "from" | "subject" | "to" | "cc" | "recipients" => {
+            "attachment" => Some(Needle { negate: c.value.trim().eq_ignore_ascii_case("no"), ..Needle::plain(&c.field, String::new()) }),
+            "from" | "subject" | "to" | "cc" | "recipients" | "body" => {
                 let text = plain(c.value.trim());
-                (!text.is_empty()).then(|| Needle { field: c.field.clone(), text, negate: false })
+                (!text.is_empty()).then(|| Needle::plain(&c.field, text))
             }
             "domain" => {
                 let text = c.value.trim().trim_start_matches('@').to_lowercase();
-                (!text.is_empty()).then(|| Needle { field: c.field.clone(), text, negate: false })
+                (!text.is_empty()).then(|| Needle::plain(&c.field, text))
+            }
+            "size_gt" | "size_lt" => {
+                let bytes = parse_size(&c.value)?;
+                Some(Needle { limit: bytes.min(i64::MAX as u64) as i64, ..Needle::plain(&c.field, String::new()) })
+            }
+            "importance" => {
+                let limit = match c.value.trim().to_lowercase().as_str() {
+                    "high" | "alta" => 1,
+                    "low" | "baixa" => -1,
+                    _ => return None,
+                };
+                Some(Needle { limit, ..Needle::plain(&c.field, String::new()) })
             }
             _ => None,
         }
@@ -192,6 +269,11 @@ impl Needle {
             "cc" => p.cc.contains(&self.text),
             "recipients" => p.to.contains(&self.text) || p.cc.contains(&self.text),
             "attachment" => p.attachment != self.negate,
+            "body" => p.body.as_deref().is_some_and(|b| b.contains(&self.text)),
+            // Tamanho 0 = não preenchido: nunca casa (senão "menor que 1 MB" pegaria tudo o que ainda não tem tamanho).
+            "size_gt" => p.size > 0 && p.size as i64 > self.limit,
+            "size_lt" => p.size > 0 && (p.size as i64) < self.limit,
+            "importance" => p.importance == self.limit as i8,
             _ => false,
         }
     }
@@ -205,11 +287,12 @@ struct Compiled<'a> {
 /// Regras prontas para avaliar muitas mensagens: textos normalizados uma vez, regras inativas ou incompletas já fora.
 pub struct Ruleset<'a> {
     rules: Vec<Compiled<'a>>,
+    needs_body: bool,
 }
 
 impl<'a> Ruleset<'a> {
     pub fn new(rules: &'a [Rule]) -> Ruleset<'a> {
-        let rules = rules
+        let rules: Vec<Compiled<'a>> = rules
             .iter()
             .filter(|r| r.enabled && !r.conditions.is_empty())
             .filter_map(|r| {
@@ -217,12 +300,18 @@ impl<'a> Ruleset<'a> {
                 Some(Compiled { rule: r, needles })
             })
             .collect();
-        Ruleset { rules }
+        let needs_body = rules.iter().any(|r| r.needles.iter().any(|n| n.field == "body"));
+        Ruleset { rules, needs_body }
+    }
+
+    /// Alguma regra ativa olha o corpo? Só então vale carregar o texto do corpo (e baixar o que falta).
+    pub fn needs_body(&self) -> bool {
+        self.needs_body
     }
 
     /// O que fazer com a mensagem, somando as ações das regras que casam.
     pub fn plan(&self, c: &Candidate) -> Plan {
-        let p = Prepared::new(c);
+        let p = Prepared::new(c, self.needs_body);
         let mut plan = Plan::default();
         for r in &self.rules {
             if !r.needles.iter().all(|n| n.matches(&p)) {
@@ -236,6 +325,12 @@ impl<'a> Ruleset<'a> {
                     "trash" => plan.trash = true,
                     "category" if plan.category.is_none() && !a.arg.is_empty() => plan.category = Some(a.arg.clone()),
                     "move" if plan.move_to.is_none() && !a.arg.is_empty() => plan.move_to = Some(a.arg.clone()),
+                    "forward" if valid_forward_address(&a.arg) => {
+                        let to = a.arg.trim().to_lowercase();
+                        if !plan.forward.contains(&to) {
+                            plan.forward.push(to);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -250,7 +345,7 @@ impl<'a> Ruleset<'a> {
     pub fn count_matching(&self, msgs: &[Candidate]) -> usize {
         msgs.iter()
             .filter(|c| {
-                let p = Prepared::new(c);
+                let p = Prepared::new(c, self.needs_body);
                 self.rules.iter().any(|r| r.needles.iter().all(|n| n.matches(&p)))
             })
             .count()
@@ -275,17 +370,23 @@ impl Store {
         Ok(self.conn.query_row("SELECT COALESCE(MAX(id), 0) FROM messages", [], |r| r.get(0))?)
     }
 
-    /// Mensagens da Caixa de entrada de `account` com id maior que `after` (`0` = todas).
+    /// Mensagens da Caixa de entrada de `account` com id maior que `after` (`0` = todas), sem o texto do corpo.
     pub fn inbox_after(&self, account: &str, after: i64) -> Result<Vec<Candidate>> {
+        self.inbox_after_with(account, after, false)
+    }
+
+    /// Como `inbox_after`; com `with_body` traz também o texto do corpo (só para quem tem regra de corpo).
+    pub fn inbox_after_with(&self, account: &str, after: i64, with_body: bool) -> Result<Vec<Candidate>> {
         let mut st = self.conn.prepare(
-            "SELECT m.id, m.account, m.uid, m.from_name, m.from_addr, m.subject, m.to_addrs, m.cc_addrs, m.reply_addr, m.date, m.attachments <> '[]'
+            "SELECT m.id, m.account, m.uid, m.from_name, m.from_addr, m.subject, m.to_addrs, m.cc_addrs, m.reply_addr, m.date, m.attachments <> '[]',
+                    m.size, m.importance, m.body_loaded, CASE WHEN ?4 THEN m.body_text ELSE '' END
              FROM messages m
              WHERE m.account = ?1 AND m.id > ?2 AND m.mailbox = COALESCE(
                (SELECT f.name FROM folders f WHERE f.account = m.account AND f.role = ?3), 'INBOX')
              ORDER BY m.id",
         )?;
         let rows = st
-            .query_map(params![account, after, Role::Inbox.as_str()], |r| {
+            .query_map(params![account, after, Role::Inbox.as_str(), with_body], |r| {
                 Ok(Candidate {
                     id: r.get(0)?,
                     account: r.get(1)?,
@@ -298,6 +399,10 @@ impl Store {
                     reply_addr: r.get(8)?,
                     date: r.get(9)?,
                     has_attachment: r.get(10)?,
+                    size: r.get::<_, i64>(11)?.max(0) as u64,
+                    importance: r.get(12)?,
+                    body_loaded: r.get(13)?,
+                    body: r.get(14)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -327,7 +432,8 @@ mod tests {
         Candidate {
             id: 1, account: "a".into(), uid: 1, from_name: "Banco Itaú".into(), from_addr: "avisos@mail.itau.com.br".into(),
             subject: "Fatura de Novembro".into(), to_addrs: "eu@x.com".into(), cc_addrs: "fin@x.com".into(), reply_addr: String::new(), date: 0,
-            has_attachment: true,
+            has_attachment: true, size: 2 * 1024 * 1024, importance: 0, body_loaded: true,
+            body: "Prezado cliente,\nSegue o BOLETO da fatura em anexo. Vencimento amanhã.".into(),
         }
     }
 
@@ -423,7 +529,7 @@ mod tests {
         let p = plan(&rules, &cand());
         assert_eq!(
             p,
-            Plan { read: false, star: true, category: Some("c1".into()), archive: true, trash: false, move_to: Some("Bancos".into()) }
+            Plan { read: false, star: true, category: Some("c1".into()), archive: true, trash: false, move_to: Some("Bancos".into()), forward: vec![] }
         );
         assert!(plan(&rules[6..], &cand()).is_empty());
     }
@@ -454,7 +560,7 @@ mod tests {
         let mut r = rule("from", "itau", "read", "");
         r.actions = vec![act("read", ""), act("star", ""), act("move", "Bancos"), act("category", "")];
         let p = plan(&[r], &cand());
-        assert_eq!(p, Plan { read: true, star: true, category: None, archive: false, trash: false, move_to: Some("Bancos".into()) });
+        assert_eq!(p, Plan { read: true, star: true, category: None, archive: false, trash: false, move_to: Some("Bancos".into()), forward: vec![] });
     }
 
     #[test]
@@ -485,6 +591,113 @@ mod tests {
     }
 
     #[test]
+    fn corpo_contem_so_olha_corpo_baixado_e_ignora_acento() {
+        let c = cand();
+        assert!(rule("body", "boleto", "category", "c1").matches(&c), "palavra só no corpo");
+        assert!(rule("body", "VENCIMENTO AMANHA", "category", "c1").matches(&c), "caixa e acento");
+        assert!(!rule("body", "pix", "category", "c1").matches(&c), "sem a palavra");
+        assert!(!rule("body", "boleto", "category", "c1").matches(&Candidate { body_loaded: false, ..cand() }), "corpo ainda não baixado não casa");
+        assert!(!rule("body", "boleto", "category", "c1").matches(&Candidate { body: String::new(), ..cand() }), "corpo vazio");
+        // O assunto não vale como corpo, e o corpo não vale como assunto.
+        assert!(!rule("body", "fatura de novembro", "read", "").matches(&c));
+        assert!(!rule("subject", "boleto", "read", "").matches(&c));
+        assert!(!rule("body", "  ", "read", "").matches(&c), "condição vazia nunca casa");
+        let rules = [rule("body", "boleto", "read", ""), rule("subject", "x", "read", "")];
+        assert!(Ruleset::new(&rules).needs_body() && !Ruleset::new(&rules[1..]).needs_body());
+        // Corpo enorme: só o começo conta e o corte não parte um caractere ao meio.
+        let big = Candidate { body: format!("{}ç{}", "a".repeat(BODY_LIMIT - 1), "boleto"), ..cand() };
+        assert!(!rule("body", "boleto", "read", "").matches(&big));
+        assert!(rule("body", "aaa", "read", "").matches(&big));
+    }
+
+    #[test]
+    fn tamanho_maior_e_menor_que_com_unidade() {
+        let mb = |n: u64| n * 1024 * 1024;
+        let at = |size: u64| Candidate { size, ..cand() };
+        let gt = rule("size_gt", "5 MB", "move", "Grandes");
+        assert!(gt.matches(&at(mb(5) + 1)) && !gt.matches(&at(mb(5))) && !gt.matches(&at(mb(1))));
+        let lt = rule("size_lt", "500 KB", "read", "");
+        assert!(lt.matches(&at(1000)) && !lt.matches(&at(512_000)) && !lt.matches(&at(mb(1))));
+        assert!(!gt.matches(&at(0)) && !lt.matches(&at(0)), "tamanho 0 = não preenchido: nunca casa");
+        assert_eq!((parse_size("1,5 MB"), parse_size("2g"), parse_size("1048576"), parse_size("10 KiB")), (Some(1_572_864), Some(2 << 30), Some(1_048_576), Some(10_240)));
+        assert_eq!((parse_size(""), parse_size("MB"), parse_size("5 xx"), parse_size("-1 MB")), (None, None, None, None));
+        // Valor inválido deixa a regra incompleta (não vira "casa com tudo").
+        assert!(!rule("size_gt", "muito", "read", "").matches(&at(mb(9))));
+        assert!(!rule("size_lt", "", "read", "").matches(&at(10)));
+    }
+
+    #[test]
+    fn importancia_alta_ou_baixa() {
+        let imp = |i: i8| Candidate { importance: i, ..cand() };
+        let high = rule("importance", "high", "star", "");
+        assert!(high.matches(&imp(1)) && !high.matches(&imp(0)) && !high.matches(&imp(-1)));
+        let low = rule("importance", "low", "read", "");
+        assert!(low.matches(&imp(-1)) && !low.matches(&imp(0)) && !low.matches(&imp(1)));
+        assert!(!rule("importance", "", "star", "").matches(&imp(1)), "sem valor = incompleta");
+        assert!(!rule("importance", "normal", "star", "").matches(&imp(0)));
+        let p = plan(&[high], &imp(1));
+        assert!(p.star && !p.read);
+    }
+
+    #[test]
+    fn encaminhar_vai_no_plano_sem_repetir_e_so_com_endereco_valido() {
+        let mut r = rule("from", "itau", "forward", "Chefe@Y.com");
+        r.actions.push(act("forward", "chefe@y.com"));
+        r.actions.push(act("forward", "outro@y.com"));
+        r.actions.push(act("forward", "Nome <x@y.com>"));
+        r.actions.push(act("forward", "sem-arroba"));
+        r.actions.push(act("forward", "a@b.com, c@d.com"));
+        r.actions.push(act("forward", ""));
+        let p = plan(&[r], &cand());
+        assert_eq!(p.forward, ["chefe@y.com", "outro@y.com"]);
+        assert!(!p.is_empty(), "só encaminhar já é uma ação");
+        assert!(plan(&[rule("from", "naoexiste", "forward", "a@b.com")], &cand()).forward.is_empty());
+        for ok in ["a@b.com", "a.b+c@sub.dominio.com.br"] {
+            assert!(valid_forward_address(ok), "{ok}");
+        }
+        for bad in ["", "a@b", "@b.com", "a@@b.com", "a b@c.com", "a@b..com", "a@.com", "<a@b.com>", "a@b.com;c@d.com"] {
+            assert!(!valid_forward_address(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn varias_regras_com_parar_valem_para_as_condicoes_novas() {
+        let mut first = rule("body", "boleto", "category", "c1");
+        first.stop = true;
+        let rules = [rule("importance", "low", "read", ""), first, rule("size_gt", "1 MB", "star", ""), rule("body", "boleto", "forward", "a@b.com")];
+        let p = plan(&rules, &cand());
+        assert_eq!((p.category.as_deref(), p.star, p.forward.len()), (Some("c1"), false, 0), "parar impede o resto, inclusive encaminhar");
+        let p = plan(&rules[2..], &cand());
+        assert!(p.star && p.forward == ["a@b.com"]);
+    }
+
+    #[test]
+    fn regra_antiga_sem_campos_novos_continua_carregando() {
+        let old = r#"[{"id":"1","field":"subject","contains":"fatura","action":"move","arg":"X"},{"id":"2","conditions":[{"field":"from","value":"itau"}],"actions":[{"kind":"read"}]}]"#;
+        let rules = parse_rules(Some(old));
+        assert_eq!(rules.len(), 2);
+        let set = Ruleset::new(&rules);
+        assert!(!set.needs_body());
+        let p = set.plan(&cand());
+        assert!(p.read && p.move_to.as_deref() == Some("X") && p.forward.is_empty());
+        // As condições novas viajam no mesmo JSON.
+        let new = r#"[{"id":"3","conditions":[{"field":"size_gt","value":"5 MB"},{"field":"importance","value":"high"},{"field":"body","value":"boleto"}],"actions":[{"kind":"forward","arg":"a@b.com"}]}]"#;
+        let r = parse_rules(Some(new));
+        assert_eq!((r[0].conditions.len(), r[0].actions[0].kind.as_str()), (3, "forward"));
+        assert!(Ruleset::new(&r).needs_body());
+    }
+
+    #[test]
+    fn contagem_usa_as_condicoes_novas() {
+        let rules = vec![rule("body", "boleto", "read", ""), rule("size_gt", "10 MB", "read", ""), rule("importance", "high", "read", "")];
+        let msgs = [cand(), Candidate { importance: 1, ..cand() }, Candidate { size: 20 << 20, body: "nada".into(), ..cand() }, Candidate { body_loaded: false, ..cand() }];
+        assert_eq!(Ruleset::new(&rules[..1]).count_matching(&msgs), 2, "corpo: a 1ª e a 2ª; a 3ª não tem a palavra; a 4ª não baixou");
+        assert_eq!(Ruleset::new(&rules[1..2]).count_matching(&msgs), 1);
+        assert_eq!(Ruleset::new(&rules[2..]).count_matching(&msgs), 1);
+        assert_eq!(Ruleset::new(&rules).count_matching(&msgs), 3, "a 4ª não baixou o corpo e não tem tamanho nem importância");
+    }
+
+    #[test]
     fn dez_mil_mensagens_com_cinquenta_regras() {
         let rules: Vec<Rule> = (0..50)
             .map(|i| {
@@ -497,7 +710,7 @@ mod tests {
             .map(|i| Candidate {
                 id: i, account: "a".into(), uid: i as u32, from_name: format!("Remetente {}", i % 80), from_addr: format!("remetente{}@dominio{}.com", i % 80, i % 7),
                 subject: format!("Assunto {} da semana {i}", i % 80), to_addrs: "eu@x.com".into(), cc_addrs: String::new(), reply_addr: String::new(), date: 0,
-                has_attachment: i % 5 == 0,
+                has_attachment: i % 5 == 0, ..Default::default()
             })
             .collect();
         let set = Ruleset::new(&rules);
@@ -538,5 +751,24 @@ mod tests {
         s.insert_messages("a", "INBOX", &[new_msg(1, vec![att]), new_msg(2, vec![])]).unwrap();
         let got = s.inbox_after("a", 0).unwrap();
         assert_eq!(got.iter().map(|c| c.has_attachment).collect::<Vec<_>>(), [true, false]);
+    }
+
+    #[test]
+    fn candidata_traz_tamanho_importancia_e_so_carrega_o_corpo_se_pedido() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut a = new_msg(1, vec![]);
+        a.size = 7_340_032;
+        a.importance = 1;
+        a.body_text = "Segue o boleto".into();
+        let mut b = new_msg(2, vec![]);
+        b.header_only = true;
+        b.body_text = "prévia".into();
+        s.insert_messages("a", "INBOX", &[a, b]).unwrap();
+        let lean = s.inbox_after("a", 0).unwrap();
+        assert_eq!(lean.iter().map(|c| (c.size, c.importance, c.body_loaded, c.body.as_str())).collect::<Vec<_>>(), [(7_340_032, 1, true, ""), (0, 0, false, "")]);
+        let full = s.inbox_after_with("a", 0, true).unwrap();
+        assert_eq!((full[0].body.as_str(), full[1].body.as_str()), ("Segue o boleto", "prévia"));
+        let r = rule("body", "boleto", "category", "c1");
+        assert_eq!(Ruleset::new(std::slice::from_ref(&r)).count_matching(&full), 1, "a 2ª tem só a prévia: não casa");
     }
 }

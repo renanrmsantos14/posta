@@ -105,6 +105,9 @@ pub struct FlushReport {
 struct Payload {
     out: Outgoing,
     reply: Option<ReplyRef>,
+    /// Encaminhamento por regra: sai marcado como `auto-forwarded`. Itens antigos não têm o campo (= `false`).
+    #[serde(default)]
+    forwarded: bool,
 }
 
 impl Store {
@@ -143,7 +146,17 @@ impl Store {
 
     /// Guarda uma mensagem para enviar quando houver rede. Devolve o id na Caixa de saída.
     pub fn enqueue_send(&self, account: &str, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<i64> {
-        let payload = serde_json::to_string(&Payload { out: out.clone(), reply: reply.cloned() })
+        self.enqueue_payload(account, Payload { out: out.clone(), reply: reply.cloned(), forwarded: false })
+    }
+
+    /// Como `enqueue_send`, para um encaminhamento feito por regra (`forward.rs`): sai com os cabeçalhos de antilaço.
+    pub fn enqueue_forward(&self, account: &str, out: &Outgoing) -> Result<i64> {
+        self.enqueue_payload(account, Payload { out: out.clone(), reply: None, forwarded: true })
+    }
+
+    fn enqueue_payload(&self, account: &str, payload: Payload) -> Result<i64> {
+        let out = &payload.out;
+        let payload = serde_json::to_string(&payload)
             .map_err(|e| Error::Invalid(e.to_string()))?;
         self.conn.execute(
             "INSERT INTO outbox (account, to_addr, subject, payload) VALUES (?1, ?2, ?3, ?4)",
@@ -281,7 +294,9 @@ pub fn flush_via(hub: &Hub, store: &Store, resolve: &mut dyn FnMut(&str) -> Resu
                 continue;
             }
         };
-        let sent = store.outbox_payload(item.id).and_then(|p| send::send(&acc, &p.out, p.reply.as_ref()));
+        let sent = store.outbox_payload(item.id).and_then(|p| {
+            if p.forwarded { send::send_forward(&acc, &p.out, p.reply.as_ref()) } else { send::send(&acc, &p.out, p.reply.as_ref()) }
+        });
         match sent {
             Ok(_) => {
                 store.drop_outbox(item.id)?;

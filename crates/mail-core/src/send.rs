@@ -159,22 +159,35 @@ fn extract_inline(html: &str) -> (String, Vec<InlineImage>) {
 
 /// Monta a mensagem. Em resposta, In-Reply-To e References mantêm a conversa agrupada.
 pub fn build(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<Message> {
-    build_with(acc, out, reply, false)
+    build_with(acc, out, reply, Auto::No)
 }
+
+/// Como a mensagem foi gerada: por uma pessoa, resposta automática (férias) ou encaminhamento por regra.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Auto {
+    No,
+    Reply,
+    /// Leva `Auto-Submitted: auto-forwarded` e `X-Posta-Forwarded`: o app não reencaminha mensagem que já os traga.
+    Forward,
+}
+
+/// Valor do cabeçalho de encaminhamento automático e o cabeçalho próprio (lidos por `forward::blocked`).
+pub const AUTO_FORWARDED: &str = "auto-forwarded";
+pub const FORWARD_HEADER: &str = "X-Posta-Forwarded";
 
 /// Cabeçalho `Auto-Submitted: auto-replied` (RFC 3834): outros robôs não respondem de volta.
 #[derive(Debug, Clone)]
-struct AutoSubmitted;
+struct AutoSubmitted(&'static str);
 
 impl header::Header for AutoSubmitted {
     fn name() -> header::HeaderName {
         header::HeaderName::new_from_ascii_str("Auto-Submitted")
     }
     fn parse(_: &str) -> std::result::Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        Ok(Self)
+        Ok(Self("auto-replied"))
     }
     fn display(&self) -> header::HeaderValue {
-        header::HeaderValue::new(Self::name(), "auto-replied".to_string())
+        header::HeaderValue::new(Self::name(), self.0.to_string())
     }
 }
 
@@ -198,8 +211,9 @@ macro_rules! text_header {
 }
 text_header!(ImportanceHdr, "Importance");
 text_header!(XPriorityHdr, "X-Priority");
+text_header!(XPostaForwarded, "X-Posta-Forwarded");
 
-fn build_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto: bool) -> Result<Message> {
+fn build_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto: Auto) -> Result<Message> {
     let account_name = acc.name.clone().filter(|n| !n.trim().is_empty());
     let from = match out.from.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
         Some(f) => {
@@ -215,8 +229,10 @@ fn build_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto:
     };
     let mut b = Message::builder().from(from).subject(out.subject.trim()).message_id(None);
     b = b.mailbox(header::To::from(recipients(&out.to)?));
-    if auto {
-        b = b.header(AutoSubmitted);
+    match auto {
+        Auto::No => {}
+        Auto::Reply => b = b.header(AutoSubmitted("auto-replied")),
+        Auto::Forward => b = b.header(AutoSubmitted(AUTO_FORWARDED)).header(XPostaForwarded("1")),
     }
     match out.importance.as_deref() {
         Some("high") => b = b.header(ImportanceHdr("high")).header(XPriorityHdr("1")),
@@ -399,15 +415,20 @@ fn after_send(acc: &ImapAccount, raw: &[u8], reply: Option<&ReplyRef>) -> Result
 
 /// Envia. Só falha se a mensagem não saiu; problemas depois do envio viram aviso.
 pub fn send(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<SendReport> {
-    send_with(acc, out, reply, false)
+    send_with(acc, out, reply, Auto::No)
 }
 
 /// Envia uma resposta automática (marcada como `Auto-Submitted`).
 pub fn send_auto(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<SendReport> {
-    send_with(acc, out, reply, true)
+    send_with(acc, out, reply, Auto::Reply)
 }
 
-fn send_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto: bool) -> Result<SendReport> {
+/// Envia um encaminhamento feito por regra (marcado como `auto-forwarded`).
+pub fn send_forward(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<SendReport> {
+    send_with(acc, out, reply, Auto::Forward)
+}
+
+fn send_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto: Auto) -> Result<SendReport> {
     let msg = build_with(acc, out, reply, auto)?;
     let raw = msg.formatted();
     crate::oauth::with_fresh_token_retry(acc, is_smtp_auth_error, |a| deliver(a, &msg))?;
@@ -610,5 +631,19 @@ mod tests {
         assert!(from_allowed("eu@exemplo.com", "vendas@exemplo.com\nOutro <o@x.com>", "Vendas <VENDAS@exemplo.com>"));
         assert!(from_allowed("eu@exemplo.com", "", "eu@exemplo.com"));
         assert!(!from_allowed("eu@exemplo.com", "vendas@exemplo.com", "outro@exemplo.com"));
+    }
+
+    #[test]
+    fn encaminhamento_por_regra_leva_os_cabecalhos_de_antilaco() {
+        let mut o = out("chefe@y.com");
+        o.subject = "Enc: Boleto".into();
+        let raw = |auto| String::from_utf8(build_with(&acc(), &o, None, auto).unwrap().formatted()).unwrap();
+        let fwd = raw(Auto::Forward);
+        assert!(fwd.contains("Auto-Submitted: auto-forwarded") && fwd.contains("X-Posta-Forwarded: 1"), "{fwd}");
+        assert_eq!(crate::forward::blocked(fwd.as_bytes(), "ana@x.com", &["eu@exemplo.com".into()], "chefe@y.com"), Some(crate::forward::Skip::AlreadyForwarded));
+        // Mensagem comum e resposta de férias seguem como antes.
+        assert!(!raw(Auto::No).contains("Auto-Submitted") && !raw(Auto::No).contains("X-Posta-Forwarded"));
+        let vac = raw(Auto::Reply);
+        assert!(vac.contains("Auto-Submitted: auto-replied") && !vac.contains("X-Posta-Forwarded"));
     }
 }

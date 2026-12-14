@@ -301,6 +301,7 @@ pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_da
         header_only: false,
         importance: msg.as_ref().map(importance_of).unwrap_or(0),
         unsub: crate::unsubscribe::header_lines(raw),
+        size: 0,
     }
 }
 
@@ -452,9 +453,9 @@ fn download(session: &mut ImapSession, acc: &ImapAccount, store: &mut Store, mai
     let mut ids = Vec::new();
     let partial = !partial_broken(acc);
     let query = if partial {
-        format!("(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[]<0.{PREVIEW_BYTES}>)")
+        format!("(UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[]<0.{PREVIEW_BYTES}>)")
     } else {
-        "(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[])".to_string()
+        "(UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[])".to_string()
     };
     for chunk in uids.chunks(BATCH) {
         let set = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
@@ -474,6 +475,8 @@ fn download(session: &mut ImapSession, acc: &ImapAccount, store: &mut Store, mai
                 let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
                 let raw = f.body()?;
                 let mut m = parse(f.uid?, raw, is_seen(f), is_flagged(f), date, &acc.username);
+                // Tamanho no servidor; sem a informação, o corpo inteiro que veio é o melhor palpite.
+                m.size = f.size.unwrap_or(if partial && raw.len() >= PREVIEW_BYTES { 0 } else { raw.len() as u32 });
                 if partial && raw.len() >= PREVIEW_BYTES {
                     // Cortada: o HTML pela metade não serve, e a lista de anexos vem da estrutura MIME.
                     m.header_only = true;

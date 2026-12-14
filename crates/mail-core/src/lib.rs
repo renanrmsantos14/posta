@@ -3,6 +3,7 @@
 pub mod attachments;
 pub mod digest;
 pub mod folders;
+pub mod forward;
 pub mod imap_sync;
 pub mod later;
 pub(crate) mod net;

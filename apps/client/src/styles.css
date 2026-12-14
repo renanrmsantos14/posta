@@ -1118,11 +1118,15 @@ kbd {
 .rule-group legend { padding: 0 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .rule-group legend small { font-weight: 400; color: var(--faint); }
 .rule-line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.rule-line select, .rule-line .rule-text {
+.rule-line select, .rule-line .rule-text, .rule-line .rule-size {
   height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r6);
   background: var(--bg); color: var(--text); font-size: 13px; min-width: 0;
 }
 .rule-line .rule-text { flex: 1 1 140px; }
+.rule-line .rule-size { width: 84px; flex: 0 0 84px; font-variant-numeric: tabular-nums; }
+.rule-line .rule-text[aria-invalid] { border-color: var(--red); }
+.rule-hint { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.rule-hint.rule-error { color: var(--red); }
 .rule-group .btn.small { align-self: flex-start; }
 .rule-stop { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
 .rule-preview { margin: 0; font-size: 13px; color: var(--muted); }
@@ -1135,6 +1139,7 @@ kbd {
 .rule-row .rule-text { flex: 1 1 140px; }
 .rule-if { color: var(--muted); font-size: 13px; }
 .rule-warn { color: var(--red); font-size: 12px; }
+.rule-note { color: var(--muted); font-size: 12px; }
 .rule-actions { gap: 8px; flex-wrap: wrap; }
 .tpl-card { gap: 6px; }
 .tpl-head { display: flex; gap: 6px; align-items: center; }
