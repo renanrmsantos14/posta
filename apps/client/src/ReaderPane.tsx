@@ -12,6 +12,8 @@ import { ImportanceMark } from "./ImportanceMark";
 import { Bubbles } from "./Bubbles";
 import { Attachments } from "./Attachments";
 import { toast } from "./toast";
+import { useTranslation } from "./translate/useTranslation";
+import { TranslateBar } from "./translate/TranslateBar";
 
 export const splitAddrs = (v: string) => v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
 
@@ -142,6 +144,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
   const remote = p.imagesOk.has(d.id) || p.imagesFrom.has(fromAddr);
   const suspicious = d.role === "junk" ? null : suspiciousSender(d.from_name, d.from_addr, d.reply_addr);
   const sender = d.from_name ? `${d.from_name} <${d.from_addr}>` : d.from_addr;
+  const tr = useTranslation(d);
   return (
     <>
       <div className="meta">
@@ -179,6 +182,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
       {d.attachments.length > 0 && (
         <Attachments id={d.id} attachments={d.attachments} saving={p.savingAtt} onSave={p.onSaveAttachment} onDrag={p.onDragAttachment} />
       )}
+      <TranslateBar t={tr} />
       {d.body_html ? (
         <>
           {!remote && hasRemoteImages(d.body_html) && (
@@ -196,10 +200,10 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
               </span>
             </div>
           )}
-          <HtmlBody html={d.body_html} remote={remote} onContext={p.onReaderContext} />
+          <HtmlBody html={tr.translated?.html ?? d.body_html} remote={remote} onContext={p.onReaderContext} />
         </>
       ) : (
-        <div className="body">{d.body_text}</div>
+        <div className="body">{tr.translated?.text ?? d.body_text}</div>
       )}
     </>
   );

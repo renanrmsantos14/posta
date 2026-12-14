@@ -18,6 +18,8 @@ mail-core = { path = "../../../crates/mail-core" }
 tauri-plugin-process = "2.4.0"
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
+# Download dos pacotes de idioma do tradutor offline (src/translate_dl.rs); mesma versão do mail-core.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.14.1"
