@@ -26,6 +26,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Botões "Marcar como lida"/"Arquivar" da notificação de email novo (MailNotifier.kt). -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
