@@ -14,4 +14,6 @@ test("assunto, corpo, cópias e endereço com +", () => {
 
 test("escape inválido não quebra", () => {
   assert.equal(parseMailto("mailto:a@b.com?subject=100%").subject, "100%");
+  assert.equal(parseMailto("mailto:a@b.com?subject=100%%20ok").subject, "100% ok");
+  assert.equal(parseMailto("mailto:a@b.com?subject=Or%E7amento%20novo").subject, "Orçamento novo");
 });

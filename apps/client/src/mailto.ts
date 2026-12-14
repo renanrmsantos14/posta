@@ -7,14 +7,15 @@ export interface Mailto {
   body: string;
 }
 
-/** `+` é literal em mailto (endereço com tag); `%` solto fica como está. */
-const decode = (s: string) => {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
-};
+/** `+` é literal em mailto (endereço com tag); `%` solto fica como está; escape fora de UTF-8 é lido como Latin-1 (links antigos). */
+const decode = (s: string) =>
+  s.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return String.fromCharCode(...run.slice(1).split("%").map((h) => parseInt(h, 16)));
+    }
+  });
 
 export function parseMailto(url: string): Mailto {
   const [path = "", query = ""] = url.replace(/^mailto:/i, "").split(/\?(.*)/s);

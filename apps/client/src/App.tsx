@@ -848,16 +848,19 @@ export default function App() {
     return { sig: sig?.id ?? "", block: sig ? signatureBlock(sig.html) : "" };
   };
 
-  function writeNew(to = "", extra: Partial<Mailto> = {}, from?: string) {
+  function writeNew(to = "", extra: Partial<Mailto> = {}, source?: MessageDetail | null) {
     if (!accounts?.length) return setDialog(true);
-    const account = accounts.find((a) => a.id === from)?.id ?? accounts[0].id;
+    const account = accounts.find((a) => a.id === source?.account)?.id ?? accounts[0].id;
+    const from = source?.account === account ? replyFrom(source, account) : undefined;
     const { sig, block } = signatureFor(account, "fresh");
-    openComposer({ title: "Nova mensagem", account, reply_to: null, to, cc: extra.cc, bcc: extra.bcc, subject: extra.subject ?? "", body: extra.body ?? "", html: (extra.body ? textToHtml(extra.body) : "") + bodyHtml(block), kind: "fresh", sig });
+    openComposer({ title: "Nova mensagem", account, reply_to: null, to, cc: extra.cc, bcc: extra.bcc, subject: extra.subject ?? "", body: extra.body ?? "", html: (extra.body ? textToHtml(extra.body) : "") + bodyHtml(block), from, kind: "fresh", sig });
   }
   // Sem dependências: `writeNew` muda a cada render (contas e assinaturas atuais).
   useEffect(() => handleMailto((url) => {
+    // Trocar o painel aberto perderia os anexos (o rascunho não os guarda).
+    if (compose) return toast("Envie ou feche a mensagem aberta para usar este link.", "info");
     const m = parseMailto(url);
-    writeNew(m.to, m, detail?.account); // sai da conta que recebeu o email aberto
+    writeNew(m.to, m, detail); // sai da conta (e do alias) que recebeu o email aberto
   }));
 
   function openDraft(d: StoredDraft) {
