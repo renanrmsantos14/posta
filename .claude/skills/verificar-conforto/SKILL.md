@@ -15,3 +15,7 @@ description: Verifica bandeja do sistema, gestos de deslizar, imprimir/salvar .e
 5. Prints: `/home/renan/.t3/userdata/attachments/posta-gestos.png` e `posta-aliases.png`.
 
 Limites (exigem desktop/aparelho reais, não validados no CI): ícone/menu/contador da bandeja, minimizar ao fechar, "Iniciar com o sistema", foco da janela ao clicar na notificação (só em notificações exibidas depois do registro do handler; no Windows só enquanto o aviso está na tela), badge (depende do SO), .eml real via IMAP (não há cache do bruto), gesto num aparelho Android. Rascunho salvo não guarda o alias escolhido.
+
+## RenanMail como programa de email padrão (Windows)
+
+`src-tauri/src/default_mail.rs` grava as chaves no HKCU a cada início (só em build de release), o NSIS as remove (`windows/hooks.nsh`) e `src/mailtoWatch.ts` entrega o link ao compositor. No mock com user agent de Windows: Configurações › Sistema mostra "Programa de email padrão". No app instalado (não verificável na nuvem): o botão abre os Aplicativos padrão do Windows já no RenanMail; depois de escolhido, um `mailto:` do navegador abre "Nova mensagem" com o app fechado e com o app aberto.
