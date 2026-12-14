@@ -155,8 +155,15 @@ export async function openExternal(url: string) {
   }
 }
 
-/** Abre o link fora do app; falha vira aviso. */
+let writeMailto: ((url: string) => void) | null = null;
+/** O app registra aqui quem abre `mailto:` no próprio painel de escrita (fora dele, o sistema abriria outro cliente). */
+export const handleMailto = (fn: (url: string) => void) => {
+  writeMailto = fn;
+};
+
+/** Abre o link fora do app (`mailto:` fica no app); falha vira aviso. */
 export const openLink = (url: string) => {
+  if (writeMailto && /^mailto:/i.test(url)) return writeMailto(url);
   openExternal(url).catch((err) => toast(`Não foi possível abrir o link: ${String(err)}`, "error"));
 };
 

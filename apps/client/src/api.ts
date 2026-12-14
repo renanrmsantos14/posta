@@ -170,7 +170,7 @@ export interface Contact {
   count: number;
 }
 
-/** Configurações: `signature:<id da conta>`, `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
+/** Configurações: `signatures` e `sigdef:<id da conta>` (assinaturas, ver signatures.ts), `signature:<id da conta>` (assinatura antiga, texto simples), `composeFont` (fonte padrão de escrita, JSON), `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
  * `notify` ("0" desliga as notificações), `group` ("0" desliga o agrupamento por conversa), `closeToTray` ("0" faz fechar a janela encerrar o app)
  * e `swipeRight`/`swipeLeft` (archive, trash, read, none). */
 export type Settings = Record<string, string>;
@@ -369,6 +369,8 @@ export const api = isTauri
       cancelSubscription: (id: number, method: "one-click" | "mailto") => invoke<void>("cancel_subscription", { id, method }),
       getAutostart: () => invoke<boolean>("get_autostart"),
       setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
+      takePendingMailto: () => invoke<string | null>("take_pending_mailto"),
+      openDefaultMailSettings: () => invoke<void>("open_default_mail_settings"),
       forwardAttachments: (id: number) => invoke<OutAttachment[]>("forward_attachments", { id }),
       send: (draft: Draft) => invoke<SendReport>("send_message", { draft }),
       removeAccount: (id: string) => invoke<void>("remove_account", { id }),

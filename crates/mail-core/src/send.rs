@@ -105,6 +105,58 @@ fn attachment_part(a: &OutAttachment, data: Vec<u8>) -> Result<SinglePart> {
     Ok(Attachment::new(crate::attachments::safe_name(&a.name)).body(data, ct))
 }
 
+/// Imagem que o editor embutiu no HTML (`<img src="data:image/...;base64,...">`), já decodificada.
+struct InlineImage {
+    cid: String,
+    mime: &'static str,
+    ext: &'static str,
+    data: Vec<u8>,
+}
+
+/// Tira do HTML as imagens `data:` e põe `cid:` no lugar: Outlook e Gmail não mostram `data:`, só a parte
+/// `multipart/related`. A mesma imagem repetida vira uma parte só. O que não é imagem válida fica como veio.
+fn extract_inline(html: &str) -> (String, Vec<InlineImage>) {
+    const MARK: &str = "src=\"data:image/";
+    let mut out = String::with_capacity(html.len());
+    let mut images: Vec<InlineImage> = Vec::new();
+    let mut rest = html;
+    while let Some(at) = rest.find(MARK) {
+        let value = &rest[at + MARK.len()..];
+        let Some(end) = value.find('"') else { break };
+        let image = value[..end].split_once(";base64,").and_then(|(kind, data)| {
+            let (mime, ext) = match kind {
+                "png" => ("image/png", "png"),
+                "jpeg" | "jpg" => ("image/jpeg", "jpg"),
+                "gif" => ("image/gif", "gif"),
+                "webp" => ("image/webp", "webp"),
+                _ => return None,
+            };
+            let clean: String = data.chars().filter(|c| !c.is_whitespace()).collect();
+            let data = base64::engine::general_purpose::STANDARD.decode(clean).ok()?;
+            (!data.is_empty()).then_some((mime, ext, data))
+        });
+        let Some((mime, ext, data)) = image else {
+            let keep = at + MARK.len();
+            out.push_str(&rest[..keep]);
+            rest = &rest[keep..];
+            continue;
+        };
+        let i = images.iter().position(|img| img.mime == mime && img.data == data).unwrap_or_else(|| {
+            // O `cid` sai do conteúdo: estável entre o envio e a cópia em Enviados, e único dentro da mensagem.
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            data.hash(&mut h);
+            images.push(InlineImage { cid: format!("img{}.{:016x}@posta", images.len() + 1, h.finish()), mime, ext, data });
+            images.len() - 1
+        });
+        out.push_str(&rest[..at]);
+        out.push_str("src=\"cid:");
+        out.push_str(&images[i].cid);
+        rest = &value[end..];
+    }
+    out.push_str(rest);
+    (out, images)
+}
+
 /// Monta a mensagem. Em resposta, In-Reply-To e References mantêm a conversa agrupada.
 pub fn build(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>) -> Result<Message> {
     build_with(acc, out, reply, false)
@@ -190,16 +242,37 @@ fn build_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto:
     if !bcc.is_empty() {
         b = b.mailbox(header::Bcc::from(bcc.into_iter().collect::<Mailboxes>()));
     }
-    let html = out.html.as_deref().filter(|h| !h.trim().is_empty());
+    let mut total = 0;
+    // Texto e HTML como alternativas; com imagens embutidas, o HTML vai num `related` junto com elas.
+    let rich = match out.html.as_deref().filter(|h| !h.trim().is_empty()) {
+        Some(h) => {
+            let (h, images) = extract_inline(h);
+            let alt = MultiPart::alternative().singlepart(SinglePart::plain(out.body.clone()));
+            if images.is_empty() {
+                Some(alt.singlepart(SinglePart::html(h)))
+            } else {
+                let mut related = MultiPart::related().singlepart(SinglePart::html(h));
+                for (n, img) in images.into_iter().enumerate() {
+                    total += img.data.len();
+                    let ct = header::ContentType::parse(img.mime).map_err(|_| Error::Invalid(format!("tipo inválido: {}", img.mime)))?;
+                    related = related.singlepart(Attachment::new_inline_with_name(img.cid, format!("image{:03}.{}", n + 1, img.ext)).body(img.data, ct));
+                }
+                Some(alt.multipart(related))
+            }
+        }
+        None => None,
+    };
+    if total > MAX_ATTACHMENTS_BYTES {
+        return Err(Error::Invalid("as imagens do texto passam de 25 MB no total".into()));
+    }
     if out.attachments.is_empty() {
-        return Ok(match html {
-            Some(h) => b.multipart(MultiPart::alternative_plain_html(out.body.clone(), h.to_string()))?,
+        return Ok(match rich {
+            Some(alt) => b.multipart(alt)?,
             None => b.header(header::ContentType::TEXT_PLAIN).body(out.body.clone())?,
         });
     }
-    let mut total = 0;
-    let mut multi = match html {
-        Some(h) => MultiPart::mixed().multipart(MultiPart::alternative_plain_html(out.body.clone(), h.to_string())),
+    let mut multi = match rich {
+        Some(alt) => MultiPart::mixed().multipart(alt),
         None => MultiPart::mixed().singlepart(SinglePart::plain(out.body.clone())),
     };
 
@@ -209,7 +282,7 @@ fn build_with(acc: &ImapAccount, out: &Outgoing, reply: Option<&ReplyRef>, auto:
             .map_err(|_| Error::Invalid(format!("anexo corrompido: {}", a.name)))?;
         total += data.len();
         if total > MAX_ATTACHMENTS_BYTES {
-            return Err(Error::Invalid("anexos passam de 25 MB no total".into()));
+            return Err(Error::Invalid("anexos e imagens do texto passam de 25 MB no total".into()));
         }
         multi = multi.singlepart(attachment_part(a, data)?);
     }
@@ -426,6 +499,46 @@ mod tests {
         let (_, data) = crate::attachments::extract(&raw, 1).unwrap();
         assert_eq!(data, [0, 1, 2, 255]);
         assert_eq!(parsed.body_text(0).unwrap().trim(), "Combinado, até amanhã.");
+    }
+
+    #[test]
+    fn imagem_embutida_vira_parte_cid() {
+        let png = base64::engine::general_purpose::STANDARD.encode([0x89, b'P', b'N', b'G', 1, 2, 3]);
+        let img = format!("<img src=\"data:image/png;base64,{png}\" width=\"40\">");
+        let mut o = out("ana@x.com");
+        // A mesma imagem duas vezes (assinatura e corpo) e uma `data:` que não é imagem aceita.
+        o.html = Some(format!("<div>Oi</div>{img}<div>--</div>{img}<img src=\"data:image/svg+xml;base64,AAAA\">"));
+        let raw = build(&acc(), &o, None).unwrap().formatted();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("multipart/alternative") && text.contains("multipart/related"), "{text}");
+        assert!(!text.contains("multipart/mixed"), "{text}");
+        assert_eq!(text.matches("Content-ID: <img1.").count(), 1, "{text}");
+        let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let html = parsed.body_html(0).unwrap();
+        assert_eq!(html.matches("src=\"cid:img1.").count(), 2, "{html}");
+        assert!(!html.contains("data:image/png"), "{html}");
+        assert!(html.contains("data:image/svg+xml;base64,AAAA"), "{html}");
+        assert_eq!(parsed.body_text(0).unwrap().trim(), "Combinado, até amanhã.");
+        // A imagem do corpo não aparece como anexo; com anexo de verdade, tudo vai dentro do mixed.
+        assert!(crate::attachments::list(&parsed, &html).is_empty());
+        o.attachments = vec![att("a.pdf", "application/pdf", b"%PDF")];
+        let raw = build(&acc(), &o, None).unwrap().formatted();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("multipart/mixed") && text.contains("multipart/related"), "{text}");
+        let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let html = parsed.body_html(0).unwrap();
+        let l = crate::attachments::list(&parsed, &html);
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert_eq!(l[0].name, "a.pdf");
+    }
+
+    #[test]
+    fn imagens_embutidas_contam_no_limite() {
+        let big = base64::engine::general_purpose::STANDARD.encode(vec![7u8; MAX_ATTACHMENTS_BYTES / 2 + 1]);
+        let mut o = out("ana@x.com");
+        o.html = Some(format!("<img src=\"data:image/png;base64,{big}\">"));
+        o.attachments = vec![att("b.bin", "", &vec![0u8; MAX_ATTACHMENTS_BYTES / 2 + 1])];
+        assert!(matches!(build(&acc(), &o, None), Err(Error::Invalid(_))));
     }
 
     #[test]
