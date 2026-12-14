@@ -3,9 +3,10 @@
 // (com confirmação se há texto). Ctrl/Cmd+Enter envia.
 // O corpo é o editor formatado (editor/RichEditor); `draft.html` é a fonte e `draft.body` o texto simples derivado.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowsIn, ArrowsOut, ChatTeardropText, Check, Clock, GearSix, Minus, File as FileIcon, Paperclip, PaperPlaneTilt, Signature as SignatureIcon, Trash, X } from "@phosphor-icons/react";
+import { ArrowsIn, ArrowsOut, ChatTeardropText, Check, Clock, GearSix, Microphone, Minus, File as FileIcon, Paperclip, PaperPlaneTilt, Signature as SignatureIcon, Trash, X } from "@phosphor-icons/react";
 import { aliasLines } from "./aliases";
-import { api, type Account, type Draft, type OutAttachment, type Settings } from "./api";
+import { api, isTauri, type Account, type Draft, type OutAttachment, type Settings } from "./api";
+import { dictate, DICTATION_KEY, DICTATION_TIP, dictationPlatform, forcedPlatform, isDictationShortcut, tooSoon, trackBodySelection } from "./dictation";
 import { fmtSize } from "./format";
 import { Recipients } from "./Recipients";
 import { htmlToText, nodeToText, outgoingHtml, QUOTE_CLASS, sanitizeHtml, SIGNATURE_CLASS, textToHtml } from "./richtext";
@@ -130,6 +131,17 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
   const fileRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const editor = useRef<RichEditorHandle>(null);
+  // Ditado do sistema (Windows/Android): lembra onde o cursor estava no corpo e evita ativar duas vezes seguidas.
+  const dictation = useRef({ platform: dictationPlatform(navigator.userAgent, isTauri, forcedPlatform()), range: null as Range | null, last: { at: 0 } }).current;
+  useEffect(() => { const root = editor.current?.root(); return root ? trackBodySelection(root, dictation) : undefined; }, [dictation]);
+  function dictar() {
+    const root = editor.current?.root();
+    if (!root || !dictation.platform || tooSoon(dictation.last, Date.now())) return;
+    dictate(root, dictation, dictation.platform, isTauri).then(
+      (r) => { if (r === "simulated") toast("Ditado simulado (modo de exemplo)."); },
+      (e: Error) => toast(e.message, "error"),
+    );
+  }
   const [sigId, setSigId] = useState(init.sig);
   const font = useMemo(() => parseComposeFont(settings.composeFont), [settings.composeFont]);
   const signatures = useMemo(() => parseSignatures(settings), [settings]);
@@ -293,7 +305,11 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (dictation.platform && isDictationShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        dictar();
+      } else if (e.key === "Escape") {
         // Lista de sugestões e painéis do editor tratam o próprio Esc; com as Configurações por cima (abertas pelo
         // "Gerenciar assinaturas…"), o Esc fecha só elas e a mensagem continua aqui.
         if (document.querySelector(".suggest-list, .pop:not([data-leaving]), .settings-page")) return;
@@ -392,6 +408,12 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
           onClick={() => fileRef.current?.click()}>
           <Paperclip size={16} weight="bold" />
         </button>
+        {dictation.platform && (
+          <button type="button" className="icon-btn" aria-label="Ditar" title={`${DICTATION_TIP[dictation.platform]} (${DICTATION_KEY})`}
+            onMouseDown={(e) => e.preventDefault()} onClick={dictar}>
+            <Microphone size={16} weight="bold" />
+          </button>
+        )}
         <TemplateMenu templates={templates} onPick={insertTemplate} />
         <SignatureMenu list={signaturesFor(signatures, draft.account)} current={sigId} onPick={applySignature} onManage={() => { setMinimized(true); setMaxed(false); onManageSignatures(); }} />
         <select className="imp-select" aria-label="Importância" title="Importância" value={draft.importance ?? "normal"}
