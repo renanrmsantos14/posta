@@ -2,6 +2,7 @@
 
 pub mod attachments;
 pub mod digest;
+pub mod eml_attach;
 pub mod folders;
 pub mod imap_sync;
 pub mod later;

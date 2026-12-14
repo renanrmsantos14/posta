@@ -98,6 +98,10 @@ fn recipients(to: &str) -> Result<Mailboxes> {
 }
 
 fn attachment_part(a: &OutAttachment, data: Vec<u8>) -> Result<SinglePart> {
+    // Mensagem anexada ("Encaminhar como anexo"): a RFC 2046 não admite base64 em message/rfc822.
+    if a.mime.trim().eq_ignore_ascii_case(crate::eml_attach::EML_MIME) {
+        return Ok(crate::eml_attach::part(&a.name, data));
+    }
     let mime = if a.mime.is_empty() { "application/octet-stream" } else { a.mime.as_str() };
     let ct = header::ContentType::parse(mime)
         .or_else(|_| header::ContentType::parse("application/octet-stream"))
