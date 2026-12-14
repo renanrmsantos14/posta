@@ -29,3 +29,4 @@ Uma linha por área: `- verificar-<area> | globs | o que verifica`. Um arquivo p
 - verificar-mail-core | crates/mail-core/**, apps/client/src-tauri/src/lib.rs, apps/client/src-tauri/src/main.rs, apps/client/src-tauri/src/diag.rs, scripts/test-imap.sh | núcleo de e-mail (pastas, mover, excluir, sync IMAP)
 - verificar-android | .github/workflows/android.yml, apps/client/src-tauri/gen/android/**, apps/client/src-tauri/Cargo.toml | build Android pelo GitHub Actions
 - verificar-ambiente-cloud | .claude/hooks/**, .claude/settings.json, scripts/cloud-setup.sh, package.json, pnpm-lock.yaml | preparo da VM das sessões cloud
+- verificar-ui-janelas | apps/client/src/popout.ts, apps/client/src/popout.css, apps/client/src/usePopout.ts, apps/client/src-tauri/src/windows.rs, apps/client/src-tauri/capabilities/popout.json, apps/client/src/shortcuts.ts, scripts/ui-janelas.cjs | mensagem e escrita em janela própria
