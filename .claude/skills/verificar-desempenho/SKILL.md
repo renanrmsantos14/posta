@@ -18,3 +18,7 @@ description: Verifica o desempenho do backend do RenanMail (store SQLite, sync I
    - IDLE até o banco: < 1 s;
    - reabrir banco migrado: < 500 ms.
 6. Passou quando: testes verdes, nenhuma meta estourada em mais de ~20% (o bench varia entre execuções; repita antes de concluir regressão) e o cargo check termina com `Finished`.
+
+## Ordenar por
+
+`cargo test -p mail-core custo_de_uma_pagina -- --nocapture` mede uma página de 100 em 30 mil mensagens por remetente, assunto e tamanho (sem índice, chave calculada na consulta: ~120 ms em debug) contra a ordem padrão no índice `messages_by_top` (~2 ms, tem de ficar abaixo de 50 ms). O teste `primeira_pagina_usa_o_indice_de_ordem_sem_ordenar` continua valendo: o caminho padrão não pode perder o índice. O tamanho das mensagens antigas é completado a 500 por sync (`fill_sizes` em imap_sync.rs, `messages_nosize` parcial).

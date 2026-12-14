@@ -244,6 +244,13 @@ kbd {
 .plain-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 6px 24px; list-style: none; font-size: var(--fs-list); }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 14px 4px; }
 .list-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.2 var(--sans); color: var(--strong); }
+.sort-btn {
+  display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; padding: 4px 6px; border: 0; border-radius: var(--r6);
+  background: transparent; color: var(--faint); font: 500 12px/1 var(--sans); cursor: pointer; transition: color 150ms ease, background-color 150ms ease;
+}
+.sort-btn:hover, .sort-btn:focus-visible { color: var(--strong); background: var(--selected); outline: 0; }
+.sort-btn[data-active] { color: var(--blue); }
+.sort-btn .sort-label { display: inline-flex; align-items: center; gap: 2px; }
 .focus-tabs { display: flex; flex: none; gap: 2px; }
 .focus-tabs [role="tab"] {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: var(--r6) var(--r6) 0 0;
@@ -1276,6 +1283,7 @@ button.scope-chip { cursor: pointer; }
 .ctx-item .ctx-label { flex: 1; }
 .ctx-item kbd { margin-left: 12px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .ctx-item svg { flex: none; }
+.ctx-item .ctx-pad { flex: none; width: 15px; height: 15px; }
 .ctx-item:hover:not(:disabled), .ctx-item:focus-visible, .ctx-item[aria-expanded="true"] { background: var(--selected); outline: 0; }
 .ctx-item:disabled { opacity: 0.45; cursor: default; }
 .ctx-item[data-danger] { color: var(--red); }
