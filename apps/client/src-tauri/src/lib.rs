@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
+mod default_mail;
 mod diag;
 #[cfg(windows)]
 mod notification_identity;
@@ -43,6 +44,8 @@ struct AppState {
     prefetching: Mutex<HashSet<String>>,
     /// Destino do último clique numa notificação, até a UI buscar (`take_pending_open`).
     pending_open: Mutex<Option<OpenTarget>>,
+    /// Link `mailto:` recebido do sistema, até a UI buscar (`take_pending_mailto`).
+    pending_mailto: Mutex<Option<String>>,
     /// Mensagens enviadas por mim cujo destinatário já foi buscado no servidor nesta execução (no máximo uma vez cada).
     own_to_fetched: Mutex<HashSet<i64>>,
     /// Contas sem Enviados que já tentaram descobrir as pastas de novo nesta execução.
@@ -102,6 +105,7 @@ impl AppState {
             hub: Hub::new(),
             prefetching: Mutex::new(HashSet::new()),
             pending_open: Mutex::new(None),
+            pending_mailto: Mutex::new(None),
             own_to_fetched: Mutex::new(HashSet::new()),
             rediscovered: Mutex::new(HashSet::new()),
         }
@@ -1867,7 +1871,12 @@ pub fn run() {
     let builder = tauri::Builder::default();
     // Precisa ser o primeiro plugin: uma segunda abertura só mostra a janela da instância que já roda.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        tray::show_main(app);
+        if let Some(url) = default_mail::from_args(args) {
+            default_mail::request(app, url);
+        }
+    }));
     builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
@@ -1896,6 +1905,12 @@ pub fn run() {
             #[cfg(desktop)]
             tray::init(app.handle());
             open_target::init(app.handle());
+            #[cfg(windows)]
+            default_mail::register();
+            // App fechado: o link clicado vem nos argumentos deste processo.
+            if let Some(url) = default_mail::from_args(std::env::args()) {
+                default_mail::request(app.handle(), url);
+            }
             oauth_app::install_refresher(app.handle());
             let st = app.state::<AppState>();
             for acc in st.accounts().unwrap_or_default() {
@@ -1989,6 +2004,8 @@ pub fn run() {
             set_setting,
             set_focused,
             open_target::take_pending_open,
+            default_mail::take_pending_mailto,
+            default_mail::open_default_mail_settings,
             queue_status,
             flush_queue,
             list_outbox,
