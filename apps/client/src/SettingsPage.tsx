@@ -71,6 +71,7 @@ const UNDO_OPTIONS = ["4", "10", "20", "30"];
 const SWIPE_OPTIONS: [string, string][] = [["archive", "Arquivar"], ["trash", "Excluir"], ["read", "Lida/não lida"], ["none", "Nada"]];
 /** Bandeja e iniciar com o sistema só existem no desktop. */
 const DESKTOP = !/Android/i.test(navigator.userAgent);
+const WINDOWS = /Windows/i.test(navigator.userAgent);
 const OFFLINE_OPTIONS = ["50", "200", "500", "1000"];
 
 export function SettingsPage({ initialSection, accounts, settings, onSetting, onRemoveAccount, onAddAccount, onAccountSaved, onClose, onUpdate, onApplyRules, onPreview, accentAdjusted }: Props) {
@@ -332,6 +333,13 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
                     <input type="checkbox" role="switch" className="switch" checked={!!autostart} disabled={autostart === null}
                       onChange={(e) => toggleAutostart(e.target.checked)} />
                   </label>
+                  {WINDOWS && (
+                    <Row title="Programa de email padrão" sub="Para os links de email abrirem no RenanMail, escolha-o na tela do Windows">
+                      <button type="button" className="btn" onClick={() => api.openDefaultMailSettings().catch((e) => toast(`Não consegui abrir as configurações do Windows: ${e}`, "error"))}>
+                        Abrir no Windows
+                      </button>
+                    </Row>
+                  )}
                 </>
               ) : (
                 <p className="settings-sub">Bandeja e início com o sistema valem só para o computador.</p>

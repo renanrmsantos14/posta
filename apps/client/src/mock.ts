@@ -555,6 +555,10 @@ export const mockApi = {
   async setAutostart(enabled: boolean): Promise<void> {
     autostart = enabled;
   },
+  async takePendingMailto(): Promise<string | null> {
+    return null;
+  },
+  async openDefaultMailSettings(): Promise<void> {},
   async requestNotifyPermission(): Promise<boolean> {
     return true;
   },

@@ -23,6 +23,9 @@ import { escapeHtml, htmlToText, outgoingHtml, QUOTE_CLASS, textToHtml } from ".
 import { defaultSignature, legacyAccount, parseSignatures, serializeSignatures, sigDefaultsKey, signatureBlock, SIGNATURES_KEY, type SigKind } from "./signatures";
 import { parseComposeFont } from "./editor/fonts";
 import { Toaster, toast } from "./toast";
+import { handleMailto } from "./HtmlBody";
+import { watchMailto } from "./mailtoWatch";
+import { parseMailto, type Mailto } from "./mailto";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
 import { FOLDERS, LOCAL_VIEWS, SHOWS_UNREAD, folderKey, folderTree, parseOpenMap, viewInfo, withStarred, type Dest, type FolderNode } from "./folders";
@@ -846,11 +849,26 @@ export default function App() {
     return { sig: sig?.id ?? "", block: sig ? signatureBlock(sig.html) : "" };
   };
 
-  function writeNew(to = "") {
+  function writeNew(to = "", extra: Partial<Mailto> = {}, source?: MessageDetail | null) {
     if (!accounts?.length) return setDialog(true);
-    const { sig, block } = signatureFor(accounts[0].id, "fresh");
-    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: bodyHtml(block), kind: "fresh", sig });
+    const account = accounts.find((a) => a.id === source?.account)?.id ?? accounts[0].id;
+    const from = source?.account === account ? replyFrom(source, account) : undefined;
+    const { sig, block } = signatureFor(account, "fresh");
+    openComposer({ title: "Nova mensagem", account, reply_to: null, to, cc: extra.cc, bcc: extra.bcc, subject: extra.subject ?? "", body: extra.body ?? "", html: (extra.body ? textToHtml(extra.body) : "") + bodyHtml(block), from, kind: "fresh", sig });
   }
+  function writeMailto(url: string, source?: MessageDetail | null) {
+    // Trocar o painel aberto perderia os anexos (o rascunho não os guarda).
+    if (compose) return toast("Envie ou feche a mensagem aberta para usar este link.", "info");
+    const m = parseMailto(url);
+    writeNew(m.to, m, source);
+  }
+  const mailtoRef = useRef(writeMailto);
+  mailtoRef.current = writeMailto;
+  // Sem dependências: `writeMailto` muda a cada render. No email aberto, sai da conta (e do alias) que o recebeu.
+  useEffect(() => handleMailto((url) => writeMailto(url, detail)));
+  // Link clicado fora do app: só busca depois de contas e preferências (assinatura e alias) chegarem.
+  const mailtoReady = accountsReady && prefsReady;
+  useEffect(() => (mailtoReady ? watchMailto((url) => mailtoRef.current(url)) : undefined), [mailtoReady]);
 
   function openDraft(d: StoredDraft) {
     if (!accounts?.length) return;
