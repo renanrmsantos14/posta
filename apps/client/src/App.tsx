@@ -866,6 +866,9 @@ export default function App() {
   mailtoRef.current = writeMailto;
   // Sem dependências: `writeMailto` muda a cada render. No email aberto, sai da conta (e do alias) que o recebeu.
   useEffect(() => handleMailto((url) => writeMailto(url, detail)));
+  // Link clicado fora do app: só busca depois de contas e preferências (assinatura e alias) chegarem.
+  const mailtoReady = accountsReady && prefsReady;
+  useEffect(() => (mailtoReady ? watchMailto((url) => mailtoRef.current(url)) : undefined), [mailtoReady]);
 
   function openDraft(d: StoredDraft) {
     if (!accounts?.length) return;
