@@ -1,0 +1,22 @@
+From: Painel Exemplo <relatorios@exemplo.com>
+To: renan@exemplo.com
+Subject: =?UTF-8?B?U2V1IHJlbGF0w7NyaW8gc2VtYW5hbCBjaGVnb3U=?=
+Date: Thu, 24 Dec 2026 17:39:00 -0300
+Message-ID: <04-newsletter-escuro@exemplo.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html><html><head><meta name=3D"color-scheme" content=3D"light dar=
+k"><meta name=3D"supported-color-schemes" content=3D"light dark"><style>:ro=
+ot{color-scheme:light dark}body{margin:0;background:#f5f7fa;color:#1d2430;f=
+ont-family:Arial,sans-serif}.card{background:#ffffff;max-width:560px;margin=
+:0 auto;padding:28px;border-radius:10px}.muted{color:#5b6678}
+@media (prefers-color-scheme: dark){body{background:#0f1115!important;color=
+:#e8ebf1!important}.card{background:#1b1f27!important}.muted{color:#9aa4b5!=
+important}a{color:#8ab4ff!important}}</style></head>
+<body><div class=3D"card"><h2>Seu relat=C3=B3rio semanal</h2><p>Foram <b>42=
+ tarefas conclu=C3=ADdas</b> nesta semana, 8 a mais que na anterior.</p><p =
+class=3D"muted">Este modelo se adapta ao tema claro ou escuro do leitor.</p=
+><p><a href=3D"https://app.exemplo.com/relatorio">Abrir relat=C3=B3rio comp=
+leto</a></p></div></body></html>
