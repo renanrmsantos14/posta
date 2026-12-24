@@ -557,7 +557,8 @@ export default function App() {
   onDelta.current = (d: MailDelta) => {
     if (showToday) refreshDigest();
     if (!roleOf(folderRef.current)) return;
-    lastDelta.current = Date.now();
+    // Delta da pré-busca não tem `mail-changed` junto: não pode fazer a tela ignorar o de outra origem.
+    if (!d.bodiesOnly) lastDelta.current = Date.now();
     applyDelta(d).catch(() => { lastDelta.current = 0; reload(listLen.current).catch(() => {}); });
   };
   useEffect(() => {
@@ -1903,13 +1904,17 @@ export default function App() {
   const threadKey = threaded ? `${detail!.account}:${detail!.thread_id}` : "";
   const bubbles = threaded && bubbleThreads.has(threadKey);
   const threadIds = thread.map((t) => t.id).join(",");
-  // Bolhas ligadas: carrega, uma de cada vez, o corpo das mensagens do fio que ainda não abriram. `api.open` marca
-  // como lida, então a lista e os contadores acompanham. Depende só dos ids: marcar lida não recomeça a carga.
+  // Bolhas ligadas: baixa numa passada os corpos que faltam no fio e depois carrega, uma de cada vez, as mensagens
+  // que ainda não abriram. `api.open` marca como lida, então a lista e os contadores acompanham. Depende só dos ids:
+  // marcar lida não recomeça a carga.
   // Trocar a mensagem aberta no mesmo fio zera `bodies`: recarrega (do cache de `detailOf`), sem olhar o `bodies` velho.
   useEffect(() => {
     if (!bubbles) return;
     let alive = true;
     void (async () => {
+      const pending = thread.map((t) => t.id).filter((id) => id !== selectedId && !detailCache.current.has(id));
+      // Falhou: cada bolha tenta o seu corpo no laço abaixo.
+      if (pending.length) await api.loadBodies(pending).catch(() => {});
       for (const t of thread) {
         if (!alive) return;
         if (t.id === selectedId) continue;

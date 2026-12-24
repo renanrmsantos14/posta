@@ -234,10 +234,11 @@ fn abrir_mensagem_com_anexo_grande_hoje_baixa_tudo() {
     }
     assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[1]).unwrap());
     let s = srv.lock().unwrap();
-    assert_eq!((s.count("SELECT"), s.count("UID FETCH")), (2, 2), "{:?}", s.log);
+    // A segunda abertura reaproveita a pasta selecionada.
+    assert_eq!((s.count("SELECT"), s.count("UID FETCH")), (1, 2), "{:?}", s.log);
     let asked: Vec<&str> = s.log.iter().map(String::as_str).filter(|c| !c.starts_with("LOGIN")).collect();
-    let tail = ["SELECT \"INBOX\"", "UID FETCH 1 (UID BODY.PEEK[])", "SELECT \"INBOX\"", "UID FETCH 2 (UID BODY.PEEK[])"];
-    assert_eq!(asked[asked.len() - 4..], tail, "{asked:?}");
+    let tail = ["SELECT \"INBOX\"", "UID FETCH 1 (UID BODY.PEEK[])", "UID FETCH 2 (UID BODY.PEEK[])"];
+    assert_eq!(asked[asked.len() - 3..], tail, "{asked:?}");
 }
 
 #[test]
@@ -446,7 +447,7 @@ fn as_demais_consultas_do_app_tambem_funcionam_na_caixa_de_verdade() {
     assert_eq!((r.mode, r.delta.inserted.len(), r.delta.changed.len(), r.delta.removed.len()), ("qresync", 1, 1, 1));
     live.logout();
     // Salvar anexo / .eml pede a mensagem inteira.
-    let raw = Live::once(&acc, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+    let raw = Live::once(&acc, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
     assert_eq!(raw, Some(mail(1, 0)));
     // Mover sem MOVE: lê o Message-ID por `HEADER.FIELDS`, copia e apaga; repetir não duplica.
     let hub = Hub::new();
@@ -456,4 +457,184 @@ fn as_demais_consultas_do_app_tambem_funcionam_na_caixa_de_verdade() {
     assert_eq!((count_in(&srv, "INBOX"), count_in(&srv, "Archive")), (2, 1));
     let s = srv.lock().unwrap();
     assert!(s.log.iter().any(|c| c.contains("HEADER.FIELDS (MESSAGE-ID)")), "{:?}", s.log);
+}
+
+/// Caixa com `n` mensagens grandes (sem corpo depois da sync) em cada pasta, já no banco. Contadores zerados.
+fn sem_corpo(folders: &[(&str, usize)]) -> (ImapAccount, Shared, Store, Vec<Vec<i64>>) {
+    let (acc, srv) = caixa(&[]);
+    {
+        let mut s = srv.lock().unwrap();
+        for (folder, n) in folders {
+            for _ in 0..*n {
+                let raw = mail(s.next_uid, 600);
+                s.add_raw(folder, raw);
+            }
+        }
+    }
+    let mut store = Store::open_in_memory().unwrap();
+    let ids: Vec<Vec<i64>> = folders
+        .iter()
+        .map(|(folder, _)| {
+            let mut ids = imap_sync::sync_mailbox(&acc, &mut store, folder, None).unwrap().delta.inserted;
+            ids.sort_unstable();
+            ids
+        })
+        .collect();
+    assert!(ids.iter().flatten().all(|id| !loaded(&store, *id)));
+    srv.lock().unwrap().reset_counters();
+    (acc, srv, store, ids)
+}
+
+fn loaded(store: &Store, id: i64) -> bool {
+    store.get(id).unwrap().unwrap().body_loaded
+}
+
+/// (`SELECT`, `UID FETCH`) que o servidor recebeu desde o último `reset_counters`.
+fn asked(srv: &Shared) -> (usize, usize) {
+    let s = srv.lock().unwrap();
+    (s.count("SELECT"), s.count("UID FETCH"))
+}
+
+#[test]
+fn aberturas_seguidas_na_mesma_pasta_fazem_um_select_so() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 3)]);
+    let hub = Hub::new();
+    for &id in &ids[0] {
+        assert!(imap_sync::load_body(&hub, &acc, &mut store, id).unwrap());
+    }
+    assert_eq!(asked(&srv), (1, 3));
+}
+
+#[test]
+fn trocar_de_pasta_faz_um_select_a_cada_troca() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2), ("Sent", 2)]);
+    let hub = Hub::new();
+    for id in [ids[0][0], ids[1][0], ids[0][1], ids[1][1]] {
+        assert!(imap_sync::load_body(&hub, &acc, &mut store, id).unwrap());
+    }
+    assert_eq!(asked(&srv), (4, 4));
+}
+
+#[test]
+fn uid_que_nao_vem_refaz_o_select_uma_vez_so() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2)]);
+    let hub = Hub::new();
+    assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[0][0]).unwrap());
+    srv.lock().unwrap().remove(2);
+    srv.lock().unwrap().reset_counters();
+    assert!(!imap_sync::load_body(&hub, &acc, &mut store, ids[0][1]).unwrap());
+    assert_eq!(asked(&srv), (1, 2), "um SELECT a mais e uma nova tentativa");
+    assert!(!loaded(&store, ids[0][1]));
+    // Pasta recém-selecionada: a ausência já é a resposta.
+    srv.lock().unwrap().reset_counters();
+    assert!(!imap_sync::load_body(&Hub::new(), &acc, &mut store, ids[0][1]).unwrap());
+    assert_eq!(asked(&srv), (1, 1));
+}
+
+#[test]
+fn sessao_derrubada_entre_duas_aberturas_reconecta_e_seleciona_de_novo() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2)]);
+    let hub = Hub::new();
+    assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[0][0]).unwrap());
+    srv.lock().unwrap().reset_counters();
+    srv.lock().unwrap().drop_on = Some("UID FETCH".into());
+    assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[0][1]).unwrap());
+    // O pedido que caiu e a repetição, já com a pasta selecionada na conexão nova.
+    assert_eq!(asked(&srv), (1, 2));
+}
+
+#[test]
+fn sync_manda_o_seu_select_e_o_corpo_seguinte_nao_repete() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 3)]);
+    let mut live = Live::open(&acc).unwrap();
+    assert!(imap_sync::load_body_on(&mut live, &acc, &mut store, ids[0][0]).unwrap());
+    imap_sync::sync_on(&mut live, &acc, &mut store, "INBOX", None).unwrap();
+    assert_eq!(srv.lock().unwrap().count("SELECT"), 2);
+    srv.lock().unwrap().reset_counters();
+    assert!(imap_sync::load_body_on(&mut live, &acc, &mut store, ids[0][1]).unwrap());
+    assert!(imap_sync::load_body_on(&mut live, &acc, &mut store, ids[0][2]).unwrap());
+    assert_eq!(asked(&srv), (0, 2));
+    live.logout();
+}
+
+#[test]
+fn outra_operacao_na_sessao_atualiza_a_pasta_lembrada() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2), ("Sent", 1)]);
+    let mut live = Live::open(&acc).unwrap();
+    assert!(imap_sync::load_body_on(&mut live, &acc, &mut store, ids[0][0]).unwrap());
+    imap_sync::set_flag_on(&mut live, "Sent", &[3], imap_sync::MsgFlag::Seen, true).unwrap();
+    srv.lock().unwrap().reset_counters();
+    assert!(imap_sync::load_body_on(&mut live, &acc, &mut store, ids[0][1]).unwrap());
+    assert_eq!(asked(&srv), (1, 1));
+    live.logout();
+}
+
+#[test]
+fn corpos_do_fio_vem_numa_consulta_por_pasta() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 5)]);
+    let done = imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &ids[0]).unwrap();
+    assert_eq!(done, ids[0]);
+    assert_eq!(asked(&srv), (1, 1));
+    assert!(ids[0].iter().all(|id| loaded(&store, *id)));
+    // Nada foi marcado como lido.
+    assert!(ids[0].iter().all(|id| !store.get(*id).unwrap().unwrap().summary.seen));
+    assert!(srv.lock().unwrap().msgs.iter().all(|m| !m.seen));
+}
+
+#[test]
+fn fio_grande_vai_em_lotes_de_dez() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 12)]);
+    assert_eq!(imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &ids[0]).unwrap().len(), 12);
+    assert_eq!(asked(&srv), (1, 2));
+}
+
+#[test]
+fn fio_em_duas_pastas_faz_um_select_em_cada() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 3), ("Sent", 2)]);
+    // Intercalados e com repetidos.
+    let all = [ids[0][0], ids[1][0], ids[0][1], ids[1][1], ids[0][2], ids[0][0]];
+    assert_eq!(imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &all).unwrap().len(), 5);
+    assert_eq!(asked(&srv), (2, 2));
+}
+
+#[test]
+fn nada_a_baixar_nao_toca_no_servidor() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2)]);
+    imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &ids[0]).unwrap();
+    srv.lock().unwrap().reset_counters();
+    let hub = Hub::new();
+    for list in [ids[0].as_slice(), &[], &[9999]] {
+        assert!(imap_sync::load_bodies(&hub, &acc, &mut store, list).unwrap().is_empty());
+    }
+    assert!(srv.lock().unwrap().log.is_empty(), "{:?}", srv.lock().unwrap().log);
+}
+
+#[test]
+fn apagada_no_servidor_no_meio_do_lote_nao_impede_as_outras() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 5)]);
+    srv.lock().unwrap().remove(3);
+    let mut all = ids[0].clone();
+    all.push(9999);
+    let done = imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &all).unwrap();
+    assert_eq!(done, [ids[0][0], ids[0][1], ids[0][3], ids[0][4]]);
+    assert!(!loaded(&store, ids[0][2]));
+    // Pasta recém-selecionada: não repete.
+    assert_eq!(asked(&srv), (1, 1));
+}
+
+#[test]
+fn erro_no_meio_dos_lotes_guarda_o_que_ja_veio() {
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 12), ("Sent", 1)]);
+    let all: Vec<i64> = ids.concat();
+    // Cai no `SELECT` da segunda pasta: o Hub reconecta e pede só o que faltou.
+    srv.lock().unwrap().drop_on = Some("SELECT \"SENT\"".into());
+    assert_eq!(imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &all).unwrap().len(), 13);
+    assert_eq!(asked(&srv), (3, 3));
+
+    // Sem volta: o erro sobe para quem chamou e o que veio da primeira pasta continua gravado.
+    let (acc, srv, mut store, ids) = sem_corpo(&[("INBOX", 2), ("Sent", 1)]);
+    srv.lock().unwrap().drop_always = Some("SELECT \"SENT\"".into());
+    let e = imap_sync::load_bodies(&Hub::new(), &acc, &mut store, &ids.concat()).unwrap_err();
+    assert!(e.is_network(), "{e}");
+    assert!(ids[0].iter().all(|id| loaded(&store, *id)) && !loaded(&store, ids[1][0]));
 }

@@ -4,7 +4,7 @@ use imap::Session;
 use mail_parser::{Charset, DecodeProblems, MessageParser, MessagePart, PartKind};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use imap_proto::NameAttribute;
 use crate::attachments;
 use crate::utf7;
 use crate::oauth::{Provider, XOauth2};
-use crate::folders::{is_system, new_name, pick, renamed, system_names, user_folders, with_children, Folder, Listed, Role};
+use crate::folders::{is_drafts, is_system, new_name, pick, renamed, system_names, user_folders, with_children, Folder, Listed, Role};
 use crate::session::{Hub, Kind, Live};
 use crate::store::{Delta, NewMessage, Store};
 use crate::Result;
@@ -197,7 +197,7 @@ fn idle_sliced(live: &mut Live, mailbox: &str, timeout: Duration, slice: Duratio
     if !live.idle {
         return Ok(IdleEnd::Unsupported);
     }
-    live.s.select(utf7::encode(mailbox))?;
+    live.select(mailbox)?;
     let deadline = Instant::now() + timeout;
     loop {
         if cancelled() {
@@ -382,7 +382,7 @@ fn vanished(s: &mut ImapSession) -> Vec<u32> {
 /// - nada disso: UIDNEXT e a janela recente (`RECENT_WINDOW` mensagens mais novas), sem varrer a pasta toda.
 pub fn sync_on(live: &mut Live, acc: &ImapAccount, store: &mut Store, mailbox: &str, keep: Option<usize>) -> Result<SyncReport> {
     live.s.take_all_unsolicited().for_each(drop);
-    let sel = live.s.select(utf7::encode(mailbox))?;
+    let sel = live.select(mailbox)?;
     let validity = sel.uid_validity.unwrap_or(0);
     let prev = store.sync_state(&acc.id, mailbox)?;
     store.set_uid_validity(&acc.id, mailbox, validity)?;
@@ -523,44 +523,183 @@ fn structure_attachments(bs: &imap_proto::types::BodyStructure) -> Vec<attachmen
     out
 }
 
-/// Baixa o corpo completo de `uids` (os que já estão no banco sem corpo) e grava. Devolve quantos gravou.
-fn fill_bodies(session: &mut ImapSession, acc: &ImapAccount, store: &mut Store, mailbox: &str, uids: &[u32]) -> Result<Vec<i64>> {
-    let mut done = Vec::new();
-    for chunk in uids.chunks(BODY_BATCH) {
-        let set = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-        for f in session.uid_fetch(&set, "(UID BODY.PEEK[])")?.iter() {
-            let (Some(uid), Some(raw)) = (f.uid, f.body()) else { continue };
-            let full = parse(uid, raw, false, false, 0, &acc.username);
-            if let Some(id) = store.set_body(&acc.id, mailbox, uid, &full)? {
-                done.push(id);
+/// Baixa o corpo completo de `uids` (sem repetidos, já no banco sem corpo) da pasta e grava, em lotes. Cada id
+/// gravado entra em `done` na hora, então uma queda no meio não perde a conta do que já ficou no banco.
+/// `retry`: faltando algum UID numa pasta já selecionada, seleciona de novo e pede outra vez. Sem ele (pré-busca),
+/// nada é repetido: só a pasta é esquecida, para o lote seguinte mandar `SELECT`.
+fn fill_bodies(live: &mut Live, acc: &ImapAccount, store: &mut Store, mailbox: &str, uids: &[u32], done: &mut Vec<i64>, retry: bool) -> Result<()> {
+    // Na ordem pedida (a pré-busca quer os mais novos primeiro); o que chega sai daqui e não é pedido de novo.
+    let mut pending = uids.to_vec();
+    let validity = store.uid_validity(&acc.id, mailbox)?;
+    live.read_in(mailbox, validity, |session| {
+        for chunk in pending.clone().chunks(BODY_BATCH) {
+            for f in session.uid_fetch(uid_set(chunk), "(UID BODY.PEEK[])")?.iter() {
+                let Some(raw) = f.body() else { continue };
+                let Some(at) = pending.iter().position(|&u| Some(u) == f.uid) else { continue };
+                let uid = pending.remove(at);
+                let full = parse(uid, raw, false, false, 0, &acc.username);
+                if let Some(id) = store.set_body(&acc.id, mailbox, uid, &full)? {
+                    done.push(id);
+                }
             }
+        }
+        Ok(((), !retry || pending.is_empty()))
+    })?;
+    if !retry && !pending.is_empty() {
+        live.forget_selected();
+    }
+    Ok(())
+}
+
+/// Corpos que faltam entre `ids`: por pasta, `uid -> id`. Ignora id inexistente, já baixado, repetido ou de outra conta.
+fn missing_bodies(acc: &ImapAccount, store: &Store, ids: &[i64]) -> Result<BTreeMap<String, BTreeMap<u32, i64>>> {
+    let mut boxes: BTreeMap<String, BTreeMap<u32, i64>> = BTreeMap::new();
+    for &id in ids {
+        if let Some((account, mailbox, uid)) = store.body_missing(id)? {
+            if account == acc.id {
+                boxes.entry(mailbox).or_default().insert(uid, id);
+            }
+        }
+    }
+    Ok(boxes)
+}
+
+fn fill_missing(live: &mut Live, acc: &ImapAccount, store: &mut Store, ids: &[i64], done: &mut Vec<i64>) -> Result<()> {
+    for (mailbox, by_uid) in missing_bodies(acc, store, ids)? {
+        let uids: Vec<u32> = by_uid.into_keys().collect();
+        fill_bodies(live, acc, store, &mailbox, &uids, done, true)?;
+    }
+    Ok(())
+}
+
+/// Corpo de uma mensagem que só tem o início no banco, buscado do servidor e gravado. `false`: já tinha corpo
+/// (ou a mensagem não existe mais).
+pub fn load_body_on(live: &mut Live, acc: &ImapAccount, store: &mut Store, id: i64) -> Result<bool> {
+    let mut done = Vec::new();
+    fill_missing(live, acc, store, &[id], &mut done)?;
+    Ok(!done.is_empty())
+}
+
+/// Como `load_body_on`, na sessão persistente da conta.
+pub fn load_body(hub: &Hub, acc: &ImapAccount, store: &mut Store, id: i64) -> Result<bool> {
+    Ok(!load_bodies(hub, acc, store, &[id])?.is_empty())
+}
+
+/// Baixa de uma vez os corpos que faltam entre `ids` (um fio), uma consulta por pasta e por lote, na sessão de
+/// leitura. A sessão é solta entre os lotes, para a abertura de outra mensagem não esperar o fio inteiro.
+/// Devolve os ids gravados. Sem nada a baixar, não toca na rede. Em erro, o que já foi gravado fica.
+pub fn load_bodies(hub: &Hub, acc: &ImapAccount, store: &mut Store, ids: &[i64]) -> Result<Vec<i64>> {
+    let mut done = Vec::new();
+    for by_uid in missing_bodies(acc, store, ids)?.into_values() {
+        let ids: Vec<i64> = by_uid.into_values().collect();
+        for batch in ids.chunks(BODY_BATCH) {
+            // `fill_missing` confere de novo: o que ganhou corpo enquanto esperava não é baixado outra vez.
+            hub.with_turn(acc, Kind::Read, |live| fill_missing(live, acc, store, batch, &mut done))?;
         }
     }
     Ok(done)
 }
 
-/// Corpo de uma mensagem que só tem o início no banco, buscado do servidor e gravado. `false`: já tinha corpo.
-pub fn load_body_on(live: &mut Live, acc: &ImapAccount, store: &mut Store, id: i64) -> Result<bool> {
-    let Some((account, mailbox, uid)) = store.body_missing(id)? else { return Ok(false) };
-    debug_assert_eq!(account, acc.id);
-    live.s.select(utf7::encode(&mailbox))?;
-    Ok(!fill_bodies(&mut live.s, acc, store, &mailbox, &[uid])?.is_empty())
-}
+/// Janelas da rodada de pré-busca: quantas das mensagens mais recentes de cada pasta devem ter corpo.
+const PREFETCH_FIRST: u32 = 20;
+const PREFETCH_INBOX: u32 = 200;
+const PREFETCH_FOLDER: u32 = 100;
 
-/// Como `load_body_on`, na sessão persistente da conta.
-pub fn load_body(hub: &Hub, acc: &ImapAccount, store: &mut Store, id: i64) -> Result<bool> {
-    hub.with(acc, Kind::Read, |live| load_body_on(live, acc, store, id))
-}
+/// Pasta e `(id, uid)` das mensagens de um lote; `None` quando não há o que baixar.
+type PrefetchBatch = Option<(String, Vec<(i64, u32)>)>;
 
-/// Baixa em segundo plano o corpo das `limit` mensagens mais recentes da pasta que ainda não o têm,
-/// para abrirem sem rede. Devolve os ids atualizados.
-pub fn prefetch_bodies_on(live: &mut Live, acc: &ImapAccount, store: &mut Store, mailbox: &str, limit: u32) -> Result<Vec<i64>> {
-    let uids = store.uids_without_body(&acc.id, mailbox, limit)?;
-    if uids.is_empty() {
-        return Ok(Vec::new());
+/// O próximo lote da pré-busca, sempre reavaliado do topo. Ordem: as mais novas
+/// da Entrada, a pasta em foco, o resto da Entrada, Enviados e as demais pastas (a de mensagem mais recente
+/// primeiro). Lixeira, Spam e Rascunhos nunca entram.
+fn next_prefetch(
+    store: &Store,
+    account: &str,
+    focus: Option<&str>,
+    tried: &HashSet<i64>,
+    skipped: &HashSet<String>,
+) -> Result<PrefetchBatch> {
+    let trash = store.folder_name(account, Role::Trash)?;
+    let junk = store.folder_name(account, Role::Junk)?;
+    let sent = store.folder_name(account, Role::Sent)?;
+    let batch = |mailbox: &str, window: u32| -> Result<PrefetchBatch> {
+        let out = skipped.contains(mailbox) || is_drafts(mailbox) || [&trash, &junk].iter().any(|f| f.as_deref() == Some(mailbox));
+        if out {
+            return Ok(None);
+        }
+        let mut msgs = store.missing_in_window(account, mailbox, window)?;
+        msgs.retain(|(id, _)| !tried.contains(id));
+        msgs.truncate(BODY_BATCH);
+        Ok((!msgs.is_empty()).then(|| (mailbox.to_string(), msgs)))
+    };
+    let first = [
+        Some(("INBOX", PREFETCH_FIRST)),
+        focus.map(|f| (f, PREFETCH_FOLDER)),
+        Some(("INBOX", PREFETCH_INBOX)),
+        sent.as_deref().map(|s| (s, PREFETCH_FOLDER)),
+    ];
+    for (mailbox, window) in first.into_iter().flatten() {
+        if let Some(found) = batch(mailbox, window)? {
+            return Ok(Some(found));
+        }
     }
-    live.s.select(utf7::encode(mailbox))?;
-    fill_bodies(&mut live.s, acc, store, mailbox, &uids)
+    for mailbox in store.boxes_by_recency(account)? {
+        // A Entrada e os Enviados já tiveram a sua janela acima.
+        if mailbox == "INBOX" || sent.as_deref() == Some(&mailbox) {
+            continue;
+        }
+        if let Some(found) = batch(&mailbox, PREFETCH_FOLDER)? {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// Rodada de pré-busca de corpos da conta, um lote por vez na sessão de comandos, que é solta entre os lotes para a
+/// sync e as ações (marcar, mover) entrarem. `focus` é a pasta em que a pessoa entrou por último, consultada a cada
+/// lote; `on_batch` recebe a pasta e os ids que ganharam corpo. Termina quando nenhuma janela tem o que baixar ou no
+/// primeiro erro de rede. Pasta que o servidor recusa fica de fora desta rodada e o erro volta no fim.
+pub fn prefetch_round(
+    hub: &Hub,
+    acc: &ImapAccount,
+    store: &mut Store,
+    focus: impl Fn() -> Option<String>,
+    mut on_batch: impl FnMut(&str, &[i64]),
+) -> Result<()> {
+    // Cada mensagem é pedida no máximo uma vez: a que o servidor não devolve (apagada) não prende a rodada.
+    let mut tried = HashSet::new();
+    let mut skipped = HashSet::new();
+    let mut refused = None;
+    // Sem nada a baixar, não abre conexão.
+    if next_prefetch(store, &acc.id, focus().as_deref(), &tried, &skipped)?.is_none() {
+        return Ok(());
+    }
+    loop {
+        let mut done = Vec::new();
+        let mut asked = None;
+        let result = hub.with_turn(acc, Kind::Cmd, |live| {
+            // Escolhe já com a sessão na mão: o que a sync acabou de gravar passa na frente.
+            let Some((mailbox, msgs)) = next_prefetch(store, &acc.id, focus().as_deref(), &tried, &skipped)? else {
+                return Ok(());
+            };
+            let (ids, uids): (Vec<i64>, Vec<u32>) = msgs.into_iter().unzip();
+            asked = Some((mailbox.clone(), ids));
+            fill_bodies(live, acc, store, &mailbox, &uids, &mut done, false)
+        });
+        if let Some((mailbox, _)) = asked.as_ref().filter(|_| !done.is_empty()) {
+            on_batch(mailbox, &done);
+        }
+        match (result, asked) {
+            (Ok(()), Some((_, ids))) => tried.extend(ids),
+            (Ok(()), None) => break,
+            (Err(e), Some((mailbox, _))) if !e.is_network() => {
+                skipped.insert(mailbox);
+                refused.get_or_insert(e);
+            }
+            // Rede caiu, ou nem deu para entrar na conta: a próxima rodada continua daqui.
+            (Err(e), _) => return Err(e),
+        }
+    }
+    refused.map_or(Ok(()), Err)
 }
 
 /// Busca no servidor (IMAP SEARCH) na pasta. Mensagens que ainda não estão no banco local são baixadas,
@@ -760,7 +899,7 @@ pub fn move_messages_on(live: &mut Live, from: &str, uids: &[u32], to: &str) -> 
         return Ok(());
     }
     let (has_move, uidplus) = (live.has_move, live.uidplus);
-    live.s.select(utf7::encode(from))?;
+    live.select(from)?;
     let here = present(&mut live.s, uids)?;
     if here.is_empty() {
         return Ok(());
@@ -779,7 +918,7 @@ pub fn move_messages_on(live: &mut Live, from: &str, uids: &[u32], to: &str) -> 
     }
     // Sem MOVE: a cópia pode ter ido numa tentativa anterior que caiu antes do EXPUNGE.
     let mut to_copy: Vec<u32> = Vec::new();
-    live.s.select(utf7::encode(to))?;
+    live.select(to)?;
     for (uid, id) in &here {
         let known = match id {
             Some(id) => !live.s.uid_search(format!("HEADER Message-ID \"{}\"", id.replace(['\\', '"'], "")))?.is_empty(),
@@ -789,7 +928,7 @@ pub fn move_messages_on(live: &mut Live, from: &str, uids: &[u32], to: &str) -> 
             to_copy.push(*uid);
         }
     }
-    live.s.select(utf7::encode(from))?;
+    live.select(from)?;
     if !to_copy.is_empty() {
         live.s.uid_copy(uid_set(&to_copy), utf7::encode(to))?;
     }
@@ -804,12 +943,12 @@ pub fn copy_messages_on(live: &mut Live, from: &str, uids: &[u32], to: &str) -> 
     if uids.is_empty() || from == to {
         return Ok(());
     }
-    live.s.select(utf7::encode(from))?;
+    live.select(from)?;
     let here = present(&mut live.s, uids)?;
     if here.is_empty() {
         return Ok(());
     }
-    live.s.select(utf7::encode(to))?;
+    live.select(to)?;
     let mut to_copy: Vec<u32> = Vec::new();
     for (uid, id) in &here {
         let known = match id {
@@ -821,7 +960,7 @@ pub fn copy_messages_on(live: &mut Live, from: &str, uids: &[u32], to: &str) -> 
         }
     }
     if !to_copy.is_empty() {
-        live.s.select(utf7::encode(from))?;
+        live.select(from)?;
         live.s.uid_copy(uid_set(&to_copy), utf7::encode(to))?;
     }
     Ok(())
@@ -842,7 +981,7 @@ pub fn delete_forever_on(live: &mut Live, mailbox: &str, uids: &[u32]) -> Result
         return Ok(());
     }
     let uidplus = live.uidplus;
-    live.s.select(utf7::encode(mailbox))?;
+    live.select(mailbox)?;
     let left: Vec<u32> = present(&mut live.s, uids)?.into_iter().map(|(u, _)| u).collect();
     if left.is_empty() {
         return Ok(());
@@ -876,7 +1015,7 @@ pub fn set_flag_on(live: &mut Live, mailbox: &str, uids: &[u32], flag: MsgFlag, 
         MsgFlag::Seen => "\\Seen",
         MsgFlag::Flagged => "\\Flagged",
     };
-    live.s.select(utf7::encode(mailbox))?;
+    live.select(mailbox)?;
     live.s.uid_store(uid_set(uids), format!("{}FLAGS.SILENT ({name})", if on { "+" } else { "-" }))?;
     Ok(())
 }
@@ -888,29 +1027,32 @@ pub fn set_seen(acc: &ImapAccount, mailbox: &str, uid: u32, seen: bool) -> Resul
 
 /// Primeiro endereço do cabeçalho To de uma mensagem, buscado só pelo cabeçalho.
 pub fn fetch_to(acc: &ImapAccount, mailbox: &str, uid: u32) -> Result<Option<String>> {
-    Live::once(acc, |l| fetch_to_on(l, mailbox, uid))
+    Live::once(acc, |l| fetch_to_on(l, mailbox, None, uid))
 }
 
-/// `fetch_to` numa sessão já aberta.
-pub fn fetch_to_on(live: &mut Live, mailbox: &str, uid: u32) -> Result<Option<String>> {
-    live.s.select(utf7::encode(mailbox))?;
-    let fetches = live.s.uid_fetch(uid.to_string(), "BODY.PEEK[HEADER.FIELDS (TO)]")?;
-    Ok(fetches.iter().find_map(|f| f.header()).and_then(|h| {
-        let msg = MessageParser::default().parse(h)?;
-        first_to(&msg)
-    }))
+/// `fetch_to` numa sessão já aberta. `validity`: a `UIDVALIDITY` da pasta no banco, se houver.
+pub fn fetch_to_on(live: &mut Live, mailbox: &str, validity: Option<u32>, uid: u32) -> Result<Option<String>> {
+    live.read_in(mailbox, validity, |s| {
+        let fetches = s.uid_fetch(uid.to_string(), "BODY.PEEK[HEADER.FIELDS (TO)]")?;
+        let header = fetches.iter().find_map(|f| f.header());
+        let to = header.and_then(|h| first_to(&MessageParser::default().parse(h)?));
+        Ok((to, header.is_some()))
+    })
 }
 
 /// Mensagem completa (para extrair um anexo sob demanda).
 pub fn fetch_raw(acc: &ImapAccount, mailbox: &str, uid: u32) -> Result<Option<Vec<u8>>> {
-    Live::once(acc, |l| fetch_raw_on(l, mailbox, uid))
+    Live::once(acc, |l| fetch_raw_on(l, mailbox, None, uid))
 }
 
-/// `fetch_raw` numa sessão já aberta.
-pub fn fetch_raw_on(live: &mut Live, mailbox: &str, uid: u32) -> Result<Option<Vec<u8>>> {
-    live.s.select(utf7::encode(mailbox))?;
-    let fetches = live.s.uid_fetch(uid.to_string(), "BODY.PEEK[]")?;
-    Ok(fetches.iter().find_map(|f| f.body().map(<[u8]>::to_vec)))
+/// `fetch_raw` numa sessão já aberta. `validity`: a `UIDVALIDITY` da pasta no banco, se houver.
+pub fn fetch_raw_on(live: &mut Live, mailbox: &str, validity: Option<u32>, uid: u32) -> Result<Option<Vec<u8>>> {
+    live.read_in(mailbox, validity, |s| {
+        let fetches = s.uid_fetch(uid.to_string(), "BODY.PEEK[]")?;
+        let raw = fetches.iter().find_map(|f| f.body().map(<[u8]>::to_vec));
+        let found = raw.is_some();
+        Ok((raw, found))
+    })
 }
 
 /// Testa as credenciais sem sincronizar nada.

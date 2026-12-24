@@ -179,7 +179,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0007;
+const SCHEMA_REV: i32 = 0x5054_0008;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -727,7 +727,8 @@ impl Store {
              CREATE INDEX IF NOT EXISTS messages_by_subject ON messages (account, subject_key) WHERE subject_key <> '';
              CREATE INDEX IF NOT EXISTS messages_by_top ON messages (account, mailbox, pinned DESC, visible_date DESC, id DESC);
              CREATE INDEX IF NOT EXISTS messages_unread ON messages (account, mailbox, snooze_until) WHERE seen = 0;
-             CREATE INDEX IF NOT EXISTS messages_starred ON messages (date DESC, id DESC) WHERE flagged = 1;",
+             CREATE INDEX IF NOT EXISTS messages_starred ON messages (date DESC, id DESC) WHERE flagged = 1;
+             CREATE INDEX IF NOT EXISTS messages_by_body ON messages (account, mailbox, date DESC, id DESC, body_loaded, uid);",
         )?;
         let refs_empty: bool = self.conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM msg_refs)", [], |r| r.get(0))?;
         if refs_empty {
@@ -1047,13 +1048,30 @@ impl Store {
             .optional()?)
     }
 
-    /// UIDs das `limit` mensagens mais recentes da pasta ainda sem corpo, para baixar em segundo plano.
-    pub fn uids_without_body(&self, account: &str, mailbox: &str, limit: u32) -> Result<Vec<u32>> {
+    /// Entre as `window` mensagens mais recentes da pasta, as que estão sem corpo, como `(id, uid)`, da mais nova à
+    /// mais antiga. O que está além da janela não entra, mesmo depois de ela inteira ter corpo.
+    pub fn missing_in_window(&self, account: &str, mailbox: &str, window: u32) -> Result<Vec<(i64, u32)>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT uid FROM messages WHERE account = ?1 AND mailbox = ?2 AND body_loaded = 0
-             ORDER BY date DESC, id DESC LIMIT ?3",
+            "SELECT id, uid FROM (
+               SELECT id, uid, date, body_loaded FROM messages WHERE account = ?1 AND mailbox = ?2
+               ORDER BY date DESC, id DESC LIMIT ?3)
+             WHERE body_loaded = 0 ORDER BY date DESC, id DESC",
         )?;
-        let rows = st.query_map(params![account, mailbox, limit], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let rows = st.query_map(params![account, mailbox, window], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Pastas da conta com mensagens no banco, da que tem a mensagem mais recente para a mais antiga.
+    pub fn boxes_by_recency(&self, account: &str) -> Result<Vec<String>> {
+        // Varredura "solta" no índice `messages_by_box`: O(pastas), não O(mensagens).
+        let mut st = self.conn.prepare_cached(
+            "WITH RECURSIVE b(x) AS (
+               SELECT MIN(mailbox) FROM messages WHERE account = ?1
+               UNION ALL SELECT (SELECT MIN(mailbox) FROM messages WHERE account = ?1 AND mailbox > b.x) FROM b WHERE x IS NOT NULL)
+             SELECT x FROM b WHERE x IS NOT NULL
+             ORDER BY (SELECT MAX(date) FROM messages WHERE account = ?1 AND mailbox = b.x) DESC, x",
+        )?;
+        let rows = st.query_map(params![account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
@@ -2582,6 +2600,28 @@ mod tests {
     }
 
     #[test]
+    fn consultas_da_pre_busca_nao_leem_o_corpo() {
+        let s = Store::open_in_memory().unwrap();
+        let plan = |q: &str| -> String {
+            let mut st = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {q}")).unwrap();
+            let rows: Vec<String> = st.query_map([], |r| r.get(3)).unwrap().collect::<rusqlite::Result<_>>().unwrap();
+            rows.join(" | ")
+        };
+        // As consultas de `missing_in_window` e `boxes_by_recency`: só índice, sem visitar a linha (e o corpo dela).
+        let window = plan(
+            "SELECT id, uid FROM (SELECT id, uid, date, body_loaded FROM messages WHERE account = 'a' AND mailbox = 'INBOX'
+             ORDER BY date DESC, id DESC LIMIT 200) WHERE body_loaded = 0 ORDER BY date DESC, id DESC",
+        );
+        assert!(window.contains("COVERING INDEX messages_by_body"), "{window}");
+        let boxes = plan(
+            "WITH RECURSIVE b(x) AS (SELECT MIN(mailbox) FROM messages WHERE account = 'a'
+             UNION ALL SELECT (SELECT MIN(mailbox) FROM messages WHERE account = 'a' AND mailbox > b.x) FROM b WHERE x IS NOT NULL)
+             SELECT x FROM b WHERE x IS NOT NULL ORDER BY (SELECT MAX(date) FROM messages WHERE account = 'a' AND mailbox = b.x) DESC, x",
+        );
+        assert!(boxes.contains("COVERING INDEX") && !boxes.contains("USING INDEX"), "{boxes}");
+    }
+
+    #[test]
     fn corpo_que_chega_depois_entra_na_busca_e_nao_vira_duplicata() {
         let mut s = Store::open_in_memory().unwrap();
         let mut m = msg(1, "Proposta", "prévia curta", 10);
@@ -2590,7 +2630,7 @@ mod tests {
         assert!(!s.get(ids[0]).unwrap().unwrap().body_loaded);
         assert!(s.search("zumbaia", 10).unwrap().is_empty());
         assert_eq!(s.body_missing(ids[0]).unwrap(), Some(("a".into(), "INBOX".into(), 1)));
-        assert_eq!(s.uids_without_body("a", "INBOX", 10).unwrap(), vec![1]);
+        assert_eq!(s.missing_in_window("a", "INBOX", 10).unwrap(), vec![(ids[0], 1)]);
 
         let full = msg(1, "Proposta", "texto completo com zumbaia no meio", 10);
         assert_eq!(s.set_body("a", "INBOX", 1, &full).unwrap(), Some(ids[0]));
@@ -2599,7 +2639,7 @@ mod tests {
         assert_eq!(s.search("zumbai", 10).unwrap().len(), 1, "prefixo no FTS");
         assert_eq!(s.search("proposta", 10).unwrap().len(), 1);
         assert_eq!(s.body_missing(ids[0]).unwrap(), None);
-        assert!(s.uids_without_body("a", "INBOX", 10).unwrap().is_empty());
+        assert!(s.missing_in_window("a", "INBOX", 10).unwrap().is_empty());
         // Mensagem que sumiu do banco no meio do caminho: nada a gravar.
         assert_eq!(s.set_body("a", "INBOX", 99, &full).unwrap(), None);
     }

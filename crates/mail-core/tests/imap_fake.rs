@@ -9,6 +9,8 @@ mod common;
 mod mailbox;
 #[path = "mailbox/tests.rs"]
 mod caixa_real;
+#[path = "mailbox/prefetch.rs"]
+mod pre_busca;
 
 use mail_core::{imap_sync, Hub, ImapAccount, Kind, Live, Security, Store};
 use std::io::{BufRead, BufReader, Write};
@@ -37,11 +39,15 @@ struct Server {
     log: Vec<String>,
     /// Derruba a conexão, sem responder, quando chegar um comando que comece com isto (uma vez).
     drop_on: Option<String>,
+    /// Como `drop_on`, mas em todas as vezes (servidor que não volta).
+    drop_always: Option<String>,
     /// Imita o Greenmail: sem espaço entre `BODY[]<0>` e o literal.
     no_space: bool,
     conns: usize,
     /// Responde o `UID FETCH` calculando a partir dos bytes da mensagem, em vez de casar a consulta por texto.
     real: bool,
+    /// Espera antes de cada resposta (servidor lento).
+    delay: std::time::Duration,
     /// Bytes de literal (`BODY[...]`) enviados por UID desde o último `reset_counters`.
     literals: std::collections::HashMap<u32, u64>,
 }
@@ -118,9 +124,11 @@ fn start(caps: &str) -> (ImapAccount, Shared, Arc<AtomicUsize>) {
         others: Default::default(),
         log: Vec::new(),
         drop_on: None,
+        drop_always: None,
         no_space: false,
         conns: 0,
         real: false,
+        delay: Default::default(),
         literals: Default::default(),
     }));
     let count = Arc::new(AtomicUsize::new(0));
@@ -187,6 +195,10 @@ fn serve(conn: TcpStream, srv: Shared) {
         s.log.push(cmd.to_string());
         if s.drop_on.as_deref().is_some_and(|p| up.starts_with(p)) {
             s.drop_on = None;
+            conn.shutdown(Shutdown::Both).ok();
+            return;
+        }
+        if s.drop_always.as_deref().is_some_and(|p| up.starts_with(p)) {
             conn.shutdown(Shutdown::Both).ok();
             return;
         }
@@ -347,7 +359,9 @@ fn serve(conn: TcpStream, srv: Shared) {
             "OK done"
         };
         // Sem a trava, um cliente lento para ler não segura as outras conexões.
+        let delay = s.delay;
         drop(s);
+        std::thread::sleep(delay);
         out.write_all(resp.as_bytes()).unwrap();
         out.write_all(&bin).unwrap();
         out.write_all(format!("{tag} {tail}\r\n").as_bytes()).unwrap();
@@ -548,25 +562,6 @@ fn janela_menor_que_a_pasta_amplia_baixando_so_o_que_falta() {
 }
 
 #[test]
-fn prefetch_baixa_os_corpos_que_faltam() {
-    let (acc, srv, _) = start("IDLE");
-    {
-        let mut s = srv.lock().unwrap();
-        for _ in 0..4 {
-            s.add(600);
-        }
-    }
-    let mut store = Store::open_in_memory().unwrap();
-    let mut live = Live::open(&acc).unwrap();
-    imap_sync::sync_on(&mut live, &acc, &mut store, "INBOX", None).unwrap();
-    assert_eq!(store.uids_without_body(&acc.id, "INBOX", 10).unwrap().len(), 4);
-    let done = imap_sync::prefetch_bodies_on(&mut live, &acc, &mut store, "INBOX", 3).unwrap();
-    assert_eq!(done.len(), 3);
-    assert_eq!(store.uids_without_body(&acc.id, "INBOX", 10).unwrap().len(), 1);
-    live.logout();
-}
-
-#[test]
 fn hub_reconecta_quando_a_conexao_cai() {
     let (acc, srv, count) = start("IDLE CONDSTORE ENABLE");
     srv.lock().unwrap().add(0);
@@ -607,7 +602,7 @@ fn operacoes_concorrentes_dividem_a_mesma_sessao_sem_se_misturar() {
             sc.spawn(move || {
                 for _ in 0..5 {
                     if i % 2 == 0 {
-                        let raw = hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+                        let raw = hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
                         assert!(raw.is_some_and(|r| !r.is_empty()));
                     } else {
                         hub.with(acc, Kind::Cmd, |l| imap_sync::set_flag_on(l, "INBOX", &[2], imap_sync::MsgFlag::Seen, true)).unwrap();
@@ -685,7 +680,7 @@ fn abrir_corpo_nao_espera_o_sync_que_segura_a_sessao_de_comandos() {
         assert!(store.get(id).unwrap().unwrap().body_loaded);
         // Controle: na mesma sessão Cmd o pedido ficaria preso até o sync soltar.
         let t = Instant::now();
-        hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+        hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
         assert!(t.elapsed() > Duration::from_millis(500), "o controle deveria esperar");
     });
     assert!(hub.is_open(&acc.id, Kind::Read));
@@ -697,8 +692,8 @@ fn drop_account_encerra_o_idle_e_as_sessoes() {
     let (acc, srv, _) = start("IDLE");
     srv.lock().unwrap().add(0);
     let hub = Hub::new();
-    hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
-    hub.with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+    hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
+    hub.with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
     std::thread::scope(|sc| {
         let idle = sc.spawn(|| hub.idle(&acc, "INBOX", Duration::from_secs(60)));
         while !cmds(&srv).iter().any(|c| c.eq_ignore_ascii_case("IDLE")) {
