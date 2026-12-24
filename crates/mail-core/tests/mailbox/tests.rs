@@ -110,9 +110,9 @@ fn estrutura_das_fixtures_da_a_lista_de_anexos_esperada() {
         match &name[..2] {
             "10" => vec![("invite.ics", "application/ics", 648)],
             "12" => vec![("original.eml", "message/rfc822", 364)],
-            "15" => vec![("smime.p7s", "application/pkcs7-signature", 4202)],
             "23" => vec![("winmail.dat", "application/ms-tnef", 7014)],
-            // Sem anexo na estrutura: texto sem disposição (11, 16) e imagens `inline` (05, 07, 08, 09, 22).
+            // Sem anexo na estrutura: texto sem disposição (11, 16), imagens `inline` (05, 07, 08, 09, 22) e a
+            // assinatura de `multipart/signed` (15), que é parte técnica.
             _ => Vec::new(),
         }
     };
