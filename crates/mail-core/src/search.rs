@@ -37,7 +37,7 @@ impl Ymd {
     }
 }
 
-fn days_in_month(y: i64, m: i64) -> i64 {
+pub(crate) fn days_in_month(y: i64, m: i64) -> i64 {
     match m {
         2 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
         2 => 28,
@@ -351,7 +351,7 @@ mod tests {
         NewMessage {
             uid, from_name: from.into(), from_addr: format!("{}@x.com", from.to_lowercase()), subject: subject.into(), date,
             body_text: "corpo do translado".into(), body_html: String::new(),
-            attachments: if att { vec![crate::Attachment { name: "a.pdf".into(), mime: "application/pdf".into(), size: 1, index: 1 }] } else { vec![] },
+            attachments: if att { vec![crate::Attachment { name: "a.pdf".into(), mime: "application/pdf".into(), size: 1, index: 1, part: None }] } else { vec![] },
             seen, message_id: format!("{uid}@x"), refs: String::new(), reply_addr: String::new(), flagged: false,
             to_addrs: "eu@y.com".into(), cc_addrs: String::new(), ..Default::default()
         }
