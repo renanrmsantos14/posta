@@ -1,6 +1,14 @@
 //! Testes da sync contra um servidor IMAP falso (em processo), para exercitar o que o Greenmail não anuncia:
 //! CONDSTORE, QRESYNC e a degradação para UIDNEXT, além de queda de conexão e reconexão do `Hub`.
 //! Rodam sempre, sem Docker.
+//!
+//! Dois modos para o `UID FETCH`: o roteiro por texto (padrão) e a caixa de verdade (`real`), que calcula
+//! estrutura, tamanhos e seções a partir da mensagem crua (`mailbox/mod.rs`; testes em `mailbox/tests.rs`).
+
+mod common;
+mod mailbox;
+#[path = "mailbox/tests.rs"]
+mod caixa_real;
 
 use mail_core::{imap_sync, Hub, ImapAccount, Kind, Live, Security, Store};
 use std::io::{BufRead, BufReader, Write};
@@ -32,6 +40,10 @@ struct Server {
     /// Imita o Greenmail: sem espaço entre `BODY[]<0>` e o literal.
     no_space: bool,
     conns: usize,
+    /// Responde o `UID FETCH` calculando a partir dos bytes da mensagem, em vez de casar a consulta por texto.
+    real: bool,
+    /// Bytes de literal (`BODY[...]`) enviados por UID desde o último `reset_counters`.
+    literals: std::collections::HashMap<u32, u64>,
 }
 
 type Shared = Arc<Mutex<Server>>;
@@ -48,11 +60,32 @@ fn mail(n: u32, extra: usize) -> Vec<u8> {
 
 impl Server {
     fn add(&mut self, extra: usize) -> u32 {
+        self.add_raw("INBOX", mail(self.next_uid, extra))
+    }
+    /// Põe na pasta uma mensagem crua. Devolve o UID.
+    fn add_raw(&mut self, folder: &str, raw: Vec<u8>) -> u32 {
         let uid = self.next_uid;
         self.next_uid += 1;
         self.modseq += 1;
-        self.msgs.push(Msg { uid, seen: false, modseq: self.modseq, raw: mail(uid, extra), deleted: false });
+        let msg = Msg { uid, seen: false, modseq: self.modseq, raw, deleted: false };
+        self.boxm(folder).push(msg);
         uid
+    }
+    /// Quantas vezes o comando chegou ("SELECT", "UID FETCH", "LOGOUT"...).
+    fn count(&self, command: &str) -> usize {
+        self.log.iter().filter(|c| c.to_ascii_uppercase().starts_with(command)).count()
+    }
+    /// Bytes de literal enviados, somando todas as mensagens.
+    fn literal_bytes(&self) -> u64 {
+        self.literals.values().sum()
+    }
+    fn literal_bytes_of(&self, uid: u32) -> u64 {
+        self.literals.get(&uid).copied().unwrap_or(0)
+    }
+    /// Zera o registro de comandos e os bytes.
+    fn reset_counters(&mut self) {
+        self.log.clear();
+        self.literals.clear();
     }
     fn set_seen(&mut self, uid: u32) {
         self.modseq += 1;
@@ -87,6 +120,8 @@ fn start(caps: &str) -> (ImapAccount, Shared, Arc<AtomicUsize>) {
         drop_on: None,
         no_space: false,
         conns: 0,
+        real: false,
+        literals: Default::default(),
     }));
     let count = Arc::new(AtomicUsize::new(0));
     let (s2, c2) = (srv.clone(), count.clone());
@@ -139,6 +174,7 @@ fn serve(conn: TcpStream, srv: Shared) {
     out.write_all(b"* OK fake ready\r\n").unwrap();
     let mut line = String::new();
     let mut sel = String::from("INBOX");
+    let mut read_only = false;
     loop {
         line.clear();
         if input.read_line(&mut line).unwrap_or(0) == 0 {
@@ -176,8 +212,9 @@ fn serve(conn: TcpStream, srv: Shared) {
             resp += &format!("* CAPABILITY IMAP4rev1 {}\r\n", s.caps);
         } else if up.starts_with("ENABLE") {
             resp += &format!("* ENABLED {}\r\n", &cmd[7..]);
-        } else if up.starts_with("SELECT") {
-            sel = cmd[7..].trim().trim_matches('"').to_string();
+        } else if up.starts_with("SELECT") || up.starts_with("EXAMINE") {
+            sel = cmd.split_once(' ').map_or("", |x| x.1).trim().trim_matches('"').to_string();
+            read_only = up.starts_with("EXAMINE");
             let n = s.boxm(&sel).len();
             resp += &format!("* FLAGS (\\Seen \\Flagged)\r\n* {n} EXISTS\r\n* 0 RECENT\r\n");
             resp += &format!("* OK [UIDVALIDITY {}] ok\r\n* OK [UIDNEXT {}] ok\r\n", s.validity, s.next_uid);
@@ -193,12 +230,37 @@ fn serve(conn: TcpStream, srv: Shared) {
                 list.retain(|x| x.modseq > m);
                 if query.contains("VANISHED") {
                     // O servidor falso não guarda histórico: sempre avisa o UID 2 como excluído se faltar.
-                    let have: Vec<u32> = s.msgs.iter().map(|x| x.uid).collect();
+                    let have: Vec<u32> = s.boxm(&sel).iter().map(|x| x.uid).collect();
                     let gone: Vec<String> = (1..s.next_uid).filter(|u| !have.contains(u)).map(|u| u.to_string()).collect();
                     if !gone.is_empty() {
                         resp += &format!("* VANISHED (EARLIER) {}\r\n", gone.join(","));
                     }
                 }
+            }
+            if s.real {
+                let mut unknown = None;
+                for m in &list {
+                    let seq = s.boxm(&sel).iter().position(|x| x.uid == m.uid).unwrap() + 1;
+                    let modseq = (changed_since.is_some() || query.contains("MODSEQ")).then_some(m.modseq);
+                    match mailbox::fetch(&m.raw, seq, m.uid, m.seen, modseq, query, s.no_space) {
+                        Ok(r) => {
+                            *s.literals.entry(m.uid).or_default() += r.literal;
+                            if r.marks_seen && !m.seen && !read_only {
+                                s.modseq += 1;
+                                let modseq = s.modseq;
+                                let msg = s.boxm(&sel).iter_mut().find(|x| x.uid == m.uid).unwrap();
+                                (msg.seen, msg.modseq) = (true, modseq);
+                            }
+                            bin.extend(r.bytes);
+                        }
+                        Err(item) => unknown = Some(item),
+                    }
+                }
+                if let Some(item) = unknown {
+                    out.write_all(format!("{tag} BAD item desconhecido: {item}\r\n").as_bytes()).unwrap();
+                    continue;
+                }
+                list.clear();
             }
             for (i, m) in list.iter().enumerate() {
                 let flags = if m.seen { "\\Seen" } else { "" };
@@ -208,7 +270,8 @@ fn serve(conn: TcpStream, srv: Shared) {
                 }
                 if query.contains("BODYSTRUCTURE") {
                     item += &format!(
-                        " INTERNALDATE \"07-Nov-2026 10:00:00 -0300\" BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" {} 3)",
+                        " INTERNALDATE \"{}\" BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" {} 3)",
+                        mailbox::INTERNAL_DATE,
                         m.raw.len()
                     );
                 }
@@ -225,6 +288,7 @@ fn serve(conn: TcpStream, srv: Shared) {
                 };
                 match body {
                     Some((name, data)) => {
+                        *s.literals.entry(m.uid).or_default() += data.len() as u64;
                         let sp = if s.no_space && name.contains('<') { "" } else { " " };
                         bin.extend(format!("* {} FETCH ({item} {name}{sp}{{{}}}\r\n", i + 1, data.len()).as_bytes());
                         bin.extend(&data);
@@ -275,7 +339,15 @@ fn serve(conn: TcpStream, srv: Shared) {
             out.write_all(format!("* BYE bye\r\n{tag} OK logout\r\n").as_bytes()).ok();
             return;
         }
-        let tail = if up.starts_with("SELECT") { "OK [READ-WRITE] selected" } else { "OK done" };
+        let tail = if up.starts_with("SELECT") {
+            "OK [READ-WRITE] selected"
+        } else if up.starts_with("EXAMINE") {
+            "OK [READ-ONLY] examined"
+        } else {
+            "OK done"
+        };
+        // Sem a trava, um cliente lento para ler não segura as outras conexões.
+        drop(s);
         out.write_all(resp.as_bytes()).unwrap();
         out.write_all(&bin).unwrap();
         out.write_all(format!("{tag} {tail}\r\n").as_bytes()).unwrap();
