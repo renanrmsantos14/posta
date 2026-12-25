@@ -233,6 +233,8 @@ export interface MailDelta {
   inserted: number[];
   changed: number[];
   removed: number[];
+  /** Só chegaram corpos da pré-busca: não vem `mail-changed` junto. */
+  bodiesOnly?: boolean;
 }
 
 export type Role = "inbox" | "sent" | "archive" | "trash" | "junk";
@@ -401,6 +403,7 @@ export const api = isTauri
       setFlagged: (ids: number[], flagged: boolean) => invoke<void>("set_flagged_many", { ids, flagged }),
       unreadCounts: () => invoke<UnreadAll>("unread_counts"),
       open: (id: number) => invoke<MessageDetail | null>("open_message", { id }),
+      loadBodies: (ids: number[]) => invoke<void>("load_bodies", { ids }),
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
