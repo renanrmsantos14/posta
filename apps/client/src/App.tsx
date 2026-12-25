@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowSquareOut, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
+import { DownloadSimple, ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowSquareOut, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
 import { colorKey } from "./accountColors";
 import { accountColor, accountLabel, labelKey } from "./accountMeta";
@@ -23,6 +23,9 @@ import { escapeHtml, htmlToText, outgoingHtml, QUOTE_CLASS, textToHtml } from ".
 import { defaultSignature, legacyAccount, parseSignatures, serializeSignatures, sigDefaultsKey, signatureBlock, SIGNATURES_KEY, type SigKind } from "./signatures";
 import { parseComposeFont } from "./editor/fonts";
 import { Toaster, toast } from "./toast";
+import { handleMailto } from "./HtmlBody";
+import { watchMailto } from "./mailtoWatch";
+import { parseMailto, type Mailto } from "./mailto";
 import { watchOpenTarget, type OpenTarget } from "./notificationOpen";
 import { applyAppearance, applyStyle, parseCustomThemes, themePref, watchSystem } from "./themes";
 import { FOLDERS, LOCAL_VIEWS, SHOWS_UNREAD, folderKey, folderTree, parseOpenMap, viewInfo, withStarred, type Dest, type FolderNode } from "./folders";
@@ -49,6 +52,7 @@ import { MessageList, type Density, type ListHandle, type ListRow } from "./Mess
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
 import { boot } from "./boot";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
+import { saveImage, type BodyImage } from "./ImageViewer";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
 import { fmtLong } from "./dates";
 import { isFocused, repliedThreads } from "./focus";
@@ -870,11 +874,26 @@ export default function App() {
     return { sig: sig?.id ?? "", block: sig ? signatureBlock(sig.html) : "" };
   };
 
-  function writeNew(to = "") {
+  function writeNew(to = "", extra: Partial<Mailto> = {}, source?: MessageDetail | null) {
     if (!accounts?.length) return setDialog(true);
-    const { sig, block } = signatureFor(accounts[0].id, "fresh");
-    openComposer({ title: "Nova mensagem", account: accounts[0].id, reply_to: null, to, subject: "", body: "", html: bodyHtml(block), kind: "fresh", sig });
+    const account = accounts.find((a) => a.id === source?.account)?.id ?? accounts[0].id;
+    const from = source?.account === account ? replyFrom(source, account) : undefined;
+    const { sig, block } = signatureFor(account, "fresh");
+    openComposer({ title: "Nova mensagem", account, reply_to: null, to, cc: extra.cc, bcc: extra.bcc, subject: extra.subject ?? "", body: extra.body ?? "", html: (extra.body ? textToHtml(extra.body) : "") + bodyHtml(block), from, kind: "fresh", sig });
   }
+  function writeMailto(url: string, source?: MessageDetail | null) {
+    // Trocar o painel aberto perderia os anexos (o rascunho não os guarda).
+    if (compose) return toast("Envie ou feche a mensagem aberta para usar este link.", "info");
+    const m = parseMailto(url);
+    writeNew(m.to, m, source);
+  }
+  const mailtoRef = useRef(writeMailto);
+  mailtoRef.current = writeMailto;
+  // Sem dependências: `writeMailto` muda a cada render. No email aberto, sai da conta (e do alias) que o recebeu.
+  useEffect(() => handleMailto((url) => writeMailto(url, detail)));
+  // Link clicado fora do app: só busca depois de contas e preferências (assinatura e alias) chegarem.
+  const mailtoReady = accountsReady && prefsReady;
+  useEffect(() => (mailtoReady ? watchMailto((url) => mailtoRef.current(url)) : undefined), [mailtoReady]);
 
   function openDraft(d: StoredDraft) {
     if (!accounts?.length) return;
@@ -1795,9 +1814,10 @@ export default function App() {
     setMenu({ x, y, items: menuFor(ms, mine && checkedList.length > 1 ? null : row.head.id), label: "Ações da mensagem" });
   };
 
-  const readerContext = (x: number, y: number, selection: string) => {
+  const readerContext = (x: number, y: number, selection: string, image?: BodyImage) => {
     if (!current) return;
     const items: MenuItem[] = [];
+    if (image) items.push({ label: "Salvar imagem", icon: DownloadSimple, onSelect: () => void saveImage(image) }, { separator: true });
     if (selection) items.push({ label: "Copiar", icon: Copy, kbd: "Ctrl+C", onSelect: () => { navigator.clipboard?.writeText(selection).catch(() => {}); } }, { separator: true });
     items.push(...menuFor(withThread([current]), current.id));
     if (!ANDROID) items.push({ separator: true }, { label: "Imprimir", icon: Printer, kbd: "Ctrl+P", onSelect: () => window.print() });

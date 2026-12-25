@@ -21,3 +21,7 @@ E-mail HTML no tema (`HtmlBody.tsx` + `emailTheme.ts`): e-mail sem fundo própri
 Armadilhas: toast saindo faz o axe medir cor em transição (o script espera o `.toast` sumir); `[data-theme-swap]` anima 200 ms ao trocar, então espere ~450 ms antes de medir.
 
 Pendência conhecida (axe 4.14): `label-content-name-mismatch` nos `.contact-chip` do leitor (`title` = endereço, texto = nome) aparece em "axe no app" e já existe no master; não é regressão de tema.
+
+## Blocos do leitor
+
+Blocos do leitor (`.text-*`, `.invite`, `.notice`, `.fwd`): medir contraste AA em todos os temas. E-mail HTML sem fundo próprio: conferir no build de produção (cores minificadas), tema claro e "Alto contraste escuro".
