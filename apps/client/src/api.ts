@@ -99,6 +99,44 @@ export interface Attachment {
   index: number;
 }
 
+/** Convite de reunião (primeiro `VEVENT`). `start`/`end` são hora de parede `AAAA-MM-DDTHH:MM:SS`; quem converte o fuso é a tela. */
+export interface Invite {
+  summary: string;
+  start: string;
+  end: string | null;
+  all_day: boolean;
+  /** "UTC", o TZID do `.ics` (nome IANA ou do Windows) ou null (hora local). */
+  tzid: string | null;
+  location: string;
+  organizer_name: string;
+  organizer_addr: string;
+  attendees: number;
+  method: string;
+  /** `Attachment.index` do `.ics`. */
+  attachment: number | null;
+}
+
+/** E-mail que veio dentro do outro (`message/rfc822`). */
+export interface InnerMessage {
+  from_name: string;
+  from_addr: string;
+  subject: string;
+  /** Unix, em segundos; 0 = sem data. */
+  date: number;
+  body_text: string;
+  /** Vazio = usar `body_text`. */
+  body_html: string;
+  /** `Attachment.index` do `.eml`. */
+  attachment: number | null;
+}
+
+/** O que o leitor mostra além do corpo; chave ausente = nada a mostrar. */
+export interface Extras {
+  invite?: Invite;
+  inner?: InnerMessage[];
+  notice?: "tnef";
+}
+
 /** Arquivo anexado ao rascunho; `data` é o conteúdo em base64. */
 export interface OutAttachment {
   name: string;
@@ -125,6 +163,7 @@ export interface MessageDetail extends MessageSummary {
   cc_addrs: string;
   /** Só o texto novo, sem a citação (corte do núcleo); null/ausente = nada a recolher. */
   fresh?: string | null;
+  extras?: Extras;
 }
 
 export interface Draft {
@@ -368,6 +407,7 @@ export const api = isTauri
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
+      saveImage: (name: string, data: Uint8Array) => invoke<string>("save_image", { name, data: Array.from(data) }),
       unsubscribeInfo: (id: number) => invoke<Unsubscribe | null>("unsubscribe_info", { id }),
       cancelSubscription: (id: number, method: "one-click" | "mailto") => invoke<void>("cancel_subscription", { id, method }),
       getAutostart: () => invoke<boolean>("get_autostart"),

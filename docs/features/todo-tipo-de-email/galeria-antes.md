@@ -5,6 +5,7 @@ Base: parser real copiado (imap_sync::parse + Store::insert_messages/get) -> cor
 Não verificado na nuvem: app Tauri, IMAP real, WebView2/WebKit.
 "Visto" = está no print ou foi medido. "Suposto" = inferência minha.
 Foto de 24/12/2026, antes de qualquer mudança. No repositório ficaram as folhas `prints/antes-*.png`; os prints por item citados na coluna Prova não foram guardados.
+As folhas `prints/antes-*.png` vieram do servidor de desenvolvimento. Os pares `prints/pares-*.png` (25/12) refazem o "antes" no build de produção, ao lado do "depois".
 Os `.eml` estão em `crates/mail-core/tests/fixtures/tipos/`; o item 22 foi medido com imagem de 1,3 MB e entrou no repositório com uma de 21 KB.
 
 | Item | O parser devolveu (visto) | Tela (visto) | Defeito | Gravidade | Prova |

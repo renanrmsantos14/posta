@@ -187,6 +187,9 @@ vistoria(1204, ME, "sent", 2, true, null, "", "", [{ name: "autorizacao-reparo-a
 thread(2004, second, "inbox", 0, "Renovação do seguro frota", ["Porto Seguro", "frota@portoseguro.com.br"], "A renovação da apólice da frota vence em 30 dias. Veja as condições no anexo.", 8, false, CONTATO);
 thread(2005, second, "inbox", 0, "Nota fiscal de combustível", ["Posto Ipiranga", "nf@postoipiranga.com.br"], "Sua nota fiscal de combustível de outubro está disponível.", 52, true, CONTATO);
 
+// E-mails injetados antes da carga pela galeria (scripts/galeria-email.mjs) e pelo ui-bench.
+messages.unshift(...((globalThis as { __postaCorpus?: MockMessage[] }).__postaCorpus ?? []));
+
 // Rascunhos e configurações de exemplo (a tela de Rascunhos e as assinaturas aparecem preenchidas).
 let drafts: StoredDraft[] = [
   { id: "d-seed-1", account: accounts[0].id, reply_to: null, to: "marina@lumenarquitetura.com.br", subject: "Cronograma da obra", body: "Marina, segue o cronograma revisado. Podemos fechar na segunda?", updated: now - 2 * H },
@@ -833,6 +836,12 @@ export const mockApi = {
     if (offline) throw "Sem conexão: o anexo ainda não foi baixado.";
     if (a.name.includes("falha")) throw "IMAP: conexão recusada";
     return `/home/renan/Downloads/${a.name}`;
+  },
+  /** `__postaSavedImage` deixa a prova conferir o nome e os bytes que iriam para o disco. */
+  async saveImage(name: string, data: Uint8Array): Promise<string> {
+    await wait(200);
+    (globalThis as { __postaSavedImage?: unknown }).__postaSavedImage = { name, data };
+    return `/home/renan/Downloads/${name || "imagem"}`;
   },
   async deleteForeverMany(ids: number[]): Promise<void> {
     await wait(400);
