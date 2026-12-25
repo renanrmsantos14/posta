@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DownloadSimple, ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowSquareOut, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
+import { DownloadSimple, ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowSquareOut, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple, Paperclip } from "@phosphor-icons/react";
+import { emlLabel, emlSubject, prepareEml } from "./forwardEml";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
 import { colorKey } from "./accountColors";
 import { accountColor, accountLabel, labelKey } from "./accountMeta";
@@ -51,6 +52,8 @@ import { ReaderPane, splitAddrs } from "./ReaderPane";
 import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
 import { boot } from "./boot";
+import { SORT_SETTING, encodeSort, parseSort, sortParam, type SortSpec } from "./listSort";
+import { sortMenuItems } from "./SortMenu";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { saveImage, type BodyImage } from "./ImageViewer";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
@@ -258,7 +261,9 @@ export default function App() {
       });
     });
   }, []);
-  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox);
+  /** Ordem da lista (global, não por pasta); guardada em `list:sort`. */
+  const sort = useMemo(() => parseSort(settings[SORT_SETTING]), [settings[SORT_SETTING]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loadedSort } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox, sort);
   /** Tamanho atual da lista, para os "Desfazer" recarregarem sem encolher a janela. */
   const listLen = useRef(0);
   listLen.current = messages.length;
@@ -598,14 +603,15 @@ export default function App() {
     return () => { alive = false; offs.forEach((f) => f()); };
   }, []);
 
-  // Clique numa notificação de email novo: vai à conta e à pasta e abre o email; se ele saiu da pasta, fica a pasta e um aviso.
+  // Clique numa notificação de email novo: vai à conta e à pasta e abre o email ("Responder": já com a resposta); se ele
+  // saiu da pasta, fica a pasta e um aviso.
   const openTarget = useRef<(t: OpenTarget) => Promise<void>>(async () => {});
   openTarget.current = async (t) => {
     setQuery("");
     setResults(null);
     if (!(await navigate(t.folder, t.account)) || t.id == null) return;
     const d = await api.open(t.id).catch(() => null);
-    if (d && d.account === t.account && d.role === roleOf(t.folder)) return select(t.id);
+    if (d && d.account === t.account && d.role === roleOf(t.folder)) return select(t.id).then(() => (t.reply ? reply(d) : undefined));
     toast("Esse email não está mais aqui. Abri a pasta.", "info");
   };
   const accountsReady = accounts !== null;
@@ -700,7 +706,7 @@ export default function App() {
       return true;
     };
     const late = new Promise<null>((r) => setTimeout(r, FOLDER_GRACE_MS, null));
-    return Promise.race([firstPage(role).catch(() => null), late]).then(go);
+    return Promise.race([firstPage(role, undefined, sortParam(sort)).catch(() => null), late]).then(go);
   }
 
   /** Abre a visão na conta ativa `account` (null = todas as contas). Pastas do usuário trazem a própria conta. */
@@ -985,6 +991,12 @@ export default function App() {
     setSettings((s) => ({ ...s, "folders:open": next }));
     api.setSetting("folders:open", next).catch((e) => toast(`Não consegui salvar a configuração: ${e}`, "error"));
   }, []);
+
+  function pickSort(next: SortSpec) {
+    if (encodeSort(next) === encodeSort(sort)) return;
+    changeSetting(SORT_SETTING, encodeSort(next));
+    listRef.current?.toTop();
+  }
 
   function changeSetting(key: string, value: string) {
     setSettings((s) => ({ ...s, [key]: value }));
@@ -1273,6 +1285,21 @@ export default function App() {
     else if (kind === "replyAll") replyAll(d);
     else void forward(d);
   }
+
+  /** "Encaminhar como anexo": cada mensagem de `ms` vira um `.eml` anexado; corpo vazio com a assinatura da conta. */
+  async function forwardAsEml(ms: MessageSummary[]) {
+    if (!ms.length || !accounts?.length) return;
+    const account = accounts.some((a) => a.id === ms[0].account) ? ms[0].account : accounts[0].id;
+    try {
+      const attachments = await prepareEml(ms, api.forwardAsEml);
+      const { sig, block } = signatureFor(account, "fresh");
+      openComposer({ title: emlLabel(ms.length), account, reply_to: null, to: "", subject: emlSubject(ms), body: "", html: bodyHtml(block), attachments, kind: "fresh", sig });
+    } catch (e) {
+      toast(`Não foi possível encaminhar como anexo: ${e instanceof Error ? e.message : e}`, "error");
+    }
+  }
+  /** Quem vai como anexo: a seleção marcada; sem marcas, só a mensagem aberta (não a conversa inteira). */
+  const emlTargets = (): MessageSummary[] => (checkedList.length ? checkedList : current ? [current] : []);
 
   // O painel fecha na hora; o envio espera o "Desfazer" expirar. Se falhar, o rascunho volta intacto.
   function send(d: ComposeInit) {
@@ -1778,9 +1805,12 @@ export default function App() {
         { label: "Responder", icon: ArrowBendUpLeft, kbd: "Ctrl+R", onSelect: () => void act("reply", headId) },
         { label: "Responder a todos", icon: ArrowBendDoubleUpLeft, kbd: "Ctrl+Shift+R", onSelect: () => void act("replyAll", headId) },
         { label: "Encaminhar", icon: ArrowBendUpRight, kbd: "Ctrl+F", onSelect: () => void act("forward", headId) },
+        { label: emlLabel(1), icon: Paperclip, onSelect: () => void forwardAsEml(ms.filter((m) => m.id === headId)) },
         ...(canPopout && !solo ? [{ label: "Abrir em nova janela", icon: ArrowSquareOut, kbd: "Ctrl+Shift+O", onSelect: () => openWindow(headId) }] : []),
         { separator: true },
       );
+    } else {
+      items.push({ label: emlLabel(ms.length), icon: Paperclip, onSelect: () => void forwardAsEml(ms) }, { separator: true });
     }
     const arch = ms.filter(canArchive);
     items.push(
@@ -1978,13 +2008,14 @@ export default function App() {
   const cmds = buildCommands({
     targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen,
     toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml, reportPhishing, canReport,
+    emlCount: emlTargets().length, forwardEml: () => void forwardAsEml(emlTargets()),
     openWindow: canPopout && !solo ? openWindow : undefined,
   });
   /** Barra de ações do leitor: só no celular (no desktop quem cuida disso é a faixa de comandos). */
   const mobileActions = (
     <MobileActions current={current} categories={categories} canArchive={!!current && canArchive(current)} canTrash={!!current && canTrash(current)}
       toInbox={!!current && archiveTo(current) === "inbox"} inTrash={current?.role === "trash"} popped={!!current && popId === current.id}
-      onReply={() => void act("reply")} onReplyAll={() => void act("replyAll")} onForward={() => void act("forward")}
+      onReply={() => void act("reply")} onReplyAll={() => void act("replyAll")} onForward={() => void act("forward")} onForwardEml={() => void forwardAsEml(emlTargets())}
       onArchive={() => current && archive(withThread([current]))} onTrash={() => current && remove(withThread([current]))}
       onStar={() => current && toggleStar(withThread([current]))} onUnread={() => current && markSeen(withThread([current]), false)}
       onPin={() => current && togglePin(withThread([current]))} onCategory={(id) => current && applyCategory(withThread([current]), id)}
@@ -2042,7 +2073,8 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
-            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
+            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
+            sort={sort} onSort={inList && !showOutbox && !results ? (x, y) => setMenu({ x, y, label: "Ordenar por", items: sortMenuItems(sort, pickSort) }) : undefined}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
@@ -2082,7 +2114,7 @@ export default function App() {
             // `key`: cada pasta monta a sua lista (rolagem, foco e destaque do mouse não passam de uma pasta para a outra).
             <MessageList key={folder} ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
               fresh={freshIds} dragIds={dragIds} popId={popId} showAcct={multi && (!scopeAccount || searchAll)} acctLabel={acctLabel} acctColor={acctColor} categories={categories}
-              intro={intro} byDate={!results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
+              intro={intro} byDate={!results && loadedSort.key === "date"} showSize={loadedSort.key === "size" && !results} label="Mensagens" canArchive={canArchive} canTrash={canTrash}
               onOpen={(e, m) => { if (!justSwiped()) onRowClick(e, m); }} onCheck={toggleCheck} onStar={(row) => toggleStar(row.members)}
               onContext={rowContext}
               onDragStart={startRowDrag} onDouble={() => (isTauri && canPopout && selectedId !== null ? openWindow(selectedId) : setFull(true))} onNearEnd={() => void loadMore()} onScrollTop={fab.onScroll}

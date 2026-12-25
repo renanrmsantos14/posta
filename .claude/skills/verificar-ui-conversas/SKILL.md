@@ -18,3 +18,7 @@ description: Verifica conversas agrupadas (fio) e a caixa unificada "Todas as ca
 4. Prints: `/home/renan/.t3/userdata/attachments/posta-conversas.png` e `posta-unificada.png` (bolhas: `posta-bolhas-*.png`). Encerre o vite pelo PID de `ss -ltnp`.
 5. Bolhas pedem os corpos de uma vez: no `App.tsx`, `api.loadBodies(pending)` roda uma vez antes do laço de `api.open` (no mock é vazio). Núcleo: `cargo test -p mail-core --test imap_fake corpos_do_fio` (1 consulta por pasta, nada marcado como lido). No app de verdade, ligar "Só o texto novo" num fio nunca aberto não deve gerar `open_message lento: ... baixou corpo=true` no `posta.log`.
 6. Não validável sem app real: References/In-Reply-To de servidores IMAP reais, custo de `rebuild_threads` em contas muito grandes e o comando `thread_messages` no Tauri (src-tauri não compila neste host).
+
+## Ordenar por com conversas agrupadas
+
+Com "Agrupar por conversa" ligado, a linha da conversa é a primeira mensagem dela na ordem escolhida (a que o `rows` do App.tsx usa como `head`) e a conversa ocupa a posição dela. Confira em Remetente e Tamanho que o contador de mensagens do fio continua na linha e que "Todas as caixas" ordena as contas juntas (`ordenar.mjs` em `verificar-ui-lista-paginada`).

@@ -319,6 +319,18 @@ pub fn extract_listed(raw: &[u8], listed: &Attachment) -> Option<(Attachment, Ve
     found.map(content)
 }
 
+/// Maior anexo que a pré-visualização carrega na interface; acima disso só se salva.
+pub const PREVIEW_MAX: usize = 25 * 1024 * 1024;
+
+/// Conteúdo do anexo `index` para a pré-visualização: recusa o que passa de `PREVIEW_MAX`.
+pub fn extract_for_preview(raw: &[u8], index: u32) -> Result<Vec<u8>, String> {
+    let (att, data) = extract(raw, index).ok_or_else(|| "anexo não encontrado na mensagem".to_string())?;
+    if data.len() > PREVIEW_MAX {
+        return Err(format!("{} é grande demais para visualizar; salve para abrir.", att.name));
+    }
+    Ok(data)
+}
+
 /// Anexos listados de uma mensagem, prontos para reenviar (encaminhar): conteúdo em base64.
 pub fn to_outgoing(raw: &[u8], listed: &[Attachment]) -> Vec<crate::send::OutAttachment> {
     listed
@@ -463,6 +475,18 @@ Content-Type: multipart/signed; boundary=\"s\"; protocol=\"application/pkcs7-sig
         let out = inline_cids(msg.root(), "<img src=\"cid:logo@x\"><img src=\"CID:LOGO@x\">".into(), &mut Embed::default());
         assert_eq!(out.matches("data:image/png;base64,iVBORw0KGgo=").count(), 2, "{out}");
         assert!(!out.to_lowercase().contains("cid:"));
+    }
+
+    #[test]
+    fn previa_devolve_o_conteudo_e_recusa_o_inexistente() {
+        let l = {
+            let m = MessageParser::default().parse(RAW).unwrap();
+            list(m.root(), &Embed::default())
+        };
+        let pdf = l.iter().find(|a| a.name.ends_with(".pdf")).expect("anexo pdf");
+        let data = extract_for_preview(RAW, pdf.index).unwrap();
+        assert_eq!(data, b"Hello PDF");
+        assert!(extract_for_preview(RAW, 99).unwrap_err().contains("não encontrado"));
     }
 
     #[test]
