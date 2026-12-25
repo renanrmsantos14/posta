@@ -14,6 +14,7 @@ mod diag;
 mod dictation;
 #[cfg(windows)]
 mod notification_identity;
+mod notify_actions;
 mod oauth_app;
 mod open_target;
 mod secret;
@@ -352,7 +353,7 @@ fn sync_account_inbox(st: &AppState, id: &str) -> CmdResult<usize> {
 }
 
 /// Mostra a notificação do sistema para `fetched` mensagens novas da Caixa de entrada, se a janela está sem foco
-/// e a opção `notify` não foi desligada. Até 3 mensagens aparecem uma a uma (remetente e assunto); mais que isso vira um resumo.
+/// e a opção `notify` não foi desligada. Até 3 mensagens aparecem uma a uma; mais que isso vira um resumo (`notify_actions::plan`).
 fn notify_new(app: &AppHandle, st: &AppState, account: &str, fetched: usize) {
     if fetched == 0 || st.focused.load(Ordering::Relaxed) {
         return;
@@ -362,26 +363,8 @@ fn notify_new(app: &AppHandle, st: &AppState, account: &str, fetched: usize) {
         return;
     }
     let Ok(store) = Store::open(st.db_path()) else { return };
-    let Ok(new) = store.newest_unseen(account, "INBOX", fetched.min(50) as u32) else { return };
-    let n = app.notification();
-    // No Android, sem ícone o plugin usa o "i" genérico do sistema na barra de status (res/drawable/ic_stat_posta.xml).
-    let note = || {
-        let b = n.builder();
-        #[cfg(target_os = "android")]
-        let b = b.icon("ic_stat_posta");
-        b
-    };
-    if new.len() > 3 {
-        let target = OpenTarget::folder(account, "inbox");
-        note().title("RenanMail").body(format!("{} mensagens novas em {account}", new.len())).extra(open_target::EXTRA, target).show().ok();
-        return;
-    }
-    for m in new {
-        let who = if m.from_name.is_empty() { m.from_addr } else { m.from_name };
-        let subject = if m.subject.is_empty() { "(sem assunto)".to_string() } else { m.subject };
-        let target = OpenTarget::message(account, "inbox", m.id);
-        note().title(who).body(subject).extra(open_target::EXTRA, target).show().ok();
-    }
+    let Ok(new) = store.newest_unseen(account, "INBOX", fetched.min(notify_actions::MAX_IDS) as u32) else { return };
+    notify_actions::show(app, notify_actions::plan(account, new));
 }
 
 /// Um ciclo: espera o IDLE e sincroniza ao fim. Também sincroniza no prazo (`TimedOut`): o que chegou
@@ -2025,6 +2008,7 @@ pub fn run() {
             #[cfg(desktop)]
             tray::init(app.handle());
             open_target::init(app.handle());
+            notify_actions::init(app.handle());
             #[cfg(windows)]
             default_mail::register();
             // App fechado: o link clicado vem nos argumentos deste processo.
