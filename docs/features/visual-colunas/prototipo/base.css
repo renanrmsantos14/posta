@@ -1,0 +1,33 @@
+/* Kit comum dos mockups macro do Posta: mesma linguagem visual nos três conceitos. Não editar; estilize no style.css do conceito. */
+@font-face { font-family: "Geist"; src: url("geist.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url("geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+:root {
+  /* Neutros quentes + um destaque chapado (o azul do app). */
+  --bg: #f5f3ef; --surface: #fdfcfa; --raised: #ffffff;
+  --text: #2b2925; --strong: #171512; --muted: #5f5a52; --faint: #716c63;
+  --line: #e7e3dc; --line-soft: #efece6;
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --selected: color-mix(in srgb, var(--text) 8%, transparent);
+  --field: color-mix(in srgb, var(--text) 6%, transparent);
+  --accent: #1f6c9f; --on-accent: #ffffff; --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --star: #d99a00; --green: #346538; --red: #9f2f2d;
+  /* Categorias do app */
+  --cat-trabalho: #1f6c9f; --cat-pessoal: #346538; --cat-importante: #9f2f2d;
+  --r6: 6px; --r8: 8px; --r10: 10px; --r12: 12px;
+  /* Sombra: só em camada flutuante (menu, janela de escrever, aviso). Painel não tem sombra. */
+  --pop: 0 8px 24px -8px rgb(0 0 0 / 0.2); --float: 0 16px 40px -12px rgb(0 0 0 / 0.22);
+  --sans: "Geist", "SF Pro Display", "Helvetica Neue", sans-serif; --mono: "Geist Mono", ui-monospace, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 400 13.5px/1.45 var(--sans); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11"; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; } ul, ol { list-style: none; }
+.i { width: 16px; height: 16px; flex: none; fill: currentColor; }
+.num { font-variant-numeric: tabular-nums; }
+.kbd { font: 500 10.5px/1 var(--mono); color: var(--faint); padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Rodada 5: serifa que o app já usa hoje no título do e-mail (opcional) e licença para o conceito redefinir os tokens de cor no próprio style.css. */
+@font-face { font-family: "Newsreader"; src: url("newsreader.woff2") format("woff2"); font-weight: 200 800; font-display: block; }
+:root { --serif: "Newsreader", "Iowan Old Style", Georgia, serif; }
