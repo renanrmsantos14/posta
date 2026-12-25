@@ -309,7 +309,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
       </div>
     </div>
       {hoverItem && hoverItem.kind === "row" && !selecting && (
-        <div className="row-tools" role="toolbar" aria-label="Ações da mensagem" style={{ top: hoverItem.top - scroll + (p.density === "comfortable" ? TOOLS_TOP : 0), height: p.density === "comfortable" ? TOOLS_H : rowH }}>
+        <div className="row-tools" role="toolbar" aria-label="Ações da mensagem" data-open={hoverItem.row.members.some((x) => x.id === p.selectedId) || undefined} style={{ top: hoverItem.top - scroll + (p.density === "comfortable" ? TOOLS_TOP : 0), height: p.density === "comfortable" ? TOOLS_H : rowH }}>
           <button type="button" className="icon-btn" aria-label="Excluir" title="Excluir (Delete)" disabled={!hoverItem.row.members.some(p.canTrash)}
             onClick={() => p.tools.remove(hoverItem.row)}><Trash size={15} weight="bold" /></button>
           <button type="button" className="icon-btn" aria-label="Arquivar" title="Arquivar (e)" disabled={!hoverItem.row.members.some(p.canArchive)}

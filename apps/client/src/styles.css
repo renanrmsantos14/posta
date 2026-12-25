@@ -80,6 +80,8 @@ kbd {
   --list-w: var(--list-pref, 360px);
   --list-h: var(--list-h-pref, 320px);
   --head: 52px;
+  /* Margem do leitor ao lado da lista: 64 px quando a coluna de 720 px cabe, encolhendo com o painel até 32 px. */
+  --read-gut: clamp(32px, calc((100vw - var(--rail-w) - var(--list-w)) * 0.0755), 64px);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -307,6 +309,7 @@ kbd {
   .list-spacer > .row + .row::before { left: 28px; right: 6px; background: var(--line-soft); }
   .list-spacer > .row .dot { justify-self: center; width: 7px; height: 7px; }
   .row-tools { right: 8px; border-radius: 0 var(--r8) var(--r8) 0; }
+  .row-tools[data-open] { background: var(--accent-soft); }
   /* Confortável, o padrão: remetente e hora; assunto e conta; prévia em até duas linhas. Altura fixa (ROW_H). */
   .list[data-density="comfortable"] .row {
     grid-template-areas: "dot from date star" ". subject subject ." ". snippet snippet snippet"; grid-template-rows: 19px 19px 36px;
@@ -418,10 +421,11 @@ kbd {
 .reader-error h2 { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--text); }
 .reader-error p { margin: 0 0 8px; max-width: 360px; line-height: 1.45; }
 .reader-error .back { justify-self: start; align-self: start; position: absolute; top: 16px; left: 16px; }
+/* Painel à direita: coluna de leitura de até 720 px presa à margem (--read-gut), com título, conversa, remetente, anexos e
+   corpo no mesmo eixo; a barra do cabeçalho começa nele. Embaixo, em tela cheia e nas janelas a coluna fica no centro. */
 .message {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 40px 40px 96px;
+  max-width: calc(720px + 2 * var(--read-gut));
+  padding: 44px var(--read-gut) 96px;
 }
 /* O título chega voando da linha (motion.ts) e o resto do e-mail entra logo atrás, em três tempos. j/k repetidos centenas
    de vezes: troca seca, sem animação. No celular a entrada é a da folha inteira do leitor, que desliza. */
@@ -959,7 +963,10 @@ kbd {
   .app[data-full] .route { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--head) minmax(0, 1fr); grid-template-areas: "rhead" "reader"; }
   .app[data-full] .rail, .app[data-full] .list-pane, .app[data-full] .resizer { display: none; }
   .app[data-full] .reader { display: block; }
+  .app[data-pane="bottom"] .message, .app[data-full] .message { margin: 0 auto; padding: 40px 40px 96px; }
+  .app[data-pane="bottom"] .message { max-width: 800px; }
   .app[data-full] .message { max-width: 1100px; }
+  .app[data-full] .reader-head { padding: 0 40px 0 33px; }
   .app[data-full] .back { display: inline-flex; }
 }
 @media (max-width: 720px) { .expand-btn { display: none; } }
@@ -985,7 +992,6 @@ kbd {
   .count { margin-left: 0; font-size: 10.5px; }
   .account { justify-content: center; padding: 0; }
   .rail .btn.ghost.add-account { justify-content: center; }
-  .message { padding: 40px 32px 80px; }
 }
 
 /* Celular: uma coluna; a leitura desliza por cima como uma folha. */
@@ -1393,7 +1399,7 @@ button.scope-chip { cursor: pointer; }
 /* ---------- Cabeçalho do leitor: ações só em ícones à esquerda, busca à direita ---------- */
 .reader-head {
   container-type: inline-size;
-  display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 40px 0 33px;
+  display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 var(--read-gut) 0 calc(var(--read-gut) - 7px);
   background: var(--surface); border-bottom: 1px solid var(--line-soft);
 }
 /* A largura é a que sobra no cabeçalho, nunca a do conteúdo: quem não cabe é contado pelo CommandBar e vai para o "Mais". */
@@ -1433,7 +1439,6 @@ button.scope-chip { cursor: pointer; }
 .reader-head .save-search-btn { right: 31px; }
 @media (hover: hover) and (pointer: fine) { .reader-head .filter-btn:hover { background: var(--hover); } }
 @container (max-width: 420px) { .reader-head .search kbd { display: none; } }
-@media (max-width: 1080px) { .reader-head { padding: 0 32px 0 25px; } }
 
 /* ---------- Menu de contexto ---------- */
 .ctx-root { position: fixed; z-index: 60; }
