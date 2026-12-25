@@ -1,7 +1,9 @@
 // Painel de leitura: cabeçalho, destinatários (com cartão de contato), anexos, corpo (HtmlBody) e a conversa dobrável.
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
-import { HtmlBody, ZoomControls, hasRemoteImages, openLink } from "./HtmlBody";
+import { HtmlBody, ZoomControls, hasRemoteImages, openLink, type BodyContext } from "./HtmlBody";
+import { ExtrasTop, InnerMessages } from "./MessageExtras";
+import { TextBody } from "./TextBody";
 import { PageLayout } from "./layout/primitives";
 import { parseContact } from "./ContactCard";
 import { addrOf } from "./aliases";
@@ -60,7 +62,7 @@ export interface ReaderPaneProps {
   onFull: (on: boolean) => void;
   onBack: () => void;
   onContact: (e: React.MouseEvent<HTMLElement>, addr: string) => void;
-  onReaderContext: (x: number, y: number, selection: string) => void;
+  onReaderContext: BodyContext;
   onToggleThread: (id: number) => void;
   onShowImages: (id: number) => void;
   onTrustSender: (addr: string) => void;
@@ -140,6 +142,8 @@ function UnsubscribeBar({ id }: { id: number }) {
 function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: ReaderPaneProps }) {
   const fromAddr = addrOf(d.from_addr);
   const remote = p.imagesOk.has(d.id) || p.imagesFrom.has(fromAddr);
+  const bannerAbove = !remote && !!d.body_html && hasRemoteImages(d.body_html);
+  const hasHtml = !!d.body_html || !!d.extras?.inner?.some((m) => m.body_html);
   const suspicious = d.role === "junk" ? null : suspiciousSender(d.from_name, d.from_addr, d.reply_addr);
   const sender = d.from_name ? `${d.from_name} <${d.from_addr}>` : d.from_addr;
   return (
@@ -151,7 +155,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
           {d.from_name && <div className="meta-addr">{d.from_addr}</div>}
         </div>
         <time className="meta-date">{fmtLong.format(new Date(d.date * 1000))}</time>
-        {d.body_html && !fold && <ZoomControls />}
+        {hasHtml && !fold && <ZoomControls />}
         {fold ? (
           <button type="button" className="icon-btn expand-btn" onClick={() => p.onToggleThread(d.id)}
             aria-label="Recolher mensagem" title="Recolher">
@@ -176,12 +180,13 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
       )}
       {!p.threaded && d.id === p.selectedId && p.mobileActions}
       {!fold && <UnsubscribeBar id={d.id} />}
+      <ExtrasTop d={d} saving={p.savingAtt} onSave={p.onSaveAttachment} />
       {d.attachments.length > 0 && (
         <Attachments id={d.id} attachments={d.attachments} saving={p.savingAtt} onSave={p.onSaveAttachment} onDrag={p.onDragAttachment} />
       )}
       {d.body_html ? (
         <>
-          {!remote && hasRemoteImages(d.body_html) && (
+          {bannerAbove && (
             <div className="img-banner" role="status">
               <span>Imagens remotas bloqueadas para proteger sua privacidade.</span>
               <span className="img-banner-actions">
@@ -199,8 +204,9 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
           <HtmlBody html={d.body_html} remote={remote} onContext={p.onReaderContext} />
         </>
       ) : (
-        <div className="body">{d.body_text}</div>
+        <TextBody key={d.id} text={d.body_text} fresh={d.fresh} />
       )}
+      <InnerMessages d={d} remote={p.imagesOk.has(d.id)} bannerAbove={bannerAbove} onShowImages={p.onShowImages} onContext={p.onReaderContext} />
     </>
   );
 }
@@ -230,6 +236,7 @@ export function ReaderPane(p: ReaderPaneProps) {
             )}
             {p.bubbles ? (
               <Bubbles thread={p.thread} current={p.detail} bodies={p.bodies} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
+                imagesOk={p.imagesOk} onShowImages={p.onShowImages} onContext={p.onReaderContext}
                 onDragAttachment={p.onDragAttachment} onOriginal={p.onOriginal} />
             ) : p.threaded ? (
               <div className="thread">

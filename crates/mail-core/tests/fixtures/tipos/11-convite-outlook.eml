@@ -1,0 +1,25 @@
+From: Paulo Nogueira <paulo@exemplo.com.br>
+To: renan@exemplo.com
+Subject: Alinhamento do projeto de janeiro
+Date: Thu, 24 Dec 2026 16:54:00 -0300
+Message-ID: <11-convite-outlook@exemplo.com>
+MIME-Version: 1.0
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+Content-Transfer-Encoding: quoted-printable
+
+BEGIN:VCALENDAR
+PRODID:-//Exemplo//Agenda//PT
+VERSION:2.0
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:o1@exemplo.com
+DTSTAMP:20261224T150000Z
+DTSTART:20270112T130000Z
+DTEND:20270112T140000Z
+SUMMARY:Alinhamento do projeto de janeiro
+LOCATION:Sala 2 - Rua das Flores\, 100
+ORGANIZER;CN=3DCamila Prado:mailto:camila@exemplo.com
+ATTENDEE;CN=3DRenan;RSVP=3DTRUE:mailto:renan@exemplo.com
+DESCRIPTION:Revisar cronograma e respons=C3=A1veis.\nLevar o or=C3=A7amento.
+END:VEVENT
+END:VCALENDAR
