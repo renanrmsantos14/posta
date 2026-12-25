@@ -3,9 +3,9 @@
    Claro e escuro "Padrão" são a base; as famílias abaixo trazem os tokens semânticos e os presets só trocam o núcleo.
    Contraste: AA (4,5:1) em todos os pares de texto; os de alto contraste, AAA (7:1). Conferido por verificar-ui-temas. */
 :root, [data-theme="light"] {
-  --bg: #fbfbfa; --surface: #ffffff; --rail: #f7f6f3;
-  --text: #2f3437; --strong: #111111; --muted: #65645f; --faint: #6e6d68;
-  --line: #eaeaea; --hover: rgba(0, 0, 0, 0.03); --selected: #f1f0ec;
+  --bg: #fafafa; --surface: #ffffff; --rail: #f5f5f5;
+  --text: #262626; --strong: #111111; --muted: #545454; --faint: #696969;
+  --line: #e6e6e6; --hover: rgba(0, 0, 0, 0.04); --selected: #ebebeb;
   --blue-bg: #e1f3fe; --blue: #1f6c9f;
   --green-bg: #edf3ec; --green: #346538;
   --red-bg: #fdebec; --red: #9f2f2d;
@@ -15,6 +15,14 @@
   --star: #d99a00;
   --btn: #111111; --btn-text: #ffffff; --btn-hover: #333333; --on-blue: #ffffff;
   color-scheme: light;
+}
+
+/* Derivados do núcleo: valem para todo preset e para o tema personalizado sem tocar em cada um. `[data-theme]` refaz a
+   conta nas miniaturas, que trocam o núcleo num elemento de dentro. */
+:root, [data-theme] {
+  --line-soft: color-mix(in srgb, var(--line) 70%, var(--surface));
+  --field: color-mix(in srgb, var(--text) 6%, var(--surface));
+  --accent-soft: color-mix(in srgb, var(--blue) 8%, var(--surface));
 }
 
 /* Família escura: tokens semânticos comuns. */

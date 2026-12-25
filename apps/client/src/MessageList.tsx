@@ -12,9 +12,21 @@ import { fmtSize } from "./format";
 export interface ListRow { head: MessageSummary; members: MessageSummary[] }
 export type Density = "compact" | "medium" | "comfortable";
 
+/**
+ * Densidade que a lista usa de fato. Celular: sempre a Média (remetente, hora e assunto, com altura boa para o dedo).
+ * Desktop: a Confortável (linha de 4 linhas) é o padrão; sem a prévia do texto ela não tem o que mostrar nas duas últimas e fica como a Média.
+ */
+export function listDensity(prefs: { density?: string; preview?: string }, narrow: boolean): Density {
+  if (narrow || prefs.density === "medium") return "medium";
+  if (prefs.density === "compact") return "compact";
+  return prefs.preview === "0" ? "medium" : "comfortable";
+}
+
 /** Altura (px) de cada linha por densidade e do cabeçalho de data. */
-export const ROW_H: Record<Density, number> = { compact: 32, medium: 56, comfortable: 78 };
+export const ROW_H: Record<Density, number> = { compact: 32, medium: 56, comfortable: 92 };
 const HEAD_H = 30;
+/** Na linha de 4 linhas as ações do ponteiro ocupam só a primeira (remetente e hora): assunto e prévia continuam à vista. */
+const TOOLS_TOP = 5, TOOLS_H = 26;
 const OVERSCAN = 8;
 /** Altura medida da última lista montada: palpite para a próxima (cada pasta monta a sua). */
 let lastHeight = 0;
@@ -143,7 +155,7 @@ const RowView = memo(function RowView({ item: it, rowH, live, setFocusId, groupe
         {m.pinned && <PushPin size={12} weight="fill" className="pin-mark" aria-hidden />}
         <ImportanceMark value={m.importance} />
         {category && <CategoryChip category={category} />}
-        {m.subject || "(sem assunto)"}
+        <span className="subject-text">{m.subject || "(sem assunto)"}</span>
       </span>
       <span className="snippet">{m.snippet}</span>
     </div>
@@ -307,7 +319,7 @@ export const MessageList = forwardRef<ListHandle, Props>(function MessageList(p,
       </div>
     </div>
       {hoverItem && hoverItem.kind === "row" && !selecting && (
-        <div className="row-tools" role="toolbar" aria-label="Ações da mensagem" style={{ top: hoverItem.top - scroll, height: rowH }}>
+        <div className="row-tools" role="toolbar" aria-label="Ações da mensagem" data-open={hoverItem.row.members.some((x) => x.id === p.selectedId) || undefined} style={{ top: hoverItem.top - scroll + (p.density === "comfortable" ? TOOLS_TOP : 0), height: p.density === "comfortable" ? TOOLS_H : rowH }}>
           <button type="button" className="icon-btn" aria-label="Excluir" title="Excluir (Delete)" disabled={!hoverItem.row.members.some(p.canTrash)}
             onClick={() => p.tools.remove(hoverItem.row)}><Trash size={15} weight="bold" /></button>
           <button type="button" className="icon-btn" aria-label="Arquivar" title="Arquivar (e)" disabled={!hoverItem.row.members.some(p.canArchive)}

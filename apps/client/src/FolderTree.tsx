@@ -79,7 +79,7 @@ export function FolderTree({ nodes, categories, folder, inList, open, drop, onCo
                     else if (e.key === "ArrowLeft" && isOpen) { e.preventDefault(); onToggle(n, false); }
                   } : undefined}
                   onContextMenu={onContext ? (e) => { e.preventDefault(); onContext(e.clientX, e.clientY, view); } : undefined}>
-                  <FolderSimple size={16} weight="bold" />
+                  <FolderSimple size={16} />
                   <span>{n.label}</span>
                   {count > 0 && <span className="count" aria-label={`${count} não lidas`}>{count}</span>}
                 </button>

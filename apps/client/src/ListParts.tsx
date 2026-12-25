@@ -1,4 +1,4 @@
-import { Archive, Cards, Clock, EnvelopeSimple, EnvelopeSimpleOpen, PushPin, Star, Trash, X } from "@phosphor-icons/react";
+import { Archive, Cards, Clock, EnvelopeSimple, EnvelopeSimpleOpen, NotePencil, PushPin, Star, Trash, X } from "@phosphor-icons/react";
 import type { Category, MessageSummary } from "./api";
 import { CategoryPicker } from "./Categories";
 import { WhenMenu } from "./WhenMenu";
@@ -8,12 +8,18 @@ import type { SortSpec } from "./listSort";
 
 type Tab = "focused" | "other";
 
-/** Título da lista e abas Foco/Outros (setas esquerda/direita trocam de aba). */
+/**
+ * Cabeçalho da lista: nome da pasta com "N não lidas · escopo" embaixo, Triagem e Novo email; depois o segmentado Foco/Outros
+ * (setas esquerda/direita trocam de aba). No celular a linha de cima mostra só o escopo, acima do título grande.
+ */
 export function ListHead(p: {
-  title: string; /** Conta/escopo antes do título: `Apelido › Pasta`. */ scope?: { label: string; color?: string };
+  title: string; /** Conta ou "Todas as contas"; só existe com mais de uma conta. */ scope?: { label: string; color?: string };
+  /** Não lidas da pasta aberta (0 quando não se sabe ou não se aplica). */ unreadCount: number;
   tabsOn: boolean; tab: Tab; unread: { focused: number; other: number }; onTab: (t: Tab) => void;
   /** Indicador do puxar para sincronizar, preso à borda de baixo do título. */ children?: React.ReactNode;
   /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
+  /** Desktop: botão "Novo email". No celular quem escreve é o botão flutuante. */ onNew?: () => void;
+  /** Painel de leitura embaixo ou desligado: as ações da mensagem e a busca entram nesta linha, entre o título e os botões. */ middle?: React.ReactNode;
   /** Ordem atual e abertura do menu "Ordenar por" (ausente = sem controle: busca, rascunhos, Hoje...). */
   sort?: SortSpec; onSort?: (x: number, y: number) => void;
 }) {
@@ -21,24 +27,41 @@ export function ListHead(p: {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     p.onTab(p.tab === "focused" ? "other" : "focused");
+    // O foco acompanha a aba ativa (roving tabindex), após o React aplicar o novo estado.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".focus-tabs [aria-selected=true]")?.focus());
   };
+  /** Desktop: ícone na linha do cabeçalho, antes da Triagem. Celular: depois de Foco/Outros, como sempre. */
+  const sortBtn = p.sort && p.onSort && <SortButton sort={p.sort} onOpen={p.onSort} />;
+  const unread = p.unreadCount > 0 ? `${p.unreadCount} ${p.unreadCount === 1 ? "não lida" : "não lidas"}` : "";
   return (
     <div className="list-head">
-      <h2 className="list-title" data-acct-color={p.scope?.color}>
-        {p.scope && (
-          <span className="list-scope">
-            {p.scope.color && <span className="acct-dot" aria-hidden />}
-            {p.scope.label}<span className="sr-only"> › </span>
-          </span>
+      <div className="list-bar" data-wide={p.middle ? "" : undefined}>
+        <div className="list-titles">
+          <h2 className="list-title">{p.title}</h2>
+          {(unread || p.scope) && (
+            <p className="list-sub">
+              {unread && <span className="list-unread">{unread}{p.scope && " · "}</span>}
+              {p.scope && <span className="list-scope" data-acct-color={p.scope.color}>{p.scope.color && <span className="acct-dot" aria-hidden />}{p.scope.label}</span>}
+            </p>
+          )}
+        </div>
+        {p.middle}
+        {p.onNew && sortBtn}
+        {p.onTriage && (p.onNew ? (
+          <button type="button" className="icon-btn triage-open" onClick={p.onTriage} aria-label="Triagem em cartões" title="Triagem em cartões (T)">
+            <Cards size={17} aria-hidden />
+          </button>
+        ) : (
+          <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
+            <Cards size={15} weight="duotone" aria-hidden />Triagem
+          </button>
+        ))}
+        {p.onNew && (
+          <button type="button" className="btn primary list-new" aria-label="Novo email" title="Novo email (Ctrl+N)" onClick={p.onNew}>
+            <NotePencil size={17} aria-hidden />
+          </button>
         )}
-        {p.title}
-      </h2>
-      {p.onTriage && (
-        <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
-          <Cards size={15} weight="duotone" aria-hidden />Triagem
-        </button>
-      )}
+      </div>
       {p.tabsOn && (
         <div className="focus-tabs" role="tablist" aria-label="Foco e Outros" onKeyDown={onKey}>
           <button type="button" role="tab" id="tab-focused" aria-selected={p.tab === "focused"} tabIndex={p.tab === "focused" ? 0 : -1} onClick={() => p.onTab("focused")}>
@@ -49,7 +72,7 @@ export function ListHead(p: {
           </button>
         </div>
       )}
-      {p.sort && p.onSort && <SortButton sort={p.sort} onOpen={p.onSort} />}
+      {!p.onNew && sortBtn}
       {p.children}
     </div>
   );

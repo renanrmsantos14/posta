@@ -39,7 +39,7 @@ import { UpdateDialog } from "./UpdateDialog";
 import { autoCheck, checkUpdate, CHECK_EVERY_MS, skip, skipped, type Update } from "./updater";
 import { addFilter, hasFilters, isPast, newRule, parseRules, parseTemplates, whenLabel, whenPresets, type ScheduledItem } from "./productivity";
 import { AppShell, RouteLayout, PageLayout } from "./layout/primitives";
-import { TopBar, type SearchScope } from "./TopBar";
+import { SearchBox, TopBar, type SearchScope } from "./TopBar";
 import { CommandBar } from "./CommandBar";
 import { buildCommands, hiddenTools } from "./commands";
 import { Rail } from "./Rail";
@@ -49,7 +49,7 @@ import { BulkBar, ListHead } from "./ListParts";
 import { usePullToRefresh } from "./PullToRefresh";
 import { useNarrow } from "./layout/narrow";
 import { ReaderPane, splitAddrs } from "./ReaderPane";
-import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
+import { MessageList, listDensity, type ListHandle, type ListRow } from "./MessageList";
 import { ListSkeleton } from "./Skeletons";
 import { animates, liftTitle } from "./motion";
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
@@ -63,7 +63,6 @@ import { fmtLong } from "./dates";
 import { isFocused, repliedThreads } from "./focus";
 import { dropUndo, popUndo, pushUndo } from "./undo";
 import { isTyping, ownsKeys, shortcutOf, type ShortcutAction } from "./shortcuts";
-import build from "./version.json";
 import { canPopout, handOffSend, openMessageWindow, popOutCompose, solo } from "./popout";
 import { usePopout } from "./usePopout";
 
@@ -90,6 +89,8 @@ const OPEN_TIMEOUT_MS = 25_000;
 /** Espera pelo banco local antes de mostrar o estado intermediário (pasta vazia, leitor "abrindo"): quase sempre ele chega antes. */
 const FOLDER_GRACE_MS = 60;
 const OPEN_GRACE_MS = 40;
+/** Hora (ms) da última sincronização que deu certo: o rodapé da lateral mostra, e vale entre uma abertura e outra. */
+const SYNCED_KEY = "posta.lastSync";
 /** Larguras padrão e limites das colunas (px); o resto da janela fica com a leitura. */
 const RAIL = { def: 232, min: 180, max: 360 };
 const LIST = { def: 360, min: 280, max: 720 };
@@ -149,6 +150,7 @@ export default function App() {
   /** Mensagens cujas imagens remotas o usuário liberou (só nesta sessão). */
   const [imagesOk, setImagesOk] = useState<Set<number>>(new Set());
   const [syncing, setSyncing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState(() => { try { return Number(localStorage.getItem(SYNCED_KEY)) || 0; } catch { return 0; } });
   const [dialog, setDialog] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
   const [compose, setCompose] = useState<ComposeInit | null>(null);
@@ -333,8 +335,7 @@ export default function App() {
   const fullTree = useMemo(() => folderTree(userFolders), [userFolders]);
   const tree = useMemo(() => (accountFilter ? fullTree.filter((f) => f.account === accountFilter) : fullTree), [fullTree, accountFilter]);
   const info = viewInfo(folder, userFolders, categories);
-  // Celular: sempre remetente, hora e assunto (sem prévia), com altura boa para o dedo.
-  const density: Density = !narrow && (settings.density === "compact" || settings.density === "comfortable") ? settings.density : "medium";
+  const density = listDensity(settings, narrow);
   const favorites = useMemo<View[]>(() => {
     let raw: unknown = DEFAULT_FAVORITES;
     try { if (settings.favorites) raw = JSON.parse(settings.favorites); } catch { /* valor inválido: volta ao padrão */ }
@@ -383,13 +384,21 @@ export default function App() {
     });
   };
 
+  /** Uma ida ao servidor que deu certo (a sincronização geral ou a de uma pasta) vira a hora do rodapé da lateral. */
+  const markSynced = useCallback(() => {
+    const now = Date.now();
+    try { localStorage.setItem(SYNCED_KEY, String(now)); } catch { /* sem armazenamento: a hora vale só nesta sessão */ }
+    setSyncedAt(now);
+  }, []);
+
   const syncFolder = useCallback(async (view: View, window: number) => {
     const r = await api.syncFolder(view, window);
     r.errors.forEach((e) => toast(e, "error"));
+    if (!r.skipped && !r.offline && !r.errors.length) markSynced();
     // Outra sincronização em andamento: não há total confiável (0 esconderia "carregar mais").
     if (!r.skipped && folderRef.current === view) setServerTotal(r.total);
     return !r.skipped;
-  }, []);
+  }, [markSynced]);
 
   const sync = useCallback(async (manual: boolean) => {
     setSyncing(true);
@@ -415,12 +424,13 @@ export default function App() {
       } else if (manual && !r.errors.length) {
         toast("Caixa em dia", "info");
       }
+      if (!r.errors.length) markSynced();
     } catch (e) {
       toast(`Falha ao sincronizar: ${e}`, "error");
     } finally {
       setSyncing(false);
     }
-  }, [reload, syncFolder, folder, remote, keep, messages.length]);
+  }, [reload, syncFolder, markSynced, folder, remote, keep, messages.length]);
 
   // Rede e fila offline: ao voltar a conexão, a fila é reaplicada e as listas recarregam.
   const { status: net, refresh: refreshNet } = useQueue(() => { refreshCounts(); reload(messages.length).catch(() => {}); });
@@ -2028,7 +2038,7 @@ export default function App() {
 
   const targets = checkedList.length ? checkedList : current ? withThread([current]) : [];
   const cmds = buildCommands({
-    targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen,
+    targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, act, remove, archive, markSeen,
     toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml, reportPhishing, canReport,
     emlCount: emlTargets().length, forwardEml: () => void forwardAsEml(emlTargets()),
     openWindow: canPopout && !solo ? openWindow : undefined,
@@ -2047,12 +2057,14 @@ export default function App() {
   const inList = !showDrafts && !showScheduled && !showToday;
   /** Rascunhos, Agendados e Caixa de saída são de todas as contas: abrem sem conta ativa. */
   const inAll = (run: () => void) => () => { setAccountFilter(null); run(); };
+  /** Não lidas de uma pasta, em todas as contas e numa conta só: a lateral e o cabeçalho da lista mostram a mesma conta. */
+  const unreadOfView = (v: View) => (Object.hasOwn(FOLDERS, v) ? (unreadOf(v as Role | "starred") ?? 0) : 0);
+  const unreadIn = (account: string, v: View) => (SHOWS_UNREAD.includes(v as Role) ? acctCounts[account]?.[v as Role] ?? 0 : 0);
   /** A mesma Rail serve de barra lateral (desktop) e de gaveta (celular). */
   const rail = (variant?: "drawer") => (
     <Rail variant={variant} onNavigate={variant ? drawer.hide : undefined}
       navFolders={folderList} favorites={favorites} folder={folder} inList={inList}
-      unread={(v) => (Object.hasOwn(FOLDERS, v) ? (unreadOf(v as Role | "starred") ?? 0) : 0)}
-      unreadIn={(account, v) => (SHOWS_UNREAD.includes(v as Role) ? acctCounts[account]?.[v as Role] ?? 0 : 0)}
+      unread={unreadOfView} unreadIn={unreadIn}
       open={navigate} drop={dropProps} openMap={openMap} onToggleFolder={toggleFolder} folderUnread={folderUnread} hoverView={dropKey}
       onContext={folderContext} userFolders={userFolders} categories={categories} tree={fullTree}
       searches={savedSearches} activeSearch={activeSearch} openSearch={openSearch} onSearchContext={searchContext} onDeleteSearch={deleteSearch}
@@ -2063,11 +2075,14 @@ export default function App() {
       openDrafts={inAll(openDrafts)} openScheduled={inAll(openScheduled)} openToday={inAll(openToday)} openOutbox={inAll(openOutbox)}
       onNewFolder={(parent, account) => setFolderDialog({ mode: "create", account: parent?.account ?? account ?? accountFilter ?? undefined, parent: parent?.name })}
       onRenameFolder={(node) => setFolderDialog({ mode: "rename", node })} onDeleteFolder={askDeleteFolder}
-      onAddAccount={() => setDialog(true)} />
+      onAddAccount={() => setDialog(true)}
+      net={net} syncing={syncing} canSync={!!accounts?.length} syncedAt={syncedAt} onSync={() => void sync(true)} onSettings={() => setSettingsOpen(true)} />
   );
   /** Antes do título da lista: `Apelido ›` ou `Todas as contas ›` (só com várias contas). */
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
   const listScope = multi ? (listScopeId ? { label: acctLabel(listScopeId), color: acctColor(listScopeId) } : { label: "Todas as contas" }) : undefined;
+  /** Não lidas da pasta aberta; busca, Hoje, Rascunhos e afins não têm essa conta. */
+  const listUnread = !inList || showOutbox || results ? 0 : scopeAccount ? unreadIn(scopeAccount, folder) : unreadOfView(folder);
   const pickTab = (t: "focused" | "other") => {
     // Clique na aba que já está aberta: a lista é a mesma, e ligar a cascata faria as linhas na tela entrarem de novo.
     if (t === tab) return;
@@ -2080,21 +2095,30 @@ export default function App() {
     ready: accounts !== null, full, selectedId, detail, compose, select, openComposer, send,
     refresh: () => { reload(listLen.current).catch(() => {}); refreshCounts(); refreshDrafts(); },
   });
+  const searchBox = (
+    <SearchBox query={query} onQuery={setQuery} searchRef={searchRef} folderLabel={info.label} scope={scope} compact={!narrow}
+      canScopeAll={(accounts?.length ?? 0) > 1} onScope={setScope} onFilter={(token) => setQuery(addFilter(query, token))}
+      onSaveSearch={() => setSearchDialog({ mode: "create", query, name: suggestName(query) })} />
+  );
+  /** Com o painel de leitura embaixo ou desligado, as ações e a busca dividem a linha do cabeçalho da lista. */
+  const stacked = pane !== "right" && !full && !solo;
+  const readerHead = !narrow && (
+    <div className="reader-head" role="region" aria-label="Ações e busca">
+      <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)} labels={settings.toolbarLabels === "always"}
+        size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"} />
+      {!solo && searchBox}
+    </div>
+  );
   const pull = usePullToRefresh(syncing, narrow && accounts?.length ? () => void sync(true) : undefined);
 
   return (
     <AppShell shellRef={appRef} data-reader={readerOpen || undefined} data-pane={pane === "right" ? undefined : pane}
       data-full={full || undefined} data-page={settingsOpen ? "settings" : undefined} data-ready={prefsReady || undefined}
       data-density={density} data-preview={settings.preview === "0" ? "0" : undefined} style={layoutVars}>
-      <TopBar query={query} onQuery={setQuery} searchRef={searchRef} folderLabel={info.label} scope={scope}
-        canScopeAll={(accounts?.length ?? 0) > 1} onScope={setScope} onFilter={(token) => setQuery(addFilter(query, token))}
-        onSaveSearch={() => setSearchDialog({ mode: "create", query, name: suggestName(query) })}
-        net={net} syncing={syncing} canSync={!!accounts?.length} onSync={() => void sync(true)}
-        onMenu={drawer.show} menuRef={menuRef} menuOpen={drawer.open}
-        onAddAccount={() => setDialog(true)} onSettings={() => setSettingsOpen(true)} />
-      <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)}
-        size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"}
-        labels={settings.toolbarLabels === "always" || settings.toolbarLabels === "icons" ? settings.toolbarLabels : "auto"} />
+      {narrow && (
+        <TopBar search={searchBox} net={net} syncing={syncing} canSync={!!accounts?.length} onSync={() => void sync(true)}
+          onMenu={drawer.show} menuRef={menuRef} menuOpen={drawer.open} onSettings={() => setSettingsOpen(true)} />
+      )}
 
       <RouteLayout>
         {rail()}
@@ -2102,8 +2126,9 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           {syncing && <div className="wire sync-wire" aria-hidden />}
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
-            tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
+            unreadCount={listUnread} tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab} middle={stacked && readerHead}
             onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
+            onNew={narrow ? undefined : () => writeNew()}
             sort={sort} onSort={inList && !showOutbox && !results ? (x, y) => setMenu({ x, y, label: "Ordenar por", items: sortMenuItems(sort, pickSort) }) : undefined}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
@@ -2176,7 +2201,9 @@ export default function App() {
           </div>
         )}
 
-        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
+        {!stacked && readerHead}
+
+        <ReaderPane category={categories.find((c) => c.id === current?.category)} detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
           expanded={expanded} bubbles={bubbles} own={ownAddrs}
           onBubbles={setBubbles} onOriginal={showOriginal} full={full} instant={instant} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
@@ -2271,7 +2298,6 @@ export default function App() {
       )}
       {ghost && <DragGhost elRef={ghostEl} pos={ghostPos} count={ghost.count} copy={ghost.copy} label={ghost.label} />}
       <Toaster />
-      <footer className="statusbar"><div className="version" aria-hidden>v{build.version} · {build.builtAt}</div></footer>
     </AppShell>
   );
 }

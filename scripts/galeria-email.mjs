@@ -67,9 +67,21 @@ for (const [mode, opts] of Object.entries(modes)) {
       await page.locator(".row").first().waitFor();
       await page.waitForTimeout(700);
       const row = page.locator(`.row[data-rid="${id}"]`);
-      if (!(await row.count())) { await page.getByRole("tab", { name: /Outros/ }).click(); await page.waitForTimeout(400); }
-      // A lista é virtualizada: rola até a linha existir.
-      for (let n = 0; n < 40 && !(await row.count()); n++) { await page.locator(".list").evaluate((l) => { l.scrollTop += 400; }); await page.waitForTimeout(60); }
+      // A lista é virtualizada: rola até a linha existir e leva-a ao centro na hora (achada na borda da janela, ela some de
+      // novo quando chega mensagem nova). Só depois de varrer Foco sem achar é que vale procurar em Outros: com a linha de
+      // 92 px o corpus não cabe inteiro na primeira janela.
+      const center = () => row.evaluate((e) => (e.scrollIntoView({ block: "center" }), true), null, { timeout: 1000 }).catch(() => false);
+      const seek = async () => {
+        await page.locator(".list").evaluate((l) => { l.scrollTop = 0; });
+        for (let n = 0; n < 60; n++) {
+          await page.waitForTimeout(60);
+          if ((await row.count()) && (await center())) return true;
+          await page.locator(".list").evaluate((l) => { l.scrollTop += 300; });
+        }
+        return false;
+      };
+      if (!(await seek())) { await page.getByRole("tab", { name: /Outros/ }).click(); await page.waitForTimeout(900); await seek(); }
+      await page.waitForTimeout(300);
       await row.scrollIntoViewIfNeeded();
       logs.length = 0;
       r.cliqueAoCorpoMs = await page.evaluate((id) => new Promise((res) => {

@@ -121,10 +121,10 @@ messages.unshift({
 
 // Casos de borda da pré-visualização de anexos (texto, HTML/SVG que não podem executar, Office, corrompido, enorme, nome longo).
 messages.unshift({
-  id: 1190, account: accounts[0].id, uid: 1190, from_name: "Marina Duarte", from_addr: "marina@lumenarquitetura.com.br",
+  id: 1195, account: accounts[0].id, uid: 1195, from_name: "Marina Duarte", from_addr: "marina@lumenarquitetura.com.br",
   subject: "Anexos variados para conferir", date: now - Math.round(0.3 * H),
   snippet: "Contrato, relatório, fatura e um arquivo grande.", body_text: "Contrato, relatório, fatura e um arquivo grande.\n\nMarina",
-  body_html: "", seen: false, flagged: false, reply_addr: "marina@lumenarquitetura.com.br", role: "inbox", thread_id: 1190,
+  body_html: "", seen: false, flagged: false, reply_addr: "marina@lumenarquitetura.com.br", role: "inbox", thread_id: 1195,
   to_addrs: "contato@exemplo.com", cc_addrs: "",
   attachments: [
     { name: "contrato-prestacao-de-servicos.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 31_744, index: 0 },

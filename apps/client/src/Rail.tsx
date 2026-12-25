@@ -1,8 +1,13 @@
 // Painel de pastas: Favoritos, "Todas as contas" e, com várias contas, uma seção recolhível por conta (pastas do sistema e do usuário),
 // no estilo do Outlook: cada conta abre e fecha por conta própria e o cabeçalho mostra o endereço.
-// Com uma conta só, é a lista simples de sempre. O mesmo componente serve de gaveta no celular (`variant="drawer"`).
-import { CaretRight, FileText, SunHorizon, MagnifyingGlass, PaperPlaneTilt, PencilSimple, Plus, Clock, Trash } from "@phosphor-icons/react";
-import type { Account, Category, UserFolder, View } from "./api";
+// Com uma conta só, é a lista simples de sempre. Em cima fica a marca (na altura dos cabeçalhos das colunas) e embaixo o
+// rodapé com a última sincronização, a versão, Sincronizar e Configurações. O mesmo componente serve de gaveta no celular
+// (`variant="drawer"`).
+import { ArrowsClockwise, CaretRight, FileText, GearSix, SunHorizon, MagnifyingGlass, PaperPlaneTilt, PencilSimple, Plus, Clock, Trash } from "@phosphor-icons/react";
+import type { Account, Category, QueueStatus, UserFolder, View } from "./api";
+import { syncedLabel } from "./dates";
+import { OfflineBadge } from "./Offline";
+import build from "./version.json";
 import { FolderTree } from "./FolderTree";
 import { PageLayout } from "./layout/primitives";
 import { viewInfo, type FolderNode, type OpenMap } from "./folders";
@@ -59,6 +64,13 @@ interface Props {
   onRenameFolder: (n: FolderNode) => void;
   onDeleteFolder: (n: FolderNode) => void;
   onAddAccount: () => void;
+  net: QueueStatus;
+  syncing: boolean;
+  canSync: boolean;
+  /** Hora (ms) da última sincronização que deu certo; 0 = nunca. */
+  syncedAt: number;
+  onSync: () => void;
+  onSettings: () => void;
   openMap: OpenMap;
   onToggleFolder: (n: FolderNode, open: boolean) => void;
   folderUnread: Map<string, number>;
@@ -86,7 +98,7 @@ export function Rail(p: Props) {
         onClick={() => go(() => p.open(view, account))}
         onContextMenu={(e) => { e.preventDefault(); p.onContext(e.clientX, e.clientY, view); }}
         {...(view === "starred" ? {} : p.drop(dropAt, dropAt))}>
-        <span className="nav-icon"><Icon size={16} weight="bold" /></span>
+        <span className="nav-icon"><Icon size={16} /></span>
         <span className="nav-label">{label}</span>
         {n > 0 && <>{" "}<span className="count" aria-hidden>{n}</span></>}
       </button>
@@ -96,9 +108,9 @@ export function Rail(p: Props) {
   const extra = (label: string, Icon: typeof FileText, n: number, current: boolean, run: () => void) => (
     <button type="button" className="nav-item" title={label} aria-label={n > 0 ? `${label} ${n}` : label} onClick={() => go(run)}
       aria-current={current && !(multi && p.accountFilter) ? "page" : undefined}>
-      <span className="nav-icon"><Icon size={16} weight="bold" /></span>
+      <span className="nav-icon"><Icon size={16} /></span>
       <span className="nav-label">{label}</span>
-      {n > 0 && <>{" "}<span className="count plain" aria-hidden>{n}</span></>}
+      {n > 0 && <>{" "}<span className="count" aria-hidden>{n}</span></>}
     </button>
   );
   const extras = (
@@ -162,7 +174,7 @@ export function Rail(p: Props) {
             <div key={s.id} className="folder-row">
               <button type="button" className="nav-item" title={s.query} aria-current={p.activeSearch === s.id ? "page" : undefined}
                 onClick={() => go(() => p.openSearch(s))} onContextMenu={(e) => { e.preventDefault(); p.onSearchContext(e.clientX, e.clientY, s); }}>
-                <span className="nav-icon"><MagnifyingGlass size={16} weight="bold" /></span>
+                <span className="nav-icon"><MagnifyingGlass size={16} /></span>
                 <span className="nav-label">{s.name}</span>
               </button>
               <span className="folder-actions">
@@ -198,7 +210,27 @@ export function Rail(p: Props) {
     </>
   );
 
+  const synced = syncedLabel(p.syncedAt);
+  const shell = (
+    <>
+      <div className="rail-top"><div className="brand" title="RenanMail">R<span>enanMail</span></div></div>
+      <div className="rail-scroll">{body}</div>
+      <div className="rail-foot">
+        <div className="rail-state">
+          {p.net.online ? synced && <span>{synced}</span> : <OfflineBadge status={p.net} />}
+          <span title={`Compilado em ${build.builtAt}`}>v{build.version}</span>
+        </div>
+        <button type="button" className="icon-btn sync-btn" onClick={p.onSync} aria-label="Sincronizar" title={synced ? `Sincronizar · ${synced}` : "Sincronizar"}
+          data-busy={p.syncing || undefined} disabled={!p.canSync}>
+          <ArrowsClockwise size={16} className="sync-icon" />
+        </button>
+        <button type="button" className="icon-btn" onClick={() => go(p.onSettings)} aria-label="Configurações" title="Configurações">
+          <GearSix size={16} />
+        </button>
+      </div>
+    </>
+  );
   return drawer
-    ? <aside className="rail-panel" aria-label="Pastas e contas">{body}</aside>
-    : <PageLayout area="rail" as="aside" aria-label="Pastas e contas">{body}</PageLayout>;
+    ? <aside className="rail-panel" aria-label="Pastas e contas">{shell}</aside>
+    : <PageLayout area="rail" as="aside" aria-label="Pastas e contas">{shell}</PageLayout>;
 }

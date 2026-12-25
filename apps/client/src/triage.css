@@ -286,5 +286,5 @@
 
 /* Botão de entrada, no cabeçalho da Entrada (antes das abas Foco/Outros). */
 .triage-open { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; color: var(--text); }
-.triage-open svg { color: var(--blue); }
+.btn.triage-open svg { color: var(--blue); }
 @media (max-width: 640px) { .triage-open { order: 1; margin-left: 0; } }

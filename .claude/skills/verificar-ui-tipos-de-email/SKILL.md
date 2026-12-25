@@ -9,6 +9,7 @@ description: Verifica como o leitor do RenanMail abre cada tipo de e-mail (texto
 2. `free -m` e suba o `pnpm dev` (porta 36480) como manda o `CLAUDE.md` (grupo próprio, parar pelo PGID).
 3. Galeria: `node scripts/galeria-email.mjs` (o corpus vem do parser real, `cargo run -p mail-core --example corpus_json`). Opções: `--json <arquivo>` (sem Rust), `--out <pasta>` (padrão `.verificacao/galeria-email`, fora do git), `--so 07,18`, `--url`. Precisa de playwright-core e Chromium; na VM cloud acha sozinho em `/opt/node-tools` e `PLAYWRIGHT_BROWSERS_PATH`, senão `PLAYWRIGHT_CORE` e `CHROME`.
 4. Saída: `prints/<nome>-<modo>.png` (`-fim.png` quando o leitor rola), `folhas/<modo>-N.png` e `medidas.json` (altura do iframe e do conteúdo, zoom, rolagem interna, clique ao corpo, erros de console). Olhe as folhas e compare com uma rodada feita antes da mudança (`--out` em outra pasta); as de referência antigas estão em `docs/features/todo-tipo-de-email/prints/antes-*.png`.
+   No desktop o leitor ao lado da lista é uma coluna de até 720 px (`--read-gut` de margem; a 1280 px de janela sobram 584 px): nada pode passar da coluna nem criar rolagem lateral no `.reader`, e a 19 reduz por zoom.
 5. O que conferir:
    - Todos: nenhum item com `erro`; `alturaIframe` acompanha `alturaConteudo`; `rolagemInternaV` e `paginaRolaNaLateral` falsos. Único erro de console esperado: a CSP barrando a imagem remota da 03.
    - Texto (01, 02): legível no celular, links e colunas conforme o item da spec.

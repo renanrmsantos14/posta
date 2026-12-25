@@ -1,6 +1,7 @@
 /* Janelas separadas (popout.ts põe `data-janela` no <html>). */
 
-/* Mensagem: só o leitor, sem a barra de busca (a lista e o trilho já somem no modo tela cheia). */
+/* Mensagem: só o leitor com o cabeçalho de ações, sem a faixa de cima (a lista e o trilho já somem no modo tela cheia;
+   a busca o App nem monta: não há lista para filtrar). */
 html[data-janela="mensagem"] .topbar { display: none; }
 html[data-janela="mensagem"] .app[data-full] .message { max-width: none; }
 

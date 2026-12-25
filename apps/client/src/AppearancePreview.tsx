@@ -2,8 +2,9 @@
 // Reaproveita as classes do app dentro de um container com os próprios atributos (data-theme, data-radius...) e variáveis,
 // então reflete as escolhas sem tocar no app de verdade. É só decorativo: aria-hidden e inert (sem foco nem clique).
 import { CaretRight, FileText, PaperPlaneTilt, Star, Tray } from "@phosphor-icons/react";
-import { ROW_H, type Density } from "./MessageList";
+import { ROW_H, listDensity } from "./MessageList";
 import { styleValue } from "./themes";
+import { useNarrow } from "./layout/narrow";
 
 export interface PreviewProps {
   /** Tema base (`data-theme`) e variáveis do tema personalizado/destaque já resolvidas. */
@@ -20,12 +21,12 @@ const MESSAGES = [
   { from: "Boletim Semanal", date: "7 de nov", subject: "Novidades da semana", snippet: "Três dicas para organizar a caixa de entrada." },
 ];
 
-function Item({ icon: Icon, label, count, current, plain }: { icon: typeof Tray; label: string; count?: number; current?: boolean; plain?: boolean }) {
+function Item({ icon: Icon, label, count, current }: { icon: typeof Tray; label: string; count?: number; current?: boolean }) {
   return (
     <div className="nav-item" aria-current={current ? "page" : undefined}>
-      <span className="nav-icon"><Icon size={16} weight="bold" /></span>
+      <span className="nav-icon"><Icon size={16} /></span>
       <span className="nav-label">{label}</span>
-      {count ? <span className={plain ? "count plain" : "count"}>{count}</span> : null}
+      {count ? <span className="count">{count}</span> : null}
     </div>
   );
 }
@@ -44,7 +45,7 @@ function Account({ email, count, open, children }: { email: string; count: numbe
 }
 
 export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
-  const density: Density = prefs.density === "compact" || prefs.density === "comfortable" ? prefs.density : "medium";
+  const density = listDensity(prefs, useNarrow());
   const size = ["s", "l"].includes(prefs.size ?? "") ? prefs.size : "m";
   const many = prefs.railAccounts !== "one";
   return (
@@ -56,7 +57,7 @@ export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
           <Account email="ana@exemplo.com" count={12} open>
             <Item icon={Tray} label="Caixa de entrada" count={12} current />
             <Item icon={PaperPlaneTilt} label="Enviados" />
-            <Item icon={FileText} label="Rascunhos" count={2} plain />
+            <Item icon={FileText} label="Rascunhos" count={2} />
           </Account>
           <Account email="contato@exemplo.com" count={3} open={many}>
             <Item icon={Tray} label="Caixa de entrada" count={3} />
@@ -73,7 +74,7 @@ export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
                 <span className="from"><span className="from-name">{m.from}</span></span>
                 <span className="date">{m.date}</span>
                 <span className="star" data-on={m.star || undefined}><Star size={15} weight={m.star ? "fill" : "bold"} /></span>
-                <span className="subject">{m.subject}</span>
+                <span className="subject"><span className="subject-text">{m.subject}</span></span>
                 <span className="snippet">{m.snippet}</span>
               </div>
             ))}

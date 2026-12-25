@@ -1,6 +1,7 @@
-// Barra superior: marca, busca central (com escopo e filtros) e ações globais (sincronizar, conta, configurações).
+// Barra superior do celular: gaveta, busca e ações globais. No desktop ela não existe: a busca (uma peça só, com escopo e
+// filtros) mora no cabeçalho do leitor, e sincronizar e configurações no rodapé da lateral.
 import { useRef, useState } from "react";
-import { ArrowsClockwise, BookmarkSimple, Check, FunnelSimple, GearSix, List, MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Check, FunnelSimple, GearSix, List, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { OfflineBadge } from "./Offline";
 import type { QueueStatus } from "./api";
 import { SEARCH_FILTERS } from "./productivity";
@@ -8,7 +9,7 @@ import { useDismiss } from "./WhenMenu";
 
 export type SearchScope = "folder" | "all";
 
-interface Props {
+interface SearchProps {
   query: string;
   onQuery: (q: string) => void;
   searchRef: React.RefObject<HTMLInputElement | null>;
@@ -20,85 +21,86 @@ interface Props {
   onFilter: (token: string) => void;
   /** Abre o diálogo para salvar a busca atual. */
   onSaveSearch: () => void;
+  /** Cabeçalho do leitor (desktop): campo curto, com o escopo dentro do menu de filtros. */
+  compact?: boolean;
+}
+
+interface Props {
+  search: React.ReactNode;
   net: QueueStatus;
   syncing: boolean;
   canSync: boolean;
   onSync: () => void;
-  onAddAccount: () => void;
-  /** Celular: abre a gaveta de pastas e contas. */
+  /** Abre a gaveta de pastas e contas. */
   onMenu: () => void;
   menuRef: React.RefObject<HTMLButtonElement | null>;
   menuOpen: boolean;
   onSettings: () => void;
 }
 
-export function TopBar(p: Props) {
-  const [menu, setMenu] = useState<"filter" | "scope" | null>(null);
+export function SearchBox(p: SearchProps) {
+  const [menu, setMenu] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useDismiss(menu !== null, () => setMenu(null), root);
+  useDismiss(menu, () => setMenu(false), root);
   const scopeLabel = p.scope === "all" ? "Todas as caixas" : p.folderLabel;
 
+  return (
+    <div className="searchbox" ref={root} role="search">
+      <label className="search">
+        <MagnifyingGlass size={16} weight="bold" aria-hidden />
+        <input ref={p.searchRef} type="search" placeholder={p.compact ? "Buscar" : `Buscar em ${scopeLabel}`} value={p.query}
+          onChange={(e) => p.onQuery(e.target.value)} aria-label="Buscar mensagens" />
+        {p.query ? (
+          <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => { p.onQuery(""); p.searchRef.current?.focus(); }}>
+            <X size={13} weight="bold" />
+          </button>
+        ) : <kbd>Ctrl+E</kbd>}
+      </label>
+      <button type="button" className="icon-btn filter-btn" aria-label="Filtros da busca" title="Filtros da busca" aria-haspopup="menu" aria-expanded={menu}
+        onClick={() => setMenu(!menu)}>
+        <FunnelSimple size={16} weight="bold" />
+      </button>
+      {p.query.trim() && (
+        <button type="button" className="icon-btn filter-btn save-search-btn" aria-label="Salvar pesquisa" title="Salvar pesquisa" onClick={p.onSaveSearch}>
+          <BookmarkSimple size={16} weight="bold" />
+        </button>
+      )}
+      {menu && (
+        <div className="top-menu" role="menu" aria-label="Filtros da busca">
+          {p.compact && p.canScopeAll && (
+            <>
+              <div className="top-menu-label">Buscar em</div>
+              {([["folder", p.folderLabel], ["all", "Todas as caixas"]] as const).map(([key, label]) => (
+                <button key={key} type="button" role="menuitemradio" aria-checked={p.scope === key} onClick={() => { p.onScope(key); setMenu(false); p.searchRef.current?.focus(); }}>
+                  <span>{label}</span>{p.scope === key && <Check size={13} weight="bold" aria-hidden />}
+                </button>
+              ))}
+              <div className="ctx-sep" role="separator" />
+            </>
+          )}
+          {SEARCH_FILTERS.map((f) => (
+            <button key={f.token} type="button" role="menuitem" onClick={() => { p.onFilter(f.token); setMenu(false); p.searchRef.current?.focus(); }}>
+              <span>{f.label}</span><small>{f.token}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TopBar(p: Props) {
   return (
     <header className="topbar" role="banner">
       <button ref={p.menuRef} type="button" className="icon-btn mobile-only menu-btn" aria-label="Pastas e contas" title="Pastas e contas"
         aria-haspopup="dialog" aria-expanded={p.menuOpen} onClick={p.onMenu}>
         <List size={18} weight="bold" />
       </button>
-      <div className="brand">RenanMail</div>
-      <div className="searchbox" ref={root}>
-        <label className="search">
-          <MagnifyingGlass size={16} weight="bold" aria-hidden />
-          <input ref={p.searchRef} type="search" placeholder={`Buscar em ${scopeLabel}`} value={p.query}
-            onChange={(e) => p.onQuery(e.target.value)} aria-label="Buscar mensagens" />
-          {p.query ? (
-            <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => { p.onQuery(""); p.searchRef.current?.focus(); }}>
-              <X size={13} weight="bold" />
-            </button>
-          ) : <kbd>Ctrl+E</kbd>}
-        </label>
-        {p.canScopeAll ? (
-          <button type="button" className="scope-chip" aria-haspopup="menu" aria-expanded={menu === "scope"}
-            aria-label={`Escopo da busca: ${scopeLabel}`} onClick={() => setMenu(menu === "scope" ? null : "scope")}>
-            {scopeLabel}
-          </button>
-        ) : (
-          <span className="scope-chip" data-static>{scopeLabel}</span>
-        )}
-        <button type="button" className="icon-btn filter-btn" aria-label="Filtros da busca" title="Filtros da busca" aria-haspopup="menu" aria-expanded={menu === "filter"}
-          onClick={() => setMenu(menu === "filter" ? null : "filter")}>
-          <FunnelSimple size={16} weight="bold" />
-        </button>
-        {p.query.trim() && (
-          <button type="button" className="icon-btn filter-btn save-search-btn" aria-label="Salvar pesquisa" title="Salvar pesquisa" onClick={p.onSaveSearch}>
-            <BookmarkSimple size={16} weight="bold" />
-          </button>
-        )}
-        {menu === "filter" && (
-          <div className="top-menu" role="menu" aria-label="Filtros da busca">
-            {SEARCH_FILTERS.map((f) => (
-              <button key={f.token} type="button" role="menuitem" onClick={() => { p.onFilter(f.token); setMenu(null); p.searchRef.current?.focus(); }}>
-                <span>{f.label}</span><small>{f.token}</small>
-              </button>
-            ))}
-          </div>
-        )}
-        {menu === "scope" && (
-          <div className="top-menu" data-at="scope" role="menu" aria-label="Escopo da busca">
-            {([["folder", p.folderLabel], ["all", "Todas as caixas"]] as const).map(([key, label]) => (
-              <button key={key} type="button" role="menuitemradio" aria-checked={p.scope === key} onClick={() => { p.onScope(key); setMenu(null); p.searchRef.current?.focus(); }}>
-                <span>{label}</span>{p.scope === key && <Check size={13} weight="bold" aria-hidden />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {p.search}
       <div className="top-actions">
         <OfflineBadge status={p.net} />
         <button type="button" className="icon-btn sync-btn" onClick={p.onSync} aria-label="Sincronizar" title="Sincronizar" data-busy={p.syncing || undefined} disabled={!p.canSync}>
           <ArrowsClockwise size={16} weight="bold" className="sync-icon" />
-        </button>
-        <button type="button" className="icon-btn add-account" onClick={p.onAddAccount} aria-label="Adicionar conta" title="Adicionar conta">
-          <Plus size={16} weight="bold" />
         </button>
         <button type="button" className="icon-btn" onClick={p.onSettings} aria-label="Configurações" title="Configurações">
           <GearSix size={16} weight="bold" />

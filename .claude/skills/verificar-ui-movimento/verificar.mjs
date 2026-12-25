@@ -85,10 +85,12 @@ async function pickTheme(page) {
   await folder(page, "Caixa de entrada"); flash = Math.max(flash, (await take(page, 1500)).skel);
   await page.locator(".focus-tabs [role=tab]").nth(1).click();
   r = await take(page);
-  check(has(r, "waapi") && has(r, "::before"), "ponteiro: o sublinhado de Foco/Outros desliza");
+  check(has(r, "waapi BUTTON::before"), "ponteiro: a marcação do segmentado Foco/Outros desliza");
+  const seg = await page.evaluate(() => { const t = document.querySelector('.focus-tabs [aria-selected="true"]'); const b = getComputedStyle(t, "::before"); return [t.getBoundingClientRect().height, parseFloat(b.height) + (b.boxSizing === "border-box" ? 0 : parseFloat(b.borderTopWidth) + parseFloat(b.borderBottomWidth))]; });
+  check(seg[0] === seg[1] && seg[0] >= 20, `a marcação é a peça inteira da aba, não um sublinhado (${seg.join(" / ")} px)`);
   await page.locator(".focus-tabs [role=tab]").nth(1).click();
   check(!has(await take(page), "row-in row"), "clique na aba que já está aberta não repete a cascata");
-  await page.locator(".cmd[data-primary]").first().click(); await page.waitForSelector(".composer");
+  await page.locator(".list-new").click(); await page.waitForSelector(".composer");
   r = await take(page);
   check(has(r, "waapi composer") && r.vt === 0, "ponteiro: Escrever nasce do clique, sem View Transition");
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);
@@ -179,7 +181,8 @@ async function pickTheme(page) {
   check(await page.evaluate(() => !!document.querySelector(".skel-list") && !document.querySelector(".empty.quiet")), 'troca de aba durante a carga: esqueleto, nunca "Nada em Outros"');
   await page.locator(".focus-tabs [role=tab]").nth(0).click();
   await page.waitForSelector(".row", { timeout: 20000 }); await page.waitForTimeout(1500);
-  await page.locator(".row").nth(3).click(); await page.waitForTimeout(650);
+  // Pelo assunto, não pela posição: a ordem do topo muda quando o mock ganha mensagens, e a conversa logo abaixo precisa estar fechada.
+  await page.locator(".row", { hasText: "Seu pedido #4821" }).first().click(); await page.waitForTimeout(650);
   const opening = await page.evaluate(() => ({
     busy: !!document.querySelector(".message[aria-busy]"), title: document.querySelector(".message h1")?.textContent ?? "",
     from: document.querySelector(".message .meta-from")?.textContent ?? "", wire: !!document.querySelector(".skel-reader .wire"),
@@ -238,9 +241,9 @@ async function pickTheme(page) {
   const card = (id) => page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`);
   const center = async (id) => { await card(id).scrollIntoViewIfNeeded(); const b = await card(id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   await card("nord").evaluate((el) => { window.__taps = 0; el.addEventListener("click", () => window.__taps++); });
-  const [dark, nord] = [await center("dark"), await center("nord")];
-  await page.touchscreen.tap(...dark); await page.waitForTimeout(150);
-  await page.touchscreen.tap(...nord); await take(page, 1200);
+  // O centro é lido na hora de cada toque: trazer o segundo cartão à vista pode rolar a página e tirar o primeiro do lugar.
+  await page.touchscreen.tap(...await center("dark")); await page.waitForTimeout(150);
+  await page.touchscreen.tap(...await center("nord")); await take(page, 1200);
   check(await page.evaluate(() => document.documentElement.dataset.theme === "nord" && window.__taps === 1), "celular: tocar noutro tema com o círculo aberto aplica, com um clique só");
   await page.context().close();
 }

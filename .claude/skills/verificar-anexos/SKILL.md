@@ -11,7 +11,7 @@ description: Verifica anexos e Cc/Bcc do RenanMail (parsing, multipart, IMAP rea
 3. Mexeu em `apps/client/src-tauri` (comando `save_attachment`): cargo check no Docker, como em `verificar-mail-core`.
 4. UI: `pnpm -C apps/client exec tsc --noEmit` e `pnpm -C apps/client build`; suba `npx vite --port 36480 --strictPort` em `apps/client` (encerre pelo PID, conferindo `readlink /proc/PID/cwd`; `pkill -f` mata a própria shell). Com playwright-core (caminho em `verificar-ui-pastas`), 1280x800 e 390x844:
    - Mensagem "Planta e orçamento da sala de reunião": 3 chips de anexo; imagem inline aparece no corpo; o ícone de download ao lado do chip ("Salvar e abrir") mostra toast "Salvo em ...". Clicar no chip abre a pré-visualização (próximo item). Os chips vêm de `Attachments.tsx` (o mesmo das bolhas): `.jpg`/`.png` com ícone de imagem, os demais com clipe.
-   - Pré-visualização (clique no chip, `AttachmentPreview.tsx`), com a mensagem 1100 (pdf, xlsx, jpg) e a mensagem "Anexos variados para conferir" (id 1190 em `mock.ts`; o conteúdo vem de `mockAttachments.ts`, por nome):
+   - Pré-visualização (clique no chip, `AttachmentPreview.tsx`), com a mensagem 1100 (pdf, xlsx, jpg) e a mensagem "Anexos variados para conferir" (id 1195 em `mock.ts`; o conteúdo vem de `mockAttachments.ts`, por nome):
      1. jpg: `.pv-img` aparece, título "3 de 3", Esc fecha e o foco volta ao chip; X e clique fora também fecham.
      2. pdf: 4 `.pv-page canvas`, rolar até o fim desenha a última página (PDF.js, build legacy, carregado só nesse momento).
      3. ← → (teclado e botões) trocam de anexo; o nome e "2 de 3" aparecem; trocar durante o carregamento ("foto-lento.png") não mistura conteúdo.
