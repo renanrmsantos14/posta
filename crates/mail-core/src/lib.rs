@@ -1,7 +1,9 @@
 //! Núcleo do RenanMail: sincronização de email e cópia local pesquisável.
 
 pub mod attachments;
+mod body;
 pub mod digest;
+pub mod extras;
 pub mod folders;
 pub mod imap_sync;
 pub mod later;
@@ -22,6 +24,7 @@ pub mod utf7;
 pub mod vacation;
 
 pub use attachments::Attachment;
+pub use extras::{Extras, Inner, Invite};
 pub use folders::{Folder, Role};
 pub use imap_sync::{AuthMode, IdleEnd, ImapAccount, MsgFlag, Security, SmtpServer, SyncReport};
 pub use sort::{Sort, SortKey};

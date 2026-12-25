@@ -5,7 +5,7 @@ description: Verifica anexos e Cc/Bcc do RenanMail (parsing, multipart, IMAP rea
 
 # Verificar anexos e Cc/Bcc
 
-1. `cargo test -q -p mail-core`: `attachments::tests` (lista sem imagem `cid:`, extração por índice, `cid:` vira `data:`, nome seguro) e `send::tests` (Cc/Bcc no envelope, Bcc fora do cabeçalho, multipart/mixed, limite de 25 MB, base64 inválido).
+1. `cargo test -q -p mail-core`: `attachments::tests` (lista sem imagem `cid:`, extração por índice, inclusive o índice gravado por versões anteriores, `cid:` vira `data:`, só tipo de imagem da lista em `data:`, nome seguro, assinatura `.p7s`/`.asc` anexada por alguém continua na lista e só a de `multipart/signed` some), `body::tests` (foto grande ou fora do formato vira anexo com `part`, e o índice extrai a parte certa), `tests/tipos_corpus.rs` (todo anexo listado é extraível e vai no encaminhamento) e `send::tests` (Cc/Bcc no envelope, Bcc fora do cabeçalho, multipart/mixed, limite de 25 MB, base64 inválido).
 2. `pnpm test:imap` (Docker): `envia_com_anexo_e_cc_e_le_de_volta` envia com anexo + Cc por SMTP e lê de volta (destinatário e copiado), conferindo byte a byte via `fetch_raw` + `extract`. Use um arquivo de log próprio (`> /tmp/.../imap-anexos.log`): outros agentes escrevem em `/tmp/claude-1000/imap.log`.
 3. Mexeu em `apps/client/src-tauri` (comando `save_attachment`): cargo check no Docker, como em `verificar-mail-core`.
 4. UI: `pnpm -C apps/client exec tsc --noEmit` e `pnpm -C apps/client build`; suba `npx vite --port 36480 --strictPort` em `apps/client` (encerre pelo PID, conferindo `readlink /proc/PID/cwd`; `pkill -f` mata a própria shell). Com playwright-core (caminho em `verificar-ui-pastas`), 1280x800 e 390x844:

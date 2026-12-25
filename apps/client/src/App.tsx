@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
+import { DownloadSimple, ArrowBendUpLeft, ArrowBendDoubleUpLeft, ArrowBendUpRight, ArrowsClockwise, Archive, Copy, FolderOpen, FolderSimple, NotePencil, Star, Tag, Trash, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, Printer, PushPin, Clock, CalendarBlank, ShieldWarning, Prohibit, FunnelSimple } from "@phosphor-icons/react";
 import { api, isTauri, type Account, type Attachment, type MailDelta, type MessageDetail, type MessageSummary, type OutAttachment, type OutboxItem, type Role, type Settings, type StoredDraft, type UnreadCounts, type UserFolder, type View } from "./api";
 import { colorKey } from "./accountColors";
 import { accountColor, accountLabel, labelKey } from "./accountMeta";
@@ -54,6 +54,7 @@ import { boot } from "./boot";
 import { SORT_SETTING, encodeSort, parseSort, sortParam, type SortSpec } from "./listSort";
 import { sortMenuItems } from "./SortMenu";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
+import { saveImage, type BodyImage } from "./ImageViewer";
 import { ContactCard, parseContact, type ContactState } from "./ContactCard";
 import { fmtLong } from "./dates";
 import { isFocused, repliedThreads } from "./focus";
@@ -1798,9 +1799,10 @@ export default function App() {
     setMenu({ x, y, items: menuFor(ms, mine && checkedList.length > 1 ? null : row.head.id), label: "Ações da mensagem" });
   };
 
-  const readerContext = (x: number, y: number, selection: string) => {
+  const readerContext = (x: number, y: number, selection: string, image?: BodyImage) => {
     if (!current) return;
     const items: MenuItem[] = [];
+    if (image) items.push({ label: "Salvar imagem", icon: DownloadSimple, onSelect: () => void saveImage(image) }, { separator: true });
     if (selection) items.push({ label: "Copiar", icon: Copy, kbd: "Ctrl+C", onSelect: () => { navigator.clipboard?.writeText(selection).catch(() => {}); } }, { separator: true });
     items.push(...menuFor(withThread([current]), current.id));
     if (!ANDROID) items.push({ separator: true }, { label: "Imprimir", icon: Printer, kbd: "Ctrl+P", onSelect: () => window.print() });

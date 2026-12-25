@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { isTauri } from "./api";
-import { isNearWhite, keepsOwnColors, readableColor } from "./emailTheme";
-import { contrastRatio, minContrast } from "./themes";
+import { fixViewportUnits, isNearWhite, keepsOwnColors, readableColor, usesViewportHeight } from "./emailTheme";
+import { bodyImage, ImageViewer, type BodyImage } from "./ImageViewer";
+import { contrastRatio, HEX, minContrast } from "./themes";
 import { toast } from "./toast";
 
 // Sem scripts, sem formulários, sem fontes externas; imagens só data:/cid: até o usuário liberar a rede.
@@ -12,24 +13,46 @@ const csp = (remote: boolean) =>
 
 const REMOTE = /\b(?:src|srcset|background|poster)\s*=\s*["']?\s*https?:|url\(\s*["']?https?:|@import/i;
 const STRIP = "script, meta, base, link, iframe, frame, object, embed, form, noscript";
-const MAX_HEIGHT = 30000;
+/** Só um cinto de segurança: o e-mail abre inteiro e quem rola é o leitor. */
+const MAX_HEIGHT = 500_000;
+/** Abaixo disso o texto fica ilegível: o que ainda não couber (tabela muito larga) rola na lateral. */
+const MIN_FIT = 0.5;
+
+// A altura do iframe segue a do conteúdo, então o conteúdo não pode depender da altura do iframe: `100vh` cresce sem
+// parar, e `height:100%` congela no que o iframe tinha antes de o e-mail carregar (a tela em branco).
+// Em `@layer`: `!important` em camada vence o `height:100%!important` do `<style>` do e-mail, em qualquer posição.
+const AUTO_HEIGHT_CSS = "@layer altura{html,body{height:auto!important;min-height:0!important;max-height:none!important}}";
+
+/** Abaixo disso é ícone ou logo de assinatura: não vira botão de ampliar. */
+const ZOOM_MIN = 96;
+const ZOOM_CSS = "img[data-zoom]{cursor:zoom-in}img[data-zoom]:focus-visible{outline:2px solid #2383e2;outline-offset:-2px}";
 
 const FONT_CSS = `font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere;word-break:break-word}
 img{max-width:100%;height:auto}pre{white-space:pre-wrap}`;
 /** E-mail com fundo próprio (newsletter): cartão claro, como foi desenhado, com respiro até a borda. */
 const CARD_CSS = `html{color-scheme:light}body{margin:0;padding:12px 16px;background:#fff;color:#1b1b1b;${FONT_CSS}a{color:#1f6c9f}`;
-/** E-mail sem fundo próprio: texto direto na superfície do leitor, nas cores do tema; impresso volta a preto no branco. */
+/**
+ * E-mail sem fundo próprio: texto direto na superfície do leitor, nas cores do tema; impresso volta a preto no branco.
+ * A cor corrigida vai numa `@layer`: `!important` em camada vence o `!important` solto do `<style>` do e-mail.
+ */
 const themedCss = (p: Palette) => `html{color-scheme:${p.dark ? "dark" : "light"}}body{margin:0;padding:0;background:transparent;color:${p.text};${FONT_CSS}
-a{color:${p.blue}}@media print{body,[data-themed]{color:#000!important}}`;
+a{color:${p.blue}}@layer tema{@media screen{[data-themed]{color:var(--themed)!important}}}@media print{body,[data-themed]{color:#000!important}}`;
 
 /** Cores do tema aplicado no <html> (themes.ts). Muda junto com `data-theme` e as variáveis do tema personalizado. */
 interface Palette { key: string; surface: string; text: string; blue: string; line: string; dark: boolean; min: number }
-const HEX = /^#[0-9a-f]{6}$/i;
+/** `#rrggbb` de uma cor do tema. O build minifica `#ffffff` para `#fff`, e o cálculo de contraste quer os 6 dígitos. */
+const hex = (v: string) => {
+  const c = v.trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(c)) return `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}`;
+  return HEX.test(c) ? c : "";
+};
 function readPalette(): Palette | null {
   const root = document.documentElement;
   const cs = getComputedStyle(root);
-  const [surface, text, blue, line] = ["--surface", "--text", "--blue", "--line"].map((v) => cs.getPropertyValue(v).trim().toLowerCase());
-  if (![surface, text, blue].every((c) => HEX.test(c))) return null;
+  const [surface, text, blue] = ["--surface", "--text", "--blue"].map((v) => hex(cs.getPropertyValue(v)));
+  // O filete só pinta borda: aceita qualquer cor do tema (inclusive `rgba`).
+  const line = cs.getPropertyValue("--line").trim().toLowerCase();
+  if (!surface || !text || !blue) return null;
   return { key: `${surface}${text}${blue}${line}`, surface, text, blue, line: line || text, dark: contrastRatio(surface, "#000000") < contrastRatio(surface, "#ffffff"),
     min: minContrast(root.dataset.theme ?? "") };
 }
@@ -64,7 +87,8 @@ function themeColors(doc: Document, p: Palette) {
       if (cs[`border${side}Width`] !== "0px" && isNearWhite(cs[`border${side}Color`], 200)) el.style.setProperty(`border-${side.toLowerCase()}-color`, p.line, "important");
     }
     const fixed = readableColor(cs.color, p.surface, p.text, p.min);
-    if (fixed) { el.style.setProperty("color", fixed, "important"); el.dataset.themed = ""; }
+    // Pela folha de estilo, e não inline: inline com !important venceria o preto da impressão.
+    if (fixed) { el.style.removeProperty("color"); el.style.setProperty("--themed", fixed); el.dataset.themed = ""; }
   }
 }
 
@@ -125,14 +149,26 @@ function buildDoc(html: string, remote: boolean, p: Palette | null) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll(STRIP).forEach((n) => n.remove());
   doc.querySelectorAll("a[target]").forEach((a) => a.removeAttribute("target"));
-  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp(remote)}"><style>${p ? themedCss(p) : CARD_CSS}</style>`;
-  return `<!doctype html><html><head>${head}${doc.head.innerHTML}</head>${doc.body.outerHTML}</html>`;
+  if (usesViewportHeight(html)) {
+    doc.querySelectorAll("style").forEach((n) => { n.textContent = fixViewportUnits(n.textContent ?? ""); });
+    doc.querySelectorAll("[style]").forEach((n) => n.setAttribute("style", fixViewportUnits(n.getAttribute("style") ?? "")));
+  }
+  // O `style` do próprio `<body>` vence qualquer folha: a altura sai dele.
+  for (const prop of ["height", "min-height", "max-height"]) doc.body.style.removeProperty(prop);
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp(remote)}"><style>${AUTO_HEIGHT_CSS}${p ? themedCss(p) : CARD_CSS}</style>`;
+  return `<!doctype html><html><head>${head}${doc.head.innerHTML}<style>${ZOOM_CSS}</style></head>${doc.body.outerHTML}</html>`;
 }
 
 /** Documentos já montados (sanitização + CSP): reabrir uma mensagem recente não refaz o parse. */
 const DOC_CACHE_MAX = 40;
+/**
+ * HTML maior que isto (foto embutida em `data:`) não entra: a chave e o documento seriam duas cópias grandes retidas,
+ * e o `useMemo` já segura a mensagem aberta. Com o teto por item, o cache tem teto de tamanho.
+ */
+const DOC_CACHE_ITEM = 250_000;
 const docCache = new Map<string, string>();
 function cachedDoc(html: string, remote: boolean, p: Palette | null) {
+  if (html.length > DOC_CACHE_ITEM) return buildDoc(html, remote, p);
   const key = (remote ? "1" : "0") + (p?.key ?? "") + html;
   const hit = docCache.get(key);
   if (hit !== undefined) {
@@ -142,7 +178,7 @@ function cachedDoc(html: string, remote: boolean, p: Palette | null) {
   }
   const doc = buildDoc(html, remote, p);
   docCache.set(key, doc);
-  if (docCache.size > DOC_CACHE_MAX) docCache.delete(docCache.keys().next().value as string);
+  if (docCache.size > DOC_CACHE_MAX) docCache.delete(docCache.keys().next().value!);
   return doc;
 }
 
@@ -167,11 +203,26 @@ export const openLink = (url: string) => {
   openExternal(url).catch((err) => toast(`Não foi possível abrir o link: ${String(err)}`, "error"));
 };
 
+/** Foto do corpo ganha cursor de lupa e entra no Tab. Link em volta da imagem continua sendo link. */
+function markZoomable(el: EventTarget | null) {
+  const img = el as HTMLImageElement;
+  if (!bodyImage(img) || img.closest("a[href]") || img.naturalWidth < ZOOM_MIN || img.naturalHeight < ZOOM_MIN) return;
+  img.dataset.zoom = "";
+  img.tabIndex = 0;
+  img.setAttribute("role", "button");
+  img.setAttribute("aria-label", img.alt ? `Ampliar imagem ${img.alt}` : "Ampliar imagem");
+}
+export type BodyContext = (x: number, y: number, selection: string, image?: BodyImage) => void;
+
 /**
  * Email HTML num iframe isolado. `sandbox="allow-same-origin"` (sem allow-scripts) mantém scripts
  * desligados e deixa só o app ler o documento para medir a altura e capturar cliques nos links.
  */
-export function HtmlBody({ html, remote, onContext }: { html: string; remote: boolean; onContext?: (x: number, y: number, selection: string) => void }) {
+export function HtmlBody({ html, remote, onContext }: { html: string; remote: boolean; onContext?: BodyContext }) {
+  const [viewing, setViewing] = useState<BodyImage | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  // O leitor reaproveita este componente entre mensagens: a foto ampliada é da anterior.
+  useEffect(() => setViewing(null), [html]);
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
   const userZoom = useReaderZoom();
@@ -194,21 +245,22 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
     const wired = new WeakSet<Document>();
     const attach = () => {
       const doc = frame.contentDocument;
-      if (!doc?.documentElement || !doc.body) return;
+      // O documento vazio de antes do srcdoc mediria altura zero.
+      if (!doc?.documentElement || !doc.body || doc.URL === "about:blank") return;
       observer?.disconnect();
       if (themedRef.current && !wired.has(doc)) themeColors(doc, themedRef.current);
-      // Ajusta à largura: emails de largura fixa (600–700 px) encolhem até caber, sem barra lateral; o zoom do usuário multiplica.
+      // Ajusta à largura: emails de largura fixa (600–700 px) encolhem até caber, sem barra lateral (até MIN_FIT); o zoom do usuário multiplica.
       const fit = () => {
         const root = doc.documentElement;
         root.style.zoom = "1";
         const natural = Math.max(root.scrollWidth, doc.body.scrollWidth);
         const avail = frame.clientWidth;
-        const z = (natural > avail + 1 ? avail / natural : 1) * zoomRef.current;
+        const z = (natural > avail + 1 ? Math.max(MIN_FIT, avail / natural) : 1) * zoomRef.current;
         root.style.zoom = String(z);
         // Mede depois do zoom: conteúdo fluido refaz a quebra de linha e não transborda mesmo com zoom acima de 100%.
         const scrolls = root.scrollWidth > root.clientWidth + 1;
         root.style.overflowX = scrolls ? "auto" : "hidden";
-        // Com zoom acima do ajuste, a barra horizontal ocupa espaço embaixo: soma a altura dela.
+        // Quando rola na lateral, a barra ocupa espaço embaixo: soma a altura dela.
         setHeight(Math.min(MAX_HEIGHT, Math.ceil(root.getBoundingClientRect().height) + (scrolls ? 20 : 2)));
       };
       refit.current = fit;
@@ -216,19 +268,29 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
       observer.observe(frame);
       observer.observe(doc.body);
       fit();
+      doc.querySelectorAll("img").forEach(markZoomable);
       if (wired.has(doc)) return;
       wired.add(doc);
+      // `load` de imagem não sobe: só na captura.
+      doc.addEventListener("load", (e) => markZoomable(e.target), true);
+      const open = (el: EventTarget | null) => {
+        const image = (el as Element | null)?.matches?.("img[data-zoom]") ? bodyImage(el) : null;
+        if (image) { opener.current = el as HTMLElement; setViewing(image); }
+        return !!image;
+      };
       doc.addEventListener("wheel", (e) => { if (zoomKeys(e)) e.preventDefault(); }, { passive: false });
-      doc.addEventListener("keydown", (e) => { if (zoomKeys(e)) e.preventDefault(); });
+      doc.addEventListener("keydown", (e) => {
+        if (zoomKeys(e) || ((e.key === "Enter" || e.key === " ") && open(e.target))) e.preventDefault();
+      });
       doc.addEventListener("contextmenu", (e) => {
         if (!ctx.current) return;
         e.preventDefault();
         const r = frame.getBoundingClientRect();
-        ctx.current(r.left + e.clientX, r.top + e.clientY, doc.getSelection()?.toString() ?? "");
+        ctx.current(r.left + e.clientX, r.top + e.clientY, doc.getSelection()?.toString() ?? "", bodyImage(e.target) ?? undefined);
       });
       doc.addEventListener("click", (e) => {
         const a = (e.target as Element | null)?.closest?.("a[href], area[href]") as HTMLAnchorElement | null;
-        if (!a) return;
+        if (!a) return void open(e.target);
         e.preventDefault();
         // `.href` já vem sem espaços/quebras de linha que newsletters deixam no atributo.
         const href = a.href.trim();
@@ -246,7 +308,14 @@ export function HtmlBody({ html, remote, onContext }: { html: string; remote: bo
   useEffect(() => refit.current(), [userZoom]);
 
   return (
-    <iframe ref={ref} className={themed ? "html-body is-themed" : "html-body"} title="Conteúdo da mensagem" sandbox="allow-same-origin"
-      srcDoc={srcDoc} style={{ height, colorScheme: themed?.dark ? "dark" : "light" }} />
+    <>
+      <iframe ref={ref} className={themed ? "html-body is-themed" : "html-body"} title="Conteúdo da mensagem" sandbox="allow-same-origin"
+        srcDoc={srcDoc} style={{ height, colorScheme: themed?.dark ? "dark" : "light" }} />
+      {viewing && <ImageViewer image={viewing} onClose={() => {
+        setViewing(null);
+        // O foco volta à foto: é o iframe e, dentro dele, a imagem.
+        requestAnimationFrame(() => { ref.current?.focus({ preventScroll: true }); opener.current?.focus({ preventScroll: true }); });
+      }} />}
+    </>
   );
 }
