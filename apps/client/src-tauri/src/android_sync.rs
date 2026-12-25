@@ -2,7 +2,7 @@
 //! `nativeSync`; aqui reaplica a fila offline, sincroniza a Entrada de cada conta e devolve o que notificar.
 //! Não passa pelo Tauri: monta um `AppState` próprio sobre a mesma pasta de dados (SQLite em WAL aguenta os dois).
 
-use super::{flush_pending, sync_account_inbox, AppState, Lock};
+use super::{flush_pending, notify_actions, sync_account_inbox, AppState, Lock};
 use jni::{
     objects::{JClass, JObject, JString},
     sys::jstring,
@@ -11,45 +11,30 @@ use jni::{
 use mail_core::Store;
 use std::{panic::catch_unwind, path::PathBuf};
 
-/// Tab e quebras de linha viram espaço: separam os campos da resposta.
-fn flat(t: &str) -> String {
-    t.replace(['\t', '\n', '\r'], " ")
-}
-
-/// Resposta: primeira linha = total de mensagens novas; depois até 3 linhas `conta<TAB>id<TAB>remetente<TAB>assunto`
-/// (conta e id local levam o toque na notificação à mensagem).
+/// Resposta: JSON com as notificações a mostrar (`notify_actions::Note`: título, texto, destino do toque e ids dos
+/// botões), uma por email novo ou um resumo por conta, como no app aberto. O `MailNotifier.kt` as mostra.
 /// Vazia quando não há nada a notificar (nada novo, notificações desligadas nas opções ou erro).
 fn run(dir: PathBuf) -> Result<String, String> {
     crate::android_cert_dir();
     let store = Store::open(dir.join("mail.sqlite")).map_err(|e| e.to_string())?;
     let st = AppState::new(dir, store);
     flush_pending(&st);
-    if st.store.lk().setting("notify").ok().flatten().as_deref() == Some("0") {
-        // Ainda sincroniza (o cache fica em dia), só não avisa.
-        for acc in st.accounts()? {
-            sync_account_inbox(&st, &acc.id).ok();
-        }
-        return Ok(String::new());
-    }
-    let mut total = 0;
-    let mut lines = Vec::new();
+    let notify = st.store.lk().setting("notify").ok().flatten().as_deref() != Some("0");
+    let mut notes = Vec::new();
     for acc in st.accounts()? {
+        // Com as notificações desligadas ainda sincroniza (o cache fica em dia), só não avisa.
         let Ok(n) = sync_account_inbox(&st, &acc.id) else { continue };
-        total += n;
-        if n > 0 && lines.len() < 3 {
-            let store = Store::open(st.db_path()).map_err(|e| e.to_string())?;
-            for m in store.newest_unseen(&acc.id, "INBOX", n.min(3) as u32).map_err(|e| e.to_string())? {
-                let who = if m.from_name.is_empty() { m.from_addr } else { m.from_name };
-                let subject = if m.subject.is_empty() { "(sem assunto)".to_string() } else { m.subject };
-                lines.push(format!("{}\t{}\t{}\t{}", acc.id, m.id, flat(&who), flat(&subject)));
-            }
+        if !notify || n == 0 {
+            continue;
         }
+        let store = Store::open(st.db_path()).map_err(|e| e.to_string())?;
+        let new = store.newest_unseen(&acc.id, "INBOX", n.min(notify_actions::MAX_IDS) as u32).map_err(|e| e.to_string())?;
+        notes.extend(notify_actions::plan(&acc.id, new));
     }
-    if total == 0 {
+    if notes.is_empty() {
         return Ok(String::new());
     }
-    lines.truncate(3);
-    Ok(format!("{total}\n{}", lines.join("\n")))
+    serde_json::to_string(&notes).map_err(|e| e.to_string())
 }
 
 /// O Tauri registra o `ndk-context` (global, só uma vez por processo) ao abrir a Activity; num processo criado só para
@@ -72,11 +57,16 @@ fn warm_up(env: &mut JNIEnv, context: &JObject) -> Result<(), String> {
 
 #[no_mangle]
 pub extern "system" fn Java_br_com_renan_posta_SyncWorker_nativeInit<'local>(
-    mut env: JNIEnv<'local>,
+    env: JNIEnv<'local>,
     _class: JClass<'local>,
     context: JObject<'local>,
 ) -> jstring {
-    let text = match warm_up(&mut env, &context) {
+    init_text(env, &context)
+}
+
+/// `nativeInit` dos Workers (sincronização e ações da notificação): vazio = ok, "ERRO: ..." = falha.
+pub(crate) fn init_text(mut env: JNIEnv, context: &JObject) -> jstring {
+    let text = match warm_up(&mut env, context) {
         Ok(()) => String::new(),
         Err(e) => format!("ERRO: {e}"),
     };
