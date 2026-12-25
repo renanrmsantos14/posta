@@ -4,13 +4,13 @@
 - Pronto quando: PR para a `master` com os cenários V1 a V15, V17 e V18 provados no mock (prints em Claro, Escuro e dois temas; 1440, 1280 e 1024 px; os três modos do painel; celular sem regressão), skills de verificação atualizadas e `ui-bench` sem piora acima de ~10%.
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
-- Etapa: 4 de 7 Go
-- Próximo passo: card do Go · com você
-- Branch e PR: a definir no Go · ainda não (estes documentos entraram pelo PR de movimento, #105, só para não se perderem)
+- Etapa: 5 de 7 Construir
+- Próximo passo: tarefa 1 (leitor com cabeçalho próprio) · sozinho
+- Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
-- Go: pendente
+- Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 03:54
+- Atualizado: 25/12/2026 12:07
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -18,12 +18,14 @@
 | 24/12/2026 | A estrutura fica a do e-mail comum (lateral, lista, leitor); Fila, Bancada e Hoje primeiro recusados | "prefiro o email comum, igual o da UI atual" | Renan |
 | 24/12/2026 | Linha "2 Colunas" entre Comandos, Colunas e Busca | escolha no card, depois dos prints | Renan |
 | 24/12/2026 | Nenhuma função sai: painel Embaixo/Desligado, três densidades, barra configurável, escopo e filtros da busca, zoom e tela cheia continuam | redesenho não é corte de função | Claude (assumido) |
-| 24/12/2026 | A linha de 4 linhas do protótipo vira a densidade Confortável e passa a ser o padrão de quem nunca escolheu densidade; quem já escolheu mantém | é a lista do print escolhido | Claude (assumido; confirmar no Go) |
-| 24/12/2026 | O tema Claro passa aos neutros do protótipo; os outros 17 temas herdam só a estrutura | o print escolhido é neutro; tokens novos derivam por `color-mix` | Claude (assumido; confirmar no Go) |
+| 24/12/2026 | A linha de 4 linhas do protótipo vira a densidade Confortável e passa a ser o padrão de quem nunca escolheu densidade; quem já escolheu mantém | é a lista do print escolhido | Renan (card do Go: "Substitui para todos") |
+| 24/12/2026 | O tema Claro passa aos neutros do protótipo; os outros 17 temas herdam só a estrutura | o print escolhido é neutro; tokens novos derivam por `color-mix` | Renan (card do Go: "Substitui para todos") |
 | 24/12/2026 | Na linha, a conta aparece como nome em texto (como no protótipo); a listra colorida por conta sai | segue o print | Claude (assumido) |
 | 24/12/2026 | Clipe de anexo na linha fica de fora | o resumo da mensagem não traz anexo; pede mudança no `mail-core` | Claude |
 | 24/12/2026 | Celular mantém a estrutura de hoje | o protótipo é de desktop; mudar o celular é outra obra | Claude (assumido) |
 | 25/12/2026 | Plano conferido contra a `master` v0.1.60: as decisões do corpo do leitor (A2 a E1, seção "Leitor" do `DESIGN.md`) e as janelas separadas ficam como estão; Colunas muda só a moldura (cabeçalho, meta, largura, fichas de anexo). Entraram V17 e V18 | a spec foi escrita contra a v0.1.57 e a base andou três versões | Claude |
+| 25/12/2026 | A tela nova substitui a atual para todos; não vira opção em Aparência | um visual só para manter; a opção dobraria o CSS da casca e os testes | Renan (card do Go) |
+| 25/12/2026 | Um PR só, com as 7 tarefas em commits que se provam sozinhos; nada vai para a `master` em partes | cada merge na `master` publica release, e redesenho pela metade não deve chegar a quem usa. Passa de 600 linhas por isso | Claude (dito no card do Go) |
 | 25/12/2026 | O `mapa.md` (arquivo e linha) é da v0.1.57: a tarefa 1 começa refazendo o mapa das áreas que tocar | os números de linha mudaram com a mescla | Claude |
 
 ## Tarefas e provas
