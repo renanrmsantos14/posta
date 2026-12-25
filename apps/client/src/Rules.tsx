@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, PencilSimple, Play, Plus, Trash, X } from "@phospho
 import { api, type Settings } from "./api";
 import { parseCategories } from "./Categories";
 import {
-  ACTION_LABEL, ATTACHMENT_LABEL, FIELD_LABEL, describeRule, newRule, parseRules, ruleIssues, ruleReady,
+  ACTION_LABEL, ATTACHMENT_LABEL, FIELD_LABEL, IMPORTANCE_LABEL, condKind, defaultCondValue, describeRule, newRule, parseRules, ruleIssues, ruleReady, splitSize, validForwardAddress,
   type ActionKind, type CondField, type Rule,
 } from "./productivity";
 
@@ -55,6 +55,7 @@ export function RulesSection({ settings, onSetting, onApply }: Props) {
               <strong>{r.name.trim() || `Regra ${i + 1}`}</strong>
               <span className="rule-desc">{describeRule(r, catName)}</span>
               {problems.map((p) => <span key={p} className="rule-warn" role="status">{p}</span>)}
+              {r.enabled && r.actions.some((a) => a.kind === "forward") && <span className="rule-note">Encaminhar vale só para mensagens novas: aplicar às existentes não encaminha.</span>}
             </div>
             <div className="rule-tools">
               <button type="button" className="icon-btn" aria-label="Subir regra" title="Subir" disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp size={14} weight="bold" /></button>
@@ -86,6 +87,20 @@ export function RulesSection({ settings, onSetting, onApply }: Props) {
         />
       )}
     </section>
+  );
+}
+
+/** Tamanho com unidade: número e KB/MB; o valor guardado é o texto ("5 MB"). */
+function SizeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { n, unit } = splitSize(value);
+  return (
+    <>
+      <input aria-label="Tamanho" className="rule-size" inputMode="decimal" value={n} placeholder="5" onChange={(e) => onChange(`${e.target.value.replace(/[^\d.,]/g, "")} ${unit}`)} />
+      <select aria-label="Unidade" value={unit} onChange={(e) => onChange(`${n} ${e.target.value}`)}>
+        <option value="KB">KB</option>
+        <option value="MB">MB</option>
+      </select>
+    </>
   );
 }
 
@@ -173,21 +188,33 @@ function RuleDialog({ rule, isNew, folders, categories, onSave, onClose }: Dialo
           <legend>Quando a mensagem tiver <small>(todas as condições)</small></legend>
           {draft.conditions.map((c, i) => (
             <div key={i} className="rule-line">
-              <select aria-label="Campo" value={c.field} onChange={(e) => setCond(i, { field: e.target.value as CondField, value: e.target.value === "attachment" ? "yes" : c.field === "attachment" ? "" : c.value })}>
+              <select aria-label="Campo" value={c.field} onChange={(e) => { const field = e.target.value as CondField; setCond(i, { field, value: condKind(field) === condKind(c.field) ? c.value : defaultCondValue(field) }); }}>
                 {FIELDS.map((f) => <option key={f} value={f}>{FIELD_LABEL[f]}</option>)}
               </select>
-              {c.field === "attachment" ? (
+              {condKind(c.field) === "attachment" && (
                 <select aria-label="Anexo" value={c.value === "no" ? "no" : "yes"} onChange={(e) => setCond(i, { value: e.target.value })}>
                   <option value="yes">{ATTACHMENT_LABEL.yes}</option>
                   <option value="no">{ATTACHMENT_LABEL.no}</option>
                 </select>
-              ) : (
-                <input aria-label="Texto" className="rule-text" value={c.value} placeholder={c.field === "domain" ? "itau.com.br" : "texto"} onChange={(e) => setCond(i, { value: e.target.value })} />
+              )}
+              {condKind(c.field) === "importance" && (
+                <select aria-label="Importância" value={c.value === "low" ? "low" : "high"} onChange={(e) => setCond(i, { value: e.target.value })}>
+                  <option value="high">{IMPORTANCE_LABEL.high}</option>
+                  <option value="low">{IMPORTANCE_LABEL.low}</option>
+                </select>
+              )}
+              {condKind(c.field) === "size" && <SizeInput value={c.value} onChange={(value) => setCond(i, { value })} />}
+              {condKind(c.field) === "text" && (
+                <input aria-label="Texto" className="rule-text" value={c.value} placeholder={c.field === "domain" ? "itau.com.br" : c.field === "body" ? "boleto" : "texto"} onChange={(e) => setCond(i, { value: e.target.value })} />
               )}
               <button type="button" className="icon-btn" aria-label="Remover condição" disabled={draft.conditions.length === 1} onClick={() => patch({ conditions: draft.conditions.filter((_, k) => k !== i) })}><X size={14} weight="bold" /></button>
             </div>
           ))}
           <button type="button" className="btn small" onClick={() => patch({ conditions: [...draft.conditions, { field: "subject", value: "" }] })}><Plus size={14} weight="bold" /> Condição</button>
+          {draft.conditions.some((c) => c.field === "body") && (
+            <small className="rule-hint">Corpo: as mensagens novas têm o corpo baixado para a regra; as antigas só casam se o corpo já estiver no aparelho.</small>
+          )}
+          {draft.conditions.some((c) => c.field === "importance") && <small className="rule-hint">Importância é a que o remetente marcou ao enviar (alta ou baixa).</small>}
         </fieldset>
 
         <fieldset className="rule-group">
@@ -203,6 +230,13 @@ function RuleDialog({ rule, isNew, folders, categories, onSave, onClose }: Dialo
                   {folders.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               )}
+              {a.kind === "forward" && (
+                <input
+                  type="email" aria-label="Endereço para encaminhar" className="rule-text" value={a.arg} placeholder="nome@empresa.com" autoComplete="off" spellCheck={false}
+                  aria-invalid={a.arg.trim() !== "" && !validForwardAddress(a.arg) ? true : undefined}
+                  onChange={(e) => setAct(i, { arg: e.target.value })}
+                />
+              )}
               {a.kind === "category" && (
                 <select aria-label="Categoria" value={a.arg} onChange={(e) => setAct(i, { arg: e.target.value })}>
                   {!categories.some((c) => c.id === a.arg) && <option value={a.arg}>Escolha a categoria</option>}
@@ -213,6 +247,12 @@ function RuleDialog({ rule, isNew, folders, categories, onSave, onClose }: Dialo
             </div>
           ))}
           <button type="button" className="btn small" onClick={() => patch({ actions: [...draft.actions, { kind: "star", arg: "" }] })}><Plus size={14} weight="bold" /> Ação</button>
+          {draft.actions.some((a) => a.kind === "forward" && a.arg.trim() !== "" && !validForwardAddress(a.arg)) && (
+            <small className="rule-hint rule-error" role="alert">Endereço para encaminhar inválido: use um endereço só, como nome@empresa.com.</small>
+          )}
+          {draft.actions.some((a) => a.kind === "forward") && (
+            <small className="rule-hint">Encaminhar vale só para mensagens novas que chegarem (uma vez cada, com os anexos). “Aplicar às existentes” não encaminha nada.</small>
+          )}
         </fieldset>
 
         <label className="rule-stop">

@@ -88,6 +88,8 @@ export interface MessageSummary {
   pinned?: boolean;
   /** Importância pedida pelo remetente: 1 alta, -1 baixa, ausente/0 normal. */
   importance?: number;
+  /** Tamanho no servidor, em bytes; 0 ou ausente = ainda não conhecido. */
+  size?: number;
 }
 
 export interface Attachment {
@@ -349,16 +351,17 @@ export const api = isTauri
           ? invoke<SyncResult>("sync_user_folder", { account: box.account, folder: box.name, keep })
           : invoke<SyncResult>("sync_folder", { role: view, keep });
       },
-      list: (view: View, limit: number, offset: number) => {
+      /** `sort`: `chave:direção` (veja `listSort.ts`); ausente = Data, mais recente primeiro. */
+      list: (view: View, limit: number, offset: number, sort?: string) => {
         const box = parseBox(view);
         const cat = parseCat(view);
-        if (box) return invoke<MessageSummary[]>("list_user_folder", { account: box.account, folder: box.name, limit, offset });
-        if (cat) return invoke<MessageSummary[]>("list_category", { category: cat, limit, offset });
+        if (box) return invoke<MessageSummary[]>("list_user_folder", { account: box.account, folder: box.name, limit, offset, sort });
+        if (cat) return invoke<MessageSummary[]>("list_category", { category: cat, limit, offset, sort });
         return view === "starred"
-          ? invoke<MessageSummary[]>("list_starred", { limit, offset })
-          : invoke<MessageSummary[]>("list_messages", { role: view === "all" ? "inbox" : view, limit, offset });
+          ? invoke<MessageSummary[]>("list_starred", { limit, offset, sort })
+          : invoke<MessageSummary[]>("list_messages", { role: view === "all" ? "inbox" : view, limit, offset, sort });
       },
-      listPage: (folder: Role, cursor: string | null, limit: number) => invoke<MessagePage>("list_messages_page", { folder, cursor, limit }),
+      listPage: (folder: Role, cursor: string | null, limit: number, sort?: string) => invoke<MessagePage>("list_messages_page", { folder, cursor, limit, sort }),
       summaries: (ids: number[]) => invoke<MessageSummary[]>("get_summaries", { ids }),
       search: (query: string, view: View) => {
         const box = parseBox(view);
@@ -406,6 +409,7 @@ export const api = isTauri
       loadBodies: (ids: number[]) => invoke<void>("load_bodies", { ids }),
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
+      readAttachment: (id: number, index: number) => invoke<ArrayBuffer>("read_attachment", { id, index }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
       saveImage: (name: string, data: Uint8Array) => invoke<string>("save_image", { name, data: Array.from(data) }),
       unsubscribeInfo: (id: number) => invoke<Unsubscribe | null>("unsubscribe_info", { id }),
@@ -415,6 +419,7 @@ export const api = isTauri
       takePendingMailto: () => invoke<string | null>("take_pending_mailto"),
       openDefaultMailSettings: () => invoke<void>("open_default_mail_settings"),
       forwardAttachments: (id: number) => invoke<OutAttachment[]>("forward_attachments", { id }),
+      forwardAsEml: (ids: number[]) => invoke<OutAttachment[]>("forward_as_eml", { ids }),
       send: (draft: Draft) => invoke<SendReport>("send_message", { draft }),
       removeAccount: (id: string) => invoke<void>("remove_account", { id }),
       saveDraft: (draft: Omit<StoredDraft, "updated">) => invoke<void>("save_draft", { draft }),

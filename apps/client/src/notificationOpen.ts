@@ -1,15 +1,17 @@
-// Clique numa notificação de email novo: o destino (conta, pasta e, se for um só email, o id) chega por três caminhos.
+// Clique numa notificação de email novo (ou no botão "Responder"): o destino (conta, pasta e, se for um só email, o id)
+// chega por três caminhos.
 // Desktop e Android com o app vivo: o backend guarda o pedido (`take_pending_open`) e emite "open-target".
 // Android aberto pela notificação: o Intent vem pela ponte `window.RenanMailNative` e o evento "renanmail-open" (MainActivity.kt).
 // No mock, "renanmail-open" com `detail` simula o clique.
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri, type View } from "./api";
 
-/** Espelha `OpenTarget` em src-tauri/src/open_target.rs; sem `id` = só a pasta. */
+/** Espelha `OpenTarget` em src-tauri/src/open_target.rs; sem `id` = só a pasta; `reply` = botão "Responder". */
 export interface OpenTarget {
   account: string;
   folder: View;
   id?: number;
+  reply?: boolean;
 }
 
 declare global {
@@ -22,10 +24,12 @@ declare global {
 /** Valida um payload vindo de fora (Rust, Intent ou teste): conta e pasta obrigatórias, id numérico opcional. */
 export function parseOpenTarget(raw: unknown): OpenTarget | null {
   if (!raw || typeof raw !== "object") return null;
-  const { account, folder, id } = raw as Record<string, unknown>;
+  const { account, folder, id, reply } = raw as Record<string, unknown>;
   if (typeof account !== "string" || !account || typeof folder !== "string" || !folder) return null;
   if (id != null && !Number.isSafeInteger(id)) return null;
-  return { account, folder: folder as View, ...(typeof id === "number" ? { id } : {}) };
+  // Responder sem mensagem não faz sentido: vira só abrir a pasta.
+  const withId = typeof id === "number" ? { id, ...(reply === true ? { reply: true } : {}) } : {};
+  return { account, folder: folder as View, ...withId };
 }
 
 async function takePending(): Promise<OpenTarget | null> {

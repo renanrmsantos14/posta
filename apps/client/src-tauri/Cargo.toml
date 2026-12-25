@@ -18,6 +18,8 @@ mail-core = { path = "../../../crates/mail-core" }
 tauri-plugin-process = "2.4.0"
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
+# Download dos pacotes de idioma do tradutor offline (src/translate_dl.rs); mesma versão do mail-core.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.14.1"
@@ -44,3 +46,5 @@ ndk-context = "0.1"
 # Nome e ícone do app nas notificações do Windows (chave AppUserModelId no HKCU).
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+# Ditado do sistema: injeta Win+H com SendInput (src/dictation.rs).
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }

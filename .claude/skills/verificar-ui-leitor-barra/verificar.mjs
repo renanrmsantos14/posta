@@ -71,7 +71,7 @@ check(["Marcar não lida", "Categorias", "Imprimir", "Salvar .eml", "Abrir em no
 await page.getByRole("button", { name: /Configura/ }).first().click(); await page.waitForTimeout(400);
 await page.getByText("Aparência").first().click(); await page.waitForTimeout(300);
 await page.getByRole("radiogroup", { name: "Tamanho da barra de ferramentas" }).getByRole("radio", { name: "Grande" }).click();
-await page.locator(".tool-pick", { hasText: "Encaminhar" }).locator("input").uncheck(); await page.waitForTimeout(300);
+await page.locator('.tool-pick:text-is("Encaminhar")').locator("input").uncheck(); await page.waitForTimeout(300);
 await page.locator(".tool-picks").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/posta-barra-config.png` });
 await page.keyboard.press("Escape"); await page.waitForTimeout(300);

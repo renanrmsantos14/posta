@@ -3,6 +3,8 @@ import type { Category, MessageSummary } from "./api";
 import { CategoryPicker } from "./Categories";
 import { WhenMenu } from "./WhenMenu";
 import type { ListRow } from "./MessageList";
+import { SortButton } from "./SortMenu";
+import type { SortSpec } from "./listSort";
 
 type Tab = "focused" | "other";
 
@@ -18,6 +20,8 @@ export function ListHead(p: {
   /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
   /** Desktop: botão "Novo email". No celular quem escreve é o botão flutuante. */ onNew?: () => void;
   /** Painel de leitura embaixo ou desligado: as ações da mensagem e a busca entram nesta linha, entre o título e os botões. */ middle?: React.ReactNode;
+  /** Ordem atual e abertura do menu "Ordenar por" (ausente = sem controle: busca, rascunhos, Hoje...). */
+  sort?: SortSpec; onSort?: (x: number, y: number) => void;
 }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -26,6 +30,8 @@ export function ListHead(p: {
     // O foco acompanha a aba ativa (roving tabindex), após o React aplicar o novo estado.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".focus-tabs [aria-selected=true]")?.focus());
   };
+  /** Desktop: ícone na linha do cabeçalho, antes da Triagem. Celular: depois de Foco/Outros, como sempre. */
+  const sortBtn = p.sort && p.onSort && <SortButton sort={p.sort} onOpen={p.onSort} />;
   const unread = p.unreadCount > 0 ? `${p.unreadCount} ${p.unreadCount === 1 ? "não lida" : "não lidas"}` : "";
   return (
     <div className="list-head">
@@ -40,6 +46,7 @@ export function ListHead(p: {
           )}
         </div>
         {p.middle}
+        {p.onNew && sortBtn}
         {p.onTriage && (p.onNew ? (
           <button type="button" className="icon-btn triage-open" onClick={p.onTriage} aria-label="Triagem em cartões" title="Triagem em cartões (T)">
             <Cards size={17} aria-hidden />
@@ -65,6 +72,7 @@ export function ListHead(p: {
           </button>
         </div>
       )}
+      {!p.onNew && sortBtn}
       {p.children}
     </div>
   );

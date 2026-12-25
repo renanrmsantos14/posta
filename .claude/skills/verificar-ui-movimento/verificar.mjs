@@ -181,7 +181,8 @@ async function pickTheme(page) {
   check(await page.evaluate(() => !!document.querySelector(".skel-list") && !document.querySelector(".empty.quiet")), 'troca de aba durante a carga: esqueleto, nunca "Nada em Outros"');
   await page.locator(".focus-tabs [role=tab]").nth(0).click();
   await page.waitForSelector(".row", { timeout: 20000 }); await page.waitForTimeout(1500);
-  await page.locator(".row").nth(3).click(); await page.waitForTimeout(650);
+  // Pelo assunto, não pela posição: a ordem do topo muda quando o mock ganha mensagens, e a conversa logo abaixo precisa estar fechada.
+  await page.locator(".row", { hasText: "Seu pedido #4821" }).first().click(); await page.waitForTimeout(650);
   const opening = await page.evaluate(() => ({
     busy: !!document.querySelector(".message[aria-busy]"), title: document.querySelector(".message h1")?.textContent ?? "",
     from: document.querySelector(".message .meta-from")?.textContent ?? "", wire: !!document.querySelector(".skel-reader .wire"),

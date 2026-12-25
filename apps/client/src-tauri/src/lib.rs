@@ -11,11 +11,16 @@ use open_target::OpenTarget;
 
 mod default_mail;
 mod diag;
+mod dictation;
+mod forward_eml;
 #[cfg(windows)]
 mod notification_identity;
+mod notify_actions;
 mod oauth_app;
 mod open_target;
+mod rules_app;
 mod secret;
+mod translate_dl;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -351,7 +356,7 @@ fn sync_account_inbox(st: &AppState, id: &str) -> CmdResult<usize> {
 }
 
 /// Mostra a notificação do sistema para `fetched` mensagens novas da Caixa de entrada, se a janela está sem foco
-/// e a opção `notify` não foi desligada. Até 3 mensagens aparecem uma a uma (remetente e assunto); mais que isso vira um resumo.
+/// e a opção `notify` não foi desligada. Até 3 mensagens aparecem uma a uma; mais que isso vira um resumo (`notify_actions::plan`).
 fn notify_new(app: &AppHandle, st: &AppState, account: &str, fetched: usize) {
     if fetched == 0 || st.focused.load(Ordering::Relaxed) {
         return;
@@ -361,26 +366,8 @@ fn notify_new(app: &AppHandle, st: &AppState, account: &str, fetched: usize) {
         return;
     }
     let Ok(store) = Store::open(st.db_path()) else { return };
-    let Ok(new) = store.newest_unseen(account, "INBOX", fetched.min(50) as u32) else { return };
-    let n = app.notification();
-    // No Android, sem ícone o plugin usa o "i" genérico do sistema na barra de status (res/drawable/ic_stat_posta.xml).
-    let note = || {
-        let b = n.builder();
-        #[cfg(target_os = "android")]
-        let b = b.icon("ic_stat_posta");
-        b
-    };
-    if new.len() > 3 {
-        let target = OpenTarget::folder(account, "inbox");
-        note().title("RenanMail").body(format!("{} mensagens novas em {account}", new.len())).extra(open_target::EXTRA, target).show().ok();
-        return;
-    }
-    for m in new {
-        let who = if m.from_name.is_empty() { m.from_addr } else { m.from_name };
-        let subject = if m.subject.is_empty() { "(sem assunto)".to_string() } else { m.subject };
-        let target = OpenTarget::message(account, "inbox", m.id);
-        note().title(who).body(subject).extra(open_target::EXTRA, target).show().ok();
-    }
+    let Ok(new) = store.newest_unseen(account, "INBOX", fetched.min(notify_actions::MAX_IDS) as u32) else { return };
+    notify_actions::show(app, notify_actions::plan(account, new));
 }
 
 /// Um ciclo: espera o IDLE e sincroniza ao fim. Também sincroniza no prazo (`TimedOut`): o que chegou
@@ -594,19 +581,21 @@ async fn sync_folder(app: AppHandle, role: Role, keep: usize) -> CmdResult<SyncR
 }
 
 #[tauri::command]
-async fn list_messages(app: AppHandle, role: Role, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_folder(role, limit, offset).map_err(err)).await
+async fn list_messages(app: AppHandle, role: Role, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_folder_sorted(role, sort, limit, offset).map_err(err)).await
 }
 
 /// Página por cursor (custo O(limit), estável com chegada de mensagens). `cursor` vem do `next` da página anterior.
 #[tauri::command]
-async fn list_messages_page(app: AppHandle, folder: Role, cursor: Option<String>, limit: u32) -> CmdResult<Page> {
+async fn list_messages_page(app: AppHandle, folder: Role, cursor: Option<String>, limit: u32, sort: Option<String>) -> CmdResult<Page> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
     blocking(app, move |state| {
         // A Entrada não passa por `sync_folder`: pedir a lista dela é o sinal de que a pessoa voltou para lá.
         if folder == Role::Inbox {
             state.focus.lk().clear();
         }
-        state.store.lk().list_folder_page(folder, cursor.as_deref(), limit).map_err(err)
+        state.store.lk().list_folder_page_sorted(folder, sort, cursor.as_deref(), limit).map_err(err)
     })
     .await
 }
@@ -619,8 +608,9 @@ async fn get_summaries(app: AppHandle, ids: Vec<i64>) -> CmdResult<Vec<MessageSu
 
 /// Pasta virtual "Com estrela": todas as contas, fora Lixeira e Spam.
 #[tauri::command]
-async fn list_starred(app: AppHandle, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_starred(limit, offset).map_err(err)).await
+async fn list_starred(app: AppHandle, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_starred_sorted(sort, limit, offset).map_err(err)).await
 }
 
 /// Mensagens do mesmo fio (conversa) da mensagem `id`, da mais antiga à mais nova.
@@ -963,6 +953,17 @@ async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> Cmd
     #[cfg(not(desktop))]
     let _ = open;
     Ok(path.display().to_string())
+}
+
+/// Conteúdo do anexo para a pré-visualização na interface (bytes crus, sem gravar em disco).
+#[tauri::command]
+async fn read_attachment(app: AppHandle, id: i64, index: u32) -> CmdResult<tauri::ipc::Response> {
+    let data = blocking(app, move |st| {
+        let raw = fetch_raw_online(st, id)?;
+        mail_core::attachments::extract_for_preview(&raw, index)
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(data))
 }
 
 /// Extensão pelo conteúdo: só imagem vai para o disco por este caminho, e o nome que veio do e-mail não escolhe o tipo.
@@ -1323,8 +1324,9 @@ async fn user_folder_unread(app: AppHandle) -> CmdResult<Vec<mail_core::FolderUn
 }
 
 #[tauri::command]
-async fn list_user_folder(app: AppHandle, account: String, folder: String, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_box(&account, &folder, limit, offset).map_err(err)).await
+async fn list_user_folder(app: AppHandle, account: String, folder: String, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_box_sorted(&account, &folder, sort, limit, offset).map_err(err)).await
 }
 
 #[tauri::command]
@@ -1399,8 +1401,9 @@ async fn set_category(app: AppHandle, ids: Vec<i64>, category: Option<String>) -
 }
 
 #[tauri::command]
-async fn list_category(app: AppHandle, category: String, limit: u32, offset: u32) -> CmdResult<Vec<MessageSummary>> {
-    blocking(app, move |state| state.store.lk().list_category(&category, limit, offset).map_err(err)).await
+async fn list_category(app: AppHandle, category: String, limit: u32, offset: u32, sort: Option<String>) -> CmdResult<Vec<MessageSummary>> {
+    let sort = mail_core::Sort::parse(sort.as_deref());
+    blocking(app, move |state| state.store.lk().list_category_sorted(&category, sort, limit, offset).map_err(err)).await
 }
 
 #[tauri::command]
@@ -1588,10 +1591,15 @@ fn sync_inbox_hooked(st: &AppState, store: &mut Store, acc: &ImapAccount) -> Cmd
     let mark = store.max_id().map_err(err)?;
     let report = sync_via_hub(st, store, acc, "INBOX", Some(offline_keep(st)))?;
     if report.fetched > 0 {
-        let new = st.store.lk().inbox_after(&acc.id, mark).map_err(err)?;
+        let mut new = st.store.lk().inbox_after(&acc.id, mark).map_err(err)?;
         auto_reply(st, acc, &new);
         let rules = rules::parse_rules(setting_of(st, "rules").as_deref());
-        let done = apply_rules(st, &new, &rules);
+        // Corpo só entra em jogo (e só é baixado) quando alguma regra ativa o usa.
+        if rules::Ruleset::new(&rules).needs_body() {
+            rules_app::load_missing_bodies(st, store, acc, &new);
+            new = st.store.lk().inbox_after_with(&acc.id, mark, true).map_err(err)?;
+        }
+        let done = apply_rules(st, &new, &rules, Some(acc));
         for f in &done.missing_folders {
             eprintln!("regra: a pasta \"{f}\" não existe em {}; a mensagem ficou na Entrada", acc.id);
         }
@@ -1640,17 +1648,24 @@ struct RulesReport {
 }
 
 /// Aplica as regras às mensagens e devolve quantas mudaram. Falha em uma ação não impede as outras.
-fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule]) -> RulesReport {
+/// `forward_as`: só com a conta (sync de mensagem nova) as regras de encaminhar saem; "Aplicar agora" passa `None`
+/// e nunca encaminha, para não disparar envio em massa.
+fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule], forward_as: Option<&ImapAccount>) -> RulesReport {
     let set = rules::Ruleset::new(rules);
     let (mut read, mut star, mut archive, mut trash) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut cats: HashMap<String, Vec<i64>> = HashMap::new();
     let mut moves: HashMap<(String, String), Vec<i64>> = HashMap::new();
     let mut touched: HashSet<i64> = HashSet::new();
     let mut missing: Vec<String> = Vec::new();
+    let mut forwards: Vec<(i64, Vec<String>)> = Vec::new();
     let user_folders = st.store.lk().user_folders().unwrap_or_default();
     for c in msgs {
-        let plan = set.plan(c);
-        if plan.is_empty() {
+        let mut plan = set.plan(c);
+        match (std::mem::take(&mut plan.forward), forward_as) {
+            (f, Some(_)) if !f.is_empty() => forwards.push((c.id, f)),
+            _ => {}
+        }
+        if plan.is_empty() && !forwards.last().is_some_and(|(id, _)| *id == c.id) {
             continue;
         }
         touched.insert(c.id);
@@ -1678,6 +1693,10 @@ fn apply_rules(st: &AppState, msgs: &[Candidate], rules: &[rules::Rule]) -> Rule
             None if plan.archive => archive.push(c.id),
             None => {}
         }
+    }
+    // Encaminhar primeiro: depois de mover ou arquivar o UID já não vale na Entrada.
+    if let Some(acc) = forward_as.filter(|_| !forwards.is_empty()) {
+        rules_app::forward_new(st, acc, msgs, &forwards);
     }
     let log = |what: &str, r: CmdResult<()>| {
         if let Err(e) = r {
@@ -1715,9 +1734,11 @@ async fn apply_rules_now(app: AppHandle, only: Option<String>) -> CmdResult<Rule
             rules.retain(|r| &r.id == id);
         }
         let mut total = RulesReport::default();
+        let with_body = rules::Ruleset::new(&rules).needs_body();
         for acc in st.accounts()? {
-            let msgs = st.store.lk().inbox_after(&acc.id, 0).map_err(err)?;
-            let done = apply_rules(st, &msgs, &rules);
+            // Corpo: só o que já está baixado (não baixa a Entrada inteira); encaminhar nunca roda aqui.
+            let msgs = st.store.lk().inbox_after_with(&acc.id, 0, with_body).map_err(err)?;
+            let done = apply_rules(st, &msgs, &rules, None);
             total.changed += done.changed;
             for f in done.missing_folders {
                 if !total.missing_folders.contains(&f) {
@@ -1738,7 +1759,7 @@ async fn count_rule_matches(app: AppHandle, rule: rules::Rule) -> CmdResult<usiz
         let set = rules::Ruleset::new(&rules);
         let mut n = 0;
         for acc in st.accounts()? {
-            n += set.count_matching(&st.store.lk().inbox_after(&acc.id, 0).map_err(err)?);
+            n += set.count_matching(&st.store.lk().inbox_after_with(&acc.id, 0, set.needs_body()).map_err(err)?);
         }
         Ok(n)
     })
@@ -2024,6 +2045,7 @@ pub fn run() {
             #[cfg(desktop)]
             tray::init(app.handle());
             open_target::init(app.handle());
+            notify_actions::init(app.handle());
             #[cfg(windows)]
             default_mail::register();
             // App fechado: o link clicado vem nos argumentos deste processo.
@@ -2055,6 +2077,8 @@ pub fn run() {
             add_imap_account,
             detect_provider,
             check_account,
+            translate_dl::translate_download,
+            translate_dl::translate_cancel,
             oauth_app::oauth_providers,
             oauth_app::oauth_login,
             oauth_app::oauth_relogin,
@@ -2081,7 +2105,9 @@ pub fn run() {
             open_message,
             load_bodies,
             save_attachment,
+            read_attachment,
             forward_attachments,
+            forward_eml::forward_as_eml,
             save_eml,
             save_image,
             unsubscribe_info,
@@ -2140,7 +2166,8 @@ pub fn run() {
             update_splash_cancel,
             windows::open_message_window,
             windows::open_compose_window,
-            windows::take_compose_handoff
+            windows::take_compose_handoff,
+            dictation::start_dictation
         ]))
         .build(context)
         .expect("erro ao iniciar o RenanMail")
