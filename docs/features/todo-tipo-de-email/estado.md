@@ -5,8 +5,8 @@
 - Fora do escopo: funções novas, responder convite de reunião (aceitar/recusar), trocar IMAP pela Gmail API, decodificar `winmail.dat`
 - Nível: 2 (pedido amplo; mexe no núcleo `mail-core`, no leitor e na estratégia de download)
 - Etapa: 7 de 7 Entregar
-- Próximo passo: merge do PR #102 (velocidade), já atualizado com a `master`; QA no app instalado (V9) · com você
-- Branch e PR: renderização · PR #103, na `master` desde 25/12 (v0.1.58); velocidade em claude/posta-velocidade · PR #102
+- Próximo passo: QA no app instalado com e-mail real do Gmail (V9) · com você
+- Branch e PR: renderização · PR #103, na `master` desde 25/12 (v0.1.58); velocidade · PR #102, na `master` desde 25/12 (v0.1.59)
 - Protótipo: A2 (citação recolhida), B2 (foto só no corpo), C2 (cartão de convite), D1 (mensagem interna sempre aberta), E1 (faixa de aviso)
 - Go: 24/12/2026 19:13 por Renan
 - PROD: ainda não (merge na `master` publica release para todos; só com ok do Renan)
@@ -116,4 +116,8 @@ PR 1, renderização (tarefas 1 a 7 e 12). PR 2, velocidade (8 a 11 e 13), em ci
 - Chips de anexo abaixo de 44 px de toque no celular: fora desta feature.
 
 ## Retro
--
+- `textBody.ts` e `TextBody.tsx` passaram em tudo no Linux (VM e job `front`) e quebraram o instalador do Windows: uma volta de CI. Renomeado; a armadilha está na `verificar-ui-tipos-de-email`.
+- `code-review --fix` rodando em fork editou o checkout errado duas vezes (havia três worktrees do mesmo repositório): as mudanças foram revistas à mão. Erro repetido, vira proposta de trava no processo.
+- O "antes" da galeria saiu primeiro do servidor de desenvolvimento e não fazia par com o "depois": refeito no build de produção. Comparação antes e depois sai sempre do build de produção, com fuso e idioma fixos.
+- A revisão de qualidade do corpo leve passou a exigir o tamanho exato de cada parte, o que derrubaria servidor que declara tamanho estimado (Exchange): desfeito. Regra de servidor real precisa estar escrita no brief.
+- Sem conta real na VM e sem os números da sessão local, a causa da lentidão no Gmail ficou como hipótese; a prova é o V9.
