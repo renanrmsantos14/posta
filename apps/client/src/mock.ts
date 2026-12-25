@@ -220,7 +220,8 @@ try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)
 let userFolders: UserFolder[] = ["Clientes", "Clientes/Lumen", "Clientes/Lumen/Obras", "Projetos"].map((name) => ({ account: accounts[0].id, name, delimiter: "/" }));
 
 /** `?contas=5` no endereço acrescenta 3 contas (com mensagens e pastas) e `?contas=1` deixa só a primeira, para testar a navegação; o padrão segue com 2. */
-const mockContas = typeof location !== "undefined" ? new URLSearchParams(location.search).get("contas") : null;
+const param = (name: string) => (typeof location !== "undefined" ? new URLSearchParams(location.search).get(name) : null);
+const mockContas = param("contas");
 if (mockContas === "1") {
   accounts = accounts.slice(0, 1);
   messages = messages.filter((m) => m.account === accounts[0].id);
@@ -393,7 +394,7 @@ setInterval(() => {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Verificação das esperas: `?lento=<ms>` na URL atrasa a lista, a abertura do e-mail e o "Hoje" (ex.: `/?lento=1200`).
-const SLOW = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("lento")) || 0 : 0;
+const SLOW = Number(param("lento")) || 0;
 const lag = () => (SLOW ? wait(SLOW) : Promise.resolve());
 
 // Rede simulada: no console do navegador, `__mockOffline(true)` liga o modo offline (ações entram na fila).

@@ -196,7 +196,7 @@ kbd {
   cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
 }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .nav-item:active { transform: scale(0.97); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .nav-item:active, .focus-tabs [role="tab"]:active { transform: scale(0.97); }
 .btn.primary { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
 .btn.danger { background: var(--red-bg); color: var(--red); border-color: transparent; }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); justify-content: flex-start; }
@@ -255,7 +255,6 @@ kbd {
   background: transparent; color: var(--muted); font-weight: 500; cursor: pointer;
   transition: transform 160ms var(--ease-out), color 150ms ease;
 }
-.focus-tabs [role="tab"]:active { transform: scale(0.97); }
 /* O sublinhado da aba ativa é uma camada própria: ao trocar de aba pelo ponteiro, ele desliza de uma para a outra (motion.ts),
    por trás do rótulo da vizinha. */
 .focus-tabs [aria-selected="true"] { z-index: 0; color: var(--strong); }
@@ -393,7 +392,7 @@ kbd {
   .message:not([data-instant]) > :nth-child(n + 5) { animation-delay: 90ms; }
   /* Conversa cujo corpo chegou depois (`data-waited`, ReaderPane): o cabeçalho já estava na tela durante a espera; a conversa
      entra seca para ele não sumir e voltar. */
-  .message[data-waited]:not([data-instant]) > .thread { animation: none; }
+  .message[data-waited] > .thread { animation: none; }
 }
 /* `.title-fly`: a cópia do título em voo (motion.ts) tem de ter a mesma letra dele. */
 .message h1, .title-fly {
@@ -446,7 +445,7 @@ kbd {
 /* Só aparecem se a espera passar de ~150 ms (carga rápida não pisca); depois pulsam devagar, o bloco inteiro de uma vez. */
 .skel-list, .skel-body { animation: fade-in 240ms var(--ease-out) 150ms both, skel-pulse 1.4s ease-in-out 390ms infinite; }
 @keyframes skel-pulse { 50% { opacity: 0.45; } }
-/* Lista: mesma altura e mesmos recuos da linha real em cada densidade (ROW_H em MessageList); some aos poucos perto do fim do painel. */
+/* Lista: os mesmos recuos da linha real em cada densidade; some aos poucos perto do fim do painel. */
 .skel-list { flex: 1; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .skel-group { --w: 15%; margin: 14px 14px 6px; }
 /* A altura da linha da lista vem do `ROW_H` (Skeletons.tsx); aqui fica só o desenho de cada densidade. */
@@ -1240,7 +1239,7 @@ kbd {
   .app, .route { display: block !important; height: auto !important; visibility: visible !important; }
   .topbar, .cmdbar-host, .statusbar, .ctx-root, .contact-card, .rail, .list-pane, .resizer, .fab, .actions, .back, .expand-btn, .zoom, .img-banner, .unsub, .thread-fold, .toaster, .composer, .confirm, .settings-page { display: none !important; }
   .reader { display: block !important; position: static !important; overflow: visible !important; height: auto !important; transform: none !important; background: #fff !important; }
-  .message { max-width: none !important; margin: 0 !important; padding: 0 !important; animation: none !important; color: #000 !important; }
+  .message { max-width: none !important; margin: 0 !important; padding: 0 !important; color: #000 !important; }
   .html-body { border: 0 !important; }
 }
 

@@ -40,7 +40,8 @@ export interface ReaderPaneProps {
   /** Meus endereços (contas e aliases, minúsculos), para alinhar minhas bolhas à direita. */
   own: Set<string>;
   full: boolean;
-  viaKeyboard: boolean;
+  /** A mensagem entrou seca (o App decide): troca o conteúdo sem animação. */
+  instant: boolean;
   /** A folha do leitor está aberta (no celular ela fecha sem trocar a seleção). */
   open: boolean;
   folderLabel: string;
@@ -227,7 +228,7 @@ function MessageBody({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
 export function ReaderPane(p: ReaderPaneProps) {
   /**
    * Abrindo: o artigo já entra com o que a linha sabe, e é o mesmo nó quando o corpo chega (o título não pula). Animado,
-   * cada e-mail aberto é um artigo novo (a `key`), para o conteúdo entrar atrás do título toda vez; seco (`viaKeyboard`, que o
+   * cada e-mail aberto é um artigo novo (a `key`), para o conteúdo entrar atrás do título toda vez; seco (`instant`, que o
    * App decide), o artigo é reaproveitado.
    */
   const pending = !p.detail && !p.error && p.opening;
@@ -238,7 +239,7 @@ export function ReaderPane(p: ReaderPaneProps) {
    * a espera já mostrava não some para entrar de novo: a conversa entra seca (`data-waited`, no styles.css).
    */
   const [waited, setWaited] = useState<number | null>(null);
-  const waits = pending ? p.selectedId : p.detail && p.detail.id === waited ? waited : null;
+  const waits = pending || p.detail?.id === waited ? p.selectedId : null;
   if (waits !== waited) setWaited(waits);
   // A seleção mudou (ou a folha do celular reabriu na mesma mensagem) e o título já está desenhado, aberto ou ainda abrindo:
   // é a hora de o assunto pousar nele. Sem o assunto na tela (abrindo sem a linha na lista), não há onde pousar. A tela cheia
@@ -247,7 +248,7 @@ export function ReaderPane(p: ReaderPaneProps) {
   return (
     <PageLayout area="reader" as="main" aria-label="Leitura">
         {p.detail || pending ? (
-          <article key={p.viaKeyboard ? "teclado" : p.selectedId} className="message" data-instant={p.viaKeyboard || undefined} data-waited={(p.detail && waits !== null) || undefined} aria-busy={pending || undefined}
+          <article key={p.instant ? "seco" : p.selectedId} className="message" data-instant={p.instant || undefined} data-waited={waits !== null || undefined} aria-busy={pending || undefined}
             onContextMenu={(e) => {
               if ((e.target as Element).closest("a, button, input, textarea")) return;
               e.preventDefault();

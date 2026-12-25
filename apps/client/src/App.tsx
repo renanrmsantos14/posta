@@ -136,10 +136,10 @@ export default function App() {
   const [detail, setDetail] = useState<MessageDetail | null>(null);
   /** Falha ao abrir a mensagem selecionada (ex.: sem rede e sem o corpo baixado): o leitor mostra o motivo e "Tentar de novo". */
   const [openError, setOpenError] = useState<{ id: number; msg: string } | null>(null);
-  /** Mensagem cujo corpo está sendo buscado agora (o leitor mostra "Abrindo…" em vez de "Selecione uma mensagem"). */
+  /** Mensagem cujo corpo está sendo buscado agora (o leitor mostra o que a linha sabe e o corpo em espera). */
   const [opening, setOpening] = useState<number | null>(null);
-  /** Seleção por teclado troca o conteúdo sem animação. */
-  const [viaKeyboard, setViaKeyboard] = useState(false);
+  /** A mensagem aberta entrou seca (teclado, notificação, "reduzir movimento"): o leitor troca o conteúdo sem animação. */
+  const [instant, setInstant] = useState(false);
   /** Mensagens cujas imagens remotas o usuário liberou (só nesta sessão). */
   const [imagesOk, setImagesOk] = useState<Set<number>>(new Set());
   const [syncing, setSyncing] = useState(false);
@@ -341,6 +341,8 @@ export default function App() {
 
   const current = visible.find((m) => m.id === selectedId) ?? null;
   const pane = settings.pane === "bottom" || settings.pane === "off" ? settings.pane : "right";
+  /** O leitor está na tela: no celular é uma folha que abre e fecha; com o painel desligado, só em tela cheia. */
+  const readerShown = narrow ? readerOpen : pane !== "off" || full;
   const size = (key: string, d: number) => (Number(settings[key]) > 0 ? Number(settings[key]) : d);
   const railW = size("w:rail", RAIL.def);
   const listW = size("w:list", LIST.def);
@@ -756,14 +758,14 @@ export default function App() {
   async function select(id: number, keyboard = false, alone = false) {
     // Seca: pelo teclado (ou a pedido, como abrir a vizinha depois de arquivar), sem toque recente (notificação) ou com
     // "reduzir movimento". A mensagem que já está na tela (clique na linha aberta por J/K) fica no modo em que está: trocar
-    // remontaria o artigo e recarregaria o corpo. No celular ela só está na tela com a folha do leitor aberta.
-    const again = selectedId === id && (readerOpen || !narrow);
+    // remontaria o artigo e recarregaria o corpo.
+    const again = selectedId === id && readerShown;
     const dry = keyboard || again || !animates();
     selectedRef.current = id;
     // Animada, o assunto voa da linha até o título do leitor (o pouso é do ReaderPane); medido antes de a tela mudar.
     liftTitle(dry ? null : document.querySelector(`[data-rid="${id}"] .subject`));
     const mark = () => {
-      if (!again) setViaKeyboard(dry);
+      if (!again) setInstant(dry);
       setSelectedId(id);
       setReaderOpen(true);
       setOpenError(null);
@@ -2106,7 +2108,7 @@ export default function App() {
         <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={selectedId !== null ? summaryOf(selectedId) : undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
           expanded={expanded} bubbles={bubbles} own={ownAddrs}
-          onBubbles={setBubbles} onOriginal={showOriginal} full={full} viaKeyboard={viaKeyboard} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
+          onBubbles={setBubbles} onOriginal={showOriginal} full={full} instant={instant} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
           savingAtt={savingAtt} mobileActions={mobileActions} onFull={setFull} onBack={() => (full ? setFull(false) : setReaderOpen(false))}
           onContact={openContact} onReaderContext={readerContext} onToggleThread={(id) => void toggleThreadMsg(id)}
           onShowImages={(id) => setImagesOk((s) => new Set(s).add(id))} onTrustSender={trustSender} onReportPhishing={(d) => reportPhishing([d])} onSaveAttachment={(id, att) => void saveAttachment(id, att)} onDragAttachment={dragAttachment}>
