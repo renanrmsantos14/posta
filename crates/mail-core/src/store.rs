@@ -180,7 +180,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0009;
+const SCHEMA_REV: i32 = 0x5054_000A;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -214,6 +214,8 @@ pub struct NewMessage {
     pub importance: i8,
     /// Linhas `List-Unsubscribe*` (`unsubscribe::header_lines`); `None` quando o cabeçalho veio cortado.
     pub unsub: Option<String>,
+    /// `RFC822.SIZE`, quando o servidor informou. Serve só para decidir como baixar o corpo.
+    pub size: Option<u32>,
 }
 
 /// O que é preciso para responder mantendo a conversa agrupada.
@@ -720,6 +722,8 @@ impl Store {
         self.add_column("messages", "fresh_rev", "INTEGER NOT NULL DEFAULT 0")?;
         // NULL = gravada antes dos extras; todo corpo completo gravado desde então tem ao menos `{}`.
         self.add_column("messages", "extras", "TEXT")?;
+        // NULL = tamanho desconhecido: o servidor o informa ao baixar o corpo.
+        self.add_column("messages", "size", "INTEGER")?;
         // As antigas que abriam em branco são baixadas de novo, pelo parser novo; as legíveis ficam como estão, para
         // quem está sem conexão. A prévia vazia já diz que o texto é só espaço, sem ler o corpo de todas as outras.
         self.conn.execute(
@@ -969,8 +973,8 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR IGNORE INTO messages
                  (account, mailbox, uid, from_name, from_addr, subject, date, snippet, body_text, body_html, seen,
-                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub, extras)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub, extras, size)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
             )?;
             let mut refs = tx.prepare_cached("INSERT OR IGNORE INTO msg_refs (id, account, ref) VALUES (?1, ?2, ?3)")?;
             for m in msgs {
@@ -999,7 +1003,8 @@ impl Store {
                     !m.header_only,
                     m.importance,
                     m.unsub,
-                    (!m.header_only).then(|| extras_json(&m.extras))
+                    (!m.header_only).then(|| extras_json(&m.extras)),
+                    m.size
                 ])?;
                 if n == 0 {
                     continue;
@@ -1075,6 +1080,17 @@ impl Store {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?)
+    }
+
+    /// Tamanho de cada mensagem no servidor (`RFC822.SIZE`), por UID. Fica de fora a que não o tem no banco.
+    pub(crate) fn sizes(&self, account: &str, mailbox: &str, uids: &[u32]) -> Result<std::collections::HashMap<u32, u32>> {
+        let mut st = self.conn.prepare_cached("SELECT size FROM messages WHERE account = ?1 AND mailbox = ?2 AND uid = ?3")?;
+        let mut out = std::collections::HashMap::new();
+        for &uid in uids {
+            let size: Option<Option<u32>> = st.query_row(params![account, mailbox, uid], |r| r.get(0)).optional()?;
+            out.extend(size.flatten().map(|n| (uid, n)));
+        }
+        Ok(out)
     }
 
     /// Entre as `window` mensagens mais recentes da pasta, as que estão sem corpo, como `(id, uid)`, da mais nova à
@@ -1931,6 +1947,19 @@ mod tests {
         assert!(s.get(ids[1]).unwrap().unwrap().extras.is_empty());
         let version: i32 = s.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn banco_sem_a_coluna_do_tamanho_ganha_a_coluna() {
+        let mut s = Store::open_in_memory().unwrap();
+        let sized = |uid: u32| NewMessage { size: Some(900_000), ..msg(uid, "grande", "ola", 100) };
+        s.insert_messages("a", "INBOX", &[sized(1), msg(2, "sem tamanho", "ola", 200)]).unwrap();
+        assert_eq!(s.sizes("a", "INBOX", &[1, 2, 3]).unwrap(), [(1, 900_000)].into());
+        s.conn.execute_batch("ALTER TABLE messages DROP COLUMN size").unwrap();
+        let mut s = reopen(s);
+        assert!(s.sizes("a", "INBOX", &[1, 2]).unwrap().is_empty(), "desconhecido, e não zero");
+        s.insert_messages("a", "INBOX", &[sized(3)]).unwrap();
+        assert_eq!(s.sizes("a", "INBOX", &[3]).unwrap().len(), 1);
     }
 
     #[test]

@@ -13,6 +13,7 @@ use imap_proto::NameAttribute;
 use crate::attachments;
 use crate::body;
 use crate::extras;
+use crate::skeleton::{self, Outcome, Plan, Section};
 use crate::utf7;
 use crate::oauth::{Provider, XOauth2};
 use crate::folders::{is_drafts, is_system, new_name, pick, renamed, system_names, user_folders, with_children, Folder, Listed, Role};
@@ -219,7 +220,22 @@ fn idle_sliced(live: &mut Live, mailbox: &str, timeout: Duration, slice: Duratio
 #[doc(hidden)]
 pub fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64, own_addr: &str) -> NewMessage {
     let msg = MessageParser::default().parse(raw);
-    let from = msg.as_ref().and_then(|m| m.from()).and_then(|f| f.first());
+    assemble(uid, raw, msg.as_ref(), seen, flagged, fallback_date, own_addr, &mut attachments::Embed::default())
+}
+
+/// Mensagem já interpretada pelo parser → pronta para gravar. `embed` diz quais partes ficaram de fora (`skeleton`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn assemble(
+    uid: u32,
+    raw: &[u8],
+    msg: Option<&mail_parser::Message>,
+    seen: bool,
+    flagged: bool,
+    fallback_date: i64,
+    own_addr: &str,
+    embed: &mut attachments::Embed,
+) -> NewMessage {
+    let from = msg.and_then(|m| m.from()).and_then(|f| f.first());
     let from_addr = from.and_then(|f| f.address()).unwrap_or_default().to_string();
     let reply_addr = msg
         .as_ref()
@@ -230,20 +246,19 @@ pub fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64
         .unwrap_or_else(|| from_addr.clone());
     // Mensagem enviada por mim: responder vai para o destinatário, não para mim.
     let reply_addr = if from_addr.eq_ignore_ascii_case(own_addr) {
-        msg.as_ref().and_then(first_to).unwrap_or(reply_addr)
+        msg.and_then(first_to).unwrap_or(reply_addr)
     } else {
         reply_addr
     };
     // Corpo e mensagens internas dividem o mesmo teto de imagens embutidas.
-    let mut embed = attachments::Embed::default();
-    let body = msg.as_ref().map(|m| body::compose(m.root(), &mut embed)).unwrap_or_default();
-    let attachments = msg.as_ref().map(|m| attachments::list(m.root(), &embed.shown)).unwrap_or_default();
-    let extras = msg.as_ref().map(|m| extras::collect(m.root(), &attachments, &mut embed)).unwrap_or_default();
+    let body = msg.map(|m| body::compose(m.root(), embed)).unwrap_or_default();
+    let attachments = msg.map(|m| attachments::list(m.root(), embed)).unwrap_or_default();
+    let extras = msg.map(|m| extras::collect(m.root(), &attachments, embed)).unwrap_or_default();
     NewMessage {
         uid,
         from_name: from.and_then(|f| f.name()).unwrap_or_default().to_string(),
         from_addr,
-        subject: msg.as_ref().and_then(|m| m.subject()).unwrap_or_default().to_string(),
+        subject: msg.and_then(|m| m.subject()).unwrap_or_default().to_string(),
         date: msg
             .as_ref()
             .and_then(|m| m.date())
@@ -255,7 +270,7 @@ pub fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64
         extras,
         seen,
         flagged,
-        message_id: msg.as_ref().and_then(|m| m.message_id()).unwrap_or_default().to_string(),
+        message_id: msg.and_then(|m| m.message_id()).unwrap_or_default().to_string(),
         // References, mais In-Reply-To quando o cliente de origem só mandou ele (serve ao agrupamento em conversas).
         refs: msg
             .as_ref()
@@ -270,11 +285,12 @@ pub fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64
             })
             .unwrap_or_default(),
         reply_addr,
-        to_addrs: msg.as_ref().map(|m| addresses(m.to())).unwrap_or_default(),
-        cc_addrs: msg.as_ref().map(|m| addresses(m.cc())).unwrap_or_default(),
+        to_addrs: msg.map(|m| addresses(m.to())).unwrap_or_default(),
+        cc_addrs: msg.map(|m| addresses(m.cc())).unwrap_or_default(),
         header_only: false,
-        importance: msg.as_ref().map(importance_of).unwrap_or(0),
+        importance: msg.map(importance_of).unwrap_or(0),
         unsub: crate::unsubscribe::header_lines(raw),
+        size: None,
     }
 }
 
@@ -426,9 +442,9 @@ fn download(session: &mut ImapSession, acc: &ImapAccount, store: &mut Store, mai
     let mut ids = Vec::new();
     let partial = !partial_broken(acc);
     let query = if partial {
-        format!("(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[]<0.{PREVIEW_BYTES}>)")
+        format!("(UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[]<0.{PREVIEW_BYTES}>)")
     } else {
-        "(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[])".to_string()
+        "(UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[])".to_string()
     };
     for chunk in uids.chunks(BATCH) {
         let set = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
@@ -448,6 +464,7 @@ fn download(session: &mut ImapSession, acc: &ImapAccount, store: &mut Store, mai
                 let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
                 let raw = f.body()?;
                 let mut m = parse(f.uid?, raw, is_seen(f), is_flagged(f), date, &acc.username);
+                m.size = f.size;
                 if partial && raw.len() >= PREVIEW_BYTES {
                     // Cortada: o HTML pela metade não serve, e a lista de anexos vem da estrutura MIME.
                     m.header_only = true;
@@ -506,17 +523,170 @@ fn structure_attachments(bs: &imap_proto::types::BodyStructure) -> Vec<attachmen
     out
 }
 
+/// Mensagem até este tamanho vem inteira, num pedido só.
+const SMALL_MESSAGE: u32 = 256 * 1024;
+/// Abaixo desta economia, a mensagem grande também vem inteira: o corpo leve só traria mais pedidos.
+const MIN_SAVED: u64 = 64 * 1024;
+/// Rodadas de seções por mensagem (a segunda em diante só com o que a anterior revelou faltar).
+const LIGHT_ROUNDS: usize = 3;
+
+/// Quantas vezes a conexão caiu, ou veio resposta ilegível, ao pedir o corpo leve de cada mensagem (servidor, pasta e
+/// UID). Com `LIGHT_FAILURES`, ela passa a vir inteira, para a repetição do `Hub` não tropeçar de novo no mesmo lugar.
+static LIGHT_FAILED: Mutex<BTreeMap<(String, String, u32), u8>> = Mutex::new(BTreeMap::new());
+const LIGHT_FAILURES: u8 = 2;
+
+fn light_key(acc: &ImapAccount, mailbox: &str, uid: u32) -> (String, String, u32) {
+    (format!("{}/{}", server_key(acc), acc.username), mailbox.to_string(), uid)
+}
+
+fn light_failed(acc: &ImapAccount, mailbox: &str, uids: &[u32], e: crate::Error) -> crate::Error {
+    // Queda comum (`Io`, `ConnectionLost`) pode ser só a rede; o resto é resposta que não deu para ler.
+    let dropped = matches!(e, crate::Error::Imap(imap::Error::Io(_) | imap::Error::ConnectionLost));
+    let mut failed = LIGHT_FAILED.lock().unwrap_or_else(|p| p.into_inner());
+    for &uid in uids {
+        *failed.entry(light_key(acc, mailbox, uid)).or_default() += if dropped { 1 } else { LIGHT_FAILURES };
+    }
+    // A conexão pode ter ficado dessincronizada: tem de ser refeita.
+    if e.is_network() { e } else { imap::Error::ConnectionLost.into() }
+}
+
+/// `UID FETCH` em que a recusa do servidor (NO/BAD) é `None`, e não erro.
+fn try_fetch(s: &mut ImapSession, uids: &[u32], query: &str) -> Result<Option<imap::types::Fetches>> {
+    match s.uid_fetch(uid_set(uids), query) {
+        Ok(f) => Ok(Some(f)),
+        Err(imap::Error::No(_) | imap::Error::Bad(_)) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Mensagem grande que vai vir inteira: só onde ela está e o motivo, nada do conteúdo.
+fn log_whole(acc: &ImapAccount, mailbox: &str, uid: u32, why: &str) {
+    crate::log(&format!("corpo inteiro (conta {}, pasta {mailbox}, UID {uid}): {why}", acc.id));
+}
+
+/// Corpos sem baixar os anexos (`skeleton`): um pedido de estrutura para todos e um de seções para cada formato de
+/// mensagem. `done` recebe só as que deram certo, formato a formato; as demais quem chamou baixa inteiras. `forced`
+/// ignora os limites de tamanho.
+fn fetch_light(
+    s: &mut ImapSession,
+    acc: &ImapAccount,
+    mailbox: &str,
+    uids: &[u32],
+    forced: bool,
+    done: &mut dyn FnMut(NewMessage) -> Result<()>,
+) -> Result<()> {
+    let failed = |e| light_failed(acc, mailbox, uids, e);
+    // Por que cada uma ficou sem corpo leve; a que der certo, ou for pequena, sai daqui.
+    let mut whole: BTreeMap<u32, &str> = uids.iter().map(|&u| (u, "o servidor não deu a estrutura")).collect();
+    let mut plans: BTreeMap<u32, Plan> = BTreeMap::new();
+    if let Some(fetches) = try_fetch(s, uids, "(UID RFC822.SIZE BODYSTRUCTURE)").map_err(failed)? {
+        for f in fetches.iter() {
+            let Some(uid) = f.uid.filter(|u| uids.contains(u)) else { continue };
+            if !forced && f.size.is_some_and(|n| n <= SMALL_MESSAGE) {
+                whole.remove(&uid);
+                continue;
+            }
+            let Some(structure) = f.bodystructure() else { continue };
+            match Plan::new(structure).filter(|p| forced || p.saved() >= MIN_SAVED) {
+                Some(plan) => {
+                    whole.insert(uid, "o leitor ainda precisava de partes puladas");
+                    plans.insert(uid, plan);
+                }
+                None => {
+                    whole.insert(uid, "a estrutura não tem o que pular");
+                }
+            }
+        }
+    }
+    for _ in 0..LIGHT_ROUNDS {
+        let mut groups: BTreeMap<Vec<Section>, Vec<u32>> = BTreeMap::new();
+        for (uid, plan) in &plans {
+            groups.entry(plan.missing()).or_default().push(*uid);
+        }
+        for (sections, group) in &groups {
+            for query in skeleton::queries(sections) {
+                // Recusado: as seções ficam faltando e `finish` manda baixar inteira.
+                let Some(fetches) = try_fetch(s, group, &query).map_err(failed)? else { break };
+                for f in fetches.iter() {
+                    if let Some(plan) = f.uid.filter(|u| group.contains(u)).and_then(|u| plans.get_mut(&u)) {
+                        plan.receive(f);
+                    }
+                }
+            }
+            // Entrega o formato antes de pedir o seguinte, para os corpos não se somarem na memória.
+            for &uid in group {
+                let Some(mut plan) = plans.remove(&uid) else { continue };
+                match plan.finish(uid, &acc.username) {
+                    Outcome::Done(m) => {
+                        whole.remove(&uid);
+                        done(*m)?;
+                    }
+                    Outcome::More => {
+                        plans.insert(uid, plan);
+                    }
+                    Outcome::Whole(why) => {
+                        whole.insert(uid, why);
+                    }
+                }
+            }
+        }
+    }
+    whole.iter().for_each(|(&uid, why)| log_whole(acc, mailbox, uid, why));
+    Ok(())
+}
+
+/// Corpo leve de uma mensagem, sem olhar o tamanho dela. `None`: esta teria de vir inteira. Público só para os testes
+/// compararem com a mensagem inteira; não grava nada.
+#[doc(hidden)]
+pub fn light_body_on(live: &mut Live, acc: &ImapAccount, mailbox: &str, uid: u32) -> Result<Option<NewMessage>> {
+    live.read_in(mailbox, None, |s| {
+        let mut light = None;
+        fetch_light(s, acc, mailbox, &[uid], true, &mut |m| {
+            light = Some(m);
+            Ok(())
+        })?;
+        Ok((light, true))
+    })
+}
+
 /// Baixa o corpo completo de `uids` (sem repetidos, já no banco sem corpo) da pasta e grava, em lotes. Cada id
-/// gravado entra em `done` na hora, então uma queda no meio não perde a conta do que já ficou no banco.
+/// gravado entra em `done` na hora, então uma queda no meio não perde a conta do que já ficou no banco. Da mensagem grande
+/// vem só o que o leitor mostra (`fetch_light`); as pequenas, e a grande em que isso não deu certo, vêm inteiras.
 /// `retry`: faltando algum UID numa pasta já selecionada, seleciona de novo e pede outra vez. Sem ele (pré-busca),
 /// nada é repetido: só a pasta é esquecida, para o lote seguinte mandar `SELECT`.
 fn fill_bodies(live: &mut Live, acc: &ImapAccount, store: &mut Store, mailbox: &str, uids: &[u32], done: &mut Vec<i64>, retry: bool) -> Result<()> {
     // Na ordem pedida (a pré-busca quer os mais novos primeiro); o que chega sai daqui e não é pedido de novo.
     let mut pending = uids.to_vec();
     let validity = store.uid_validity(&acc.id, mailbox)?;
+    let sizes = store.sizes(&acc.id, mailbox, uids)?;
     live.read_in(mailbox, validity, |session| {
         for chunk in pending.clone().chunks(BODY_BATCH) {
-            for f in session.uid_fetch(uid_set(chunk), "(UID BODY.PEEK[])")?.iter() {
+            // Sem tamanho no banco (sincronizada por versão anterior), o pedido de estrutura o traz.
+            let large: Vec<u32> = {
+                let failed = LIGHT_FAILED.lock().unwrap_or_else(|p| p.into_inner());
+                let mut large = chunk.to_vec();
+                large.retain(|&uid| {
+                    if sizes.get(&uid).is_some_and(|n| *n <= SMALL_MESSAGE) {
+                        return false;
+                    }
+                    let gave_up = failed.get(&light_key(acc, mailbox, uid)).is_some_and(|n| *n >= LIGHT_FAILURES);
+                    if gave_up {
+                        log_whole(acc, mailbox, uid, "o pedido leve já derrubou a conexão ou veio ilegível");
+                    }
+                    !gave_up
+                });
+                large
+            };
+            if !large.is_empty() {
+                fetch_light(session, acc, mailbox, &large, false, &mut |m| {
+                    pending.retain(|u| *u != m.uid);
+                    done.extend(store.set_body(&acc.id, mailbox, m.uid, &m)?);
+                    Ok(())
+                })?;
+            }
+            let whole: Vec<u32> = chunk.iter().copied().filter(|u| pending.contains(u)).collect();
+            // Conjunto vazio não vai ao servidor.
+            for f in session.uid_fetch(uid_set(&whole), "(UID BODY.PEEK[])")?.iter() {
                 let Some(raw) = f.body() else { continue };
                 let Some(at) = pending.iter().position(|&u| Some(u) == f.uid) else { continue };
                 let uid = pending.remove(at);

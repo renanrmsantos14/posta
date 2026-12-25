@@ -928,15 +928,24 @@ fn fetch_raw_online(st: &AppState, id: i64) -> CmdResult<Vec<u8>> {
     }
 }
 
+/// Anexo `index` da mensagem `id`, tirado da mensagem inteira baixada agora e conferido com o listado no banco.
+fn fetch_attachment(st: &AppState, id: i64, index: u32) -> CmdResult<(mail_core::Attachment, Vec<u8>)> {
+    let listed = st.store.lk().get(id).map_err(err)?.and_then(|d| d.attachments.into_iter().find(|a| a.index == index));
+    let raw = fetch_raw_online(st, id)?;
+    match listed {
+        Some(a) => mail_core::attachments::extract_listed(&raw, &a),
+        None => mail_core::attachments::extract(&raw, index),
+    }
+    .ok_or_else(|| "anexo não encontrado na mensagem".to_string())
+}
+
 /// Baixa o anexo do servidor, grava em Downloads (ou numa pasta do app, se o sistema não tiver
 /// Downloads) e, no desktop, abre com o programa padrão. Devolve o caminho gravado.
 #[tauri::command]
 async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> CmdResult<String> {
     let dir = download_dir(&app)?;
     let path = blocking(app.clone(), move |st| {
-        let raw = fetch_raw_online(st, id)?;
-        let (att, data) = mail_core::attachments::extract(&raw, index)
-            .ok_or_else(|| "anexo não encontrado na mensagem".to_string())?;
+        let (att, data) = fetch_attachment(st, id, index)?;
         fs::create_dir_all(&dir).map_err(err)?;
         let path = free_path(&dir, &mail_core::attachments::safe_name(&att.name));
         fs::write(&path, data).map_err(err)?;
@@ -1085,8 +1094,7 @@ async fn prepare_drag_eml(app: AppHandle, ids: Vec<i64>) -> CmdResult<DragFiles>
 async fn prepare_drag_attachment(app: AppHandle, id: i64, index: u32) -> CmdResult<DragFiles> {
     blocking(app, move |st| {
         let dir = drag_dir()?;
-        let raw = fetch_raw_online(st, id)?;
-        let (att, data) = mail_core::attachments::extract(&raw, index).ok_or_else(|| "anexo não encontrado na mensagem".to_string())?;
+        let (att, data) = fetch_attachment(st, id, index)?;
         let path = free_path(&dir, &mail_core::attachments::safe_name(&att.name));
         fs::write(&path, data).map_err(err)?;
         Ok(DragFiles { files: vec![path.display().to_string()], icon: drag_icon(&dir)? })
@@ -1917,6 +1925,7 @@ pub fn run() {
     }
     #[cfg(not(target_os = "android"))]
     diag::install_panic_hook();
+    mail_core::set_logger(diag::log);
     diag::log("run: início");
     #[cfg(windows)]
     notification_identity::set_process_aumid();

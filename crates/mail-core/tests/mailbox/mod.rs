@@ -324,25 +324,28 @@ fn envelope(header: &[u8]) -> String {
     )
 }
 
-fn structure(raw: &[u8], p: &Part) -> String {
+fn structure(raw: &[u8], p: &Part, skew: i64) -> String {
     let header = &raw[p.header.clone()];
     let ty = format!("{} {}", string(&p.ctype.0), string(&p.ctype.1));
     if let Kind::Multi(parts) = &p.kind {
-        let children: String = parts.iter().map(|c| structure(raw, c)).collect();
+        let children: String = parts.iter().map(|c| structure(raw, c, skew)).collect();
         return format!("({children} {} {} {} NIL NIL)", string(&p.ctype.1), param_list(&p.params), disposition(header));
     }
     let encoding = header_value(header, "Content-Transfer-Encoding").unwrap_or_else(|| "7BIT".into());
+    let multiline = raw[p.body.clone()].contains(&b'\n');
+    let skew_here = if p.ctype.0 == "TEXT" && multiline { skew } else { 0 };
+    let octets = (p.body.len() as i64 + skew_here).max(0);
     let fields = format!(
         "{} {} {} {} {}",
         param_list(&p.params),
         nstring(header_value(header, "Content-ID")),
         nstring(header_value(header, "Content-Description")),
         string(&encoding.to_ascii_uppercase()),
-        p.body.len()
+        octets
     );
     let lines = raw[p.body.clone()].iter().filter(|&&b| b == b'\n').count();
     let middle = match &p.kind {
-        Kind::Message(inner) => format!(" {} {} {lines}", envelope(&raw[inner.header.clone()]), structure(raw, inner)),
+        Kind::Message(inner) => format!(" {} {} {lines}", envelope(&raw[inner.header.clone()]), structure(raw, inner, skew)),
         _ if p.ctype.0 == "TEXT" => format!(" {lines}"),
         _ => String::new(),
     };
@@ -375,6 +378,31 @@ fn items(query: &str) -> Vec<String> {
     out
 }
 
+/// Jeitos de um servidor fugir do esperado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// `NIL` no lugar da seção.
+    Nil(&'static str),
+    /// Literal vazio no lugar da seção.
+    Empty(&'static str),
+    /// `n.MIME` sem a linha em branco do fim.
+    OpenMime,
+    /// Não devolve `BODYSTRUCTURE` nem `RFC822.SIZE`.
+    NoStructure,
+    /// Responde NO ou BAD à consulta que contém o texto.
+    Refuse(&'static str, &'static str),
+    /// Linha ilegível no lugar de qualquer seção com número.
+    Garbage,
+    /// A mensagem é apagada logo depois do pedido de estrutura.
+    Vanish,
+    /// Uma linha `FETCH` para cada item.
+    Split,
+    /// Outro conteúdo no lugar da seção: o que ela traz não é o que a estrutura declarou.
+    Tamper(&'static str, &'static str),
+    /// `octets` errados (a mais ou a menos) nas partes de texto com mais de uma linha, como um tamanho estimado.
+    Octets(i64),
+}
+
 /// Uma linha `* n FETCH (...)` pronta.
 pub struct Reply {
     pub bytes: Vec<u8>,
@@ -385,17 +413,28 @@ pub struct Reply {
 }
 
 /// Monta a resposta de uma mensagem. `Err` = item que o servidor falso não sabe responder.
-pub fn fetch(raw: &[u8], seq: usize, uid: u32, seen: bool, modseq: Option<u64>, query: &str, no_space: bool) -> Result<Reply, String> {
+#[allow(clippy::too_many_arguments)]
+pub fn fetch(raw: &[u8], seq: usize, uid: u32, seen: bool, modseq: Option<u64>, query: &str, no_space: bool, fault: Option<Fault>) -> Result<Reply, String> {
     let mut bytes = format!("* {seq} FETCH (UID {uid}").into_bytes();
     let (mut literal, mut marks_seen) = (0u64, false);
     for item in items(query) {
         let up = item.to_ascii_uppercase();
+        if fault == Some(Fault::Split) && up != "UID" {
+            bytes.extend(format!(")\r\n* {seq} FETCH (UID {uid}").bytes());
+        }
         match up.as_str() {
+            "RFC822.SIZE" | "BODYSTRUCTURE" if fault == Some(Fault::NoStructure) => {}
             "UID" | "MODSEQ" => {}
             "FLAGS" => bytes.extend(format!(" FLAGS ({})", if seen { "\\Seen" } else { "" }).bytes()),
             "INTERNALDATE" => bytes.extend(format!(" INTERNALDATE \"{INTERNAL_DATE}\"").bytes()),
             "RFC822.SIZE" => bytes.extend(format!(" RFC822.SIZE {}", raw.len()).bytes()),
-            "BODYSTRUCTURE" => bytes.extend(format!(" BODYSTRUCTURE {}", structure(raw, &root(raw))).bytes()),
+            "BODYSTRUCTURE" => {
+                let skew = match fault {
+                    Some(Fault::Octets(n)) => n,
+                    _ => 0,
+                };
+                bytes.extend(format!(" BODYSTRUCTURE {}", structure(raw, &root(raw), skew)).bytes());
+            }
             _ => {
                 let rest = up.strip_prefix("BODY.PEEK[").or_else(|| {
                     marks_seen = true;
@@ -405,7 +444,20 @@ pub fn fetch(raw: &[u8], seq: usize, uid: u32, seen: bool, modseq: Option<u64>, 
                     .and_then(|r| r.rsplit_once(']'))
                     .filter(|(name, _)| known_section(name))
                     .ok_or_else(|| item.clone())?;
+                if fault == Some(Fault::Garbage) && name.starts_with(|c: char| c.is_ascii_digit()) {
+                    bytes.extend(b" BODY[ {{ ilegivel");
+                    continue;
+                }
                 let mut data = section(raw, name);
+                match fault {
+                    Some(Fault::Nil(n)) if n == name => data = None,
+                    Some(Fault::Empty(n)) if n == name => data = Some(Vec::new()),
+                    Some(Fault::Tamper(n, other)) if n == name => data = Some(other.as_bytes().to_vec()),
+                    Some(Fault::OpenMime) if name.ends_with("MIME") => {
+                        data = data.map(|d| d.strip_suffix(b"\r\n\r\n").map(|d| [d, b"\r\n"].concat()).unwrap_or(d));
+                    }
+                    _ => {}
+                }
                 let mut origin = String::new();
                 if !partial.is_empty() {
                     let range = partial.strip_prefix('<').and_then(|x| x.strip_suffix('>')).and_then(|x| x.split_once('.'));

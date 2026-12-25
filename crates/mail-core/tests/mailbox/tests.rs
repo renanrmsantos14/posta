@@ -7,7 +7,7 @@ use imap_proto::types::{BodyStructure, MessageSection, SectionPath};
 use mail_parser::{MessageParser, MessagePart};
 
 /// Servidor no modo de caixa de verdade, com as mensagens na INBOX (UIDs 1, 2, ...).
-fn caixa(raws: &[&[u8]]) -> (ImapAccount, Shared) {
+pub(super) fn caixa(raws: &[&[u8]]) -> (ImapAccount, Shared) {
     let (acc, srv, _) = start("IDLE");
     {
         let mut s = srv.lock().unwrap();
@@ -27,7 +27,7 @@ fn session(acc: &ImapAccount) -> imap::Session<imap::Connection> {
 }
 
 /// As 23 fixtures de `fixtures/tipos`, em ordem.
-fn fixtures() -> Vec<(String, Vec<u8>)> {
+pub(super) fn fixtures() -> Vec<(String, Vec<u8>)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tipos");
     let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
         .unwrap()
@@ -201,9 +201,10 @@ fn sync_na_caixa_de_verdade_grava_o_mesmo_que_o_roteiro_por_texto() {
 }
 
 #[test]
-fn abrir_mensagem_com_anexo_grande_hoje_baixa_tudo() {
+fn abrir_mensagem_com_anexo_grande_nao_baixa_o_anexo() {
     use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; 10 * 1024 * 1024]);
+    const SIZE: usize = 10 * 1024 * 1024;
+    let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; SIZE]);
     let wrapped: Vec<&str> = data.as_bytes().chunks(76).map(|c| std::str::from_utf8(c).unwrap()).collect();
     let raw = format!(
         "From: Ana <ana@exemplo.com>\r\nTo: eu@exemplo.com\r\nSubject: Planilha\r\nMIME-Version: 1.0\r\n\
@@ -229,16 +230,24 @@ fn abrir_mensagem_com_anexo_grande_hoje_baixa_tudo() {
     assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[0]).unwrap());
     {
         let s = srv.lock().unwrap();
-        assert!(s.literal_bytes_of(1) >= raw.len() as u64);
-        assert_eq!((s.literal_bytes_of(2), s.count("SELECT"), s.count("UID FETCH")), (0, 1, 1), "{:?}", s.log);
+        let got = s.literal_bytes_of(1);
+        println!("anexo de 10 MB: inteira {} x leve {got}", raw.len());
+        assert!(got > 0 && got * 20 < raw.len() as u64, "{got} de {}", raw.len());
+        assert_eq!((s.literal_bytes_of(2), s.count("SELECT"), s.count("UID FETCH")), (0, 1, 2), "{:?}", s.log);
     }
-    assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[1]).unwrap());
-    let s = srv.lock().unwrap();
+    let m = store.get(ids[0]).unwrap().unwrap();
+    assert!(m.body_loaded);
+    assert_eq!(m.body_text.trim(), "Segue a planilha.");
+    let [a] = m.attachments.as_slice() else { panic!("{:?}", m.attachments) };
+    assert_eq!((a.name.as_str(), a.mime.as_str()), ("dados.bin", "application/octet-stream"));
+    assert!(a.size.abs_diff(SIZE as u64) * 100 <= SIZE as u64, "{}", a.size);
+    // Salvar continua pedindo a mensagem inteira, e o `index` gravado acha o arquivo.
+    let (_, saved) = mail_core::attachments::extract(&raw, a.index).unwrap();
+    assert!(saved == vec![7u8; SIZE]);
     // A segunda abertura reaproveita a pasta selecionada.
-    assert_eq!((s.count("SELECT"), s.count("UID FETCH")), (1, 2), "{:?}", s.log);
-    let asked: Vec<&str> = s.log.iter().map(String::as_str).filter(|c| !c.starts_with("LOGIN")).collect();
-    let tail = ["SELECT \"INBOX\"", "UID FETCH 1 (UID BODY.PEEK[])", "UID FETCH 2 (UID BODY.PEEK[])"];
-    assert_eq!(asked[asked.len() - 3..], tail, "{asked:?}");
+    assert!(imap_sync::load_body(&hub, &acc, &mut store, ids[1]).unwrap());
+    assert_eq!(asked(&srv), (1, 4));
+    assert!(!cmds(&srv).iter().any(|c| c.contains("BODY.PEEK[]")), "{:?}", cmds(&srv));
 }
 
 #[test]
@@ -490,7 +499,7 @@ fn loaded(store: &Store, id: i64) -> bool {
 }
 
 /// (`SELECT`, `UID FETCH`) que o servidor recebeu desde o último `reset_counters`.
-fn asked(srv: &Shared) -> (usize, usize) {
+pub(super) fn asked(srv: &Shared) -> (usize, usize) {
     let s = srv.lock().unwrap();
     (s.count("SELECT"), s.count("UID FETCH"))
 }

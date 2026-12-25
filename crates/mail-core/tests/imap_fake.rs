@@ -11,6 +11,8 @@ mod mailbox;
 mod caixa_real;
 #[path = "mailbox/prefetch.rs"]
 mod pre_busca;
+#[path = "mailbox/leve.rs"]
+mod corpo_leve;
 
 use mail_core::{imap_sync, Hub, ImapAccount, Kind, Live, Security, Store};
 use std::io::{BufRead, BufReader, Write};
@@ -50,6 +52,8 @@ struct Server {
     delay: std::time::Duration,
     /// Bytes de literal (`BODY[...]`) enviados por UID desde o último `reset_counters`.
     literals: std::collections::HashMap<u32, u64>,
+    /// Defeito que o servidor imita (só na caixa de verdade).
+    fault: Option<mailbox::Fault>,
 }
 
 type Shared = Arc<Mutex<Server>>;
@@ -130,6 +134,7 @@ fn start(caps: &str) -> (ImapAccount, Shared, Arc<AtomicUsize>) {
         real: false,
         delay: Default::default(),
         literals: Default::default(),
+        fault: None,
     }));
     let count = Arc::new(AtomicUsize::new(0));
     let (s2, c2) = (srv.clone(), count.clone());
@@ -249,12 +254,18 @@ fn serve(conn: TcpStream, srv: Shared) {
                     }
                 }
             }
+            if let Some(mailbox::Fault::Refuse(item, status)) = s.fault.filter(|_| s.real) {
+                if query.contains(item) {
+                    out.write_all(format!("{tag} {status} recusado\r\n").as_bytes()).unwrap();
+                    continue;
+                }
+            }
             if s.real {
                 let mut unknown = None;
                 for m in &list {
                     let seq = s.boxm(&sel).iter().position(|x| x.uid == m.uid).unwrap() + 1;
                     let modseq = (changed_since.is_some() || query.contains("MODSEQ")).then_some(m.modseq);
-                    match mailbox::fetch(&m.raw, seq, m.uid, m.seen, modseq, query, s.no_space) {
+                    match mailbox::fetch(&m.raw, seq, m.uid, m.seen, modseq, query, s.no_space, s.fault) {
                         Ok(r) => {
                             *s.literals.entry(m.uid).or_default() += r.literal;
                             if r.marks_seen && !m.seen && !read_only {
@@ -271,6 +282,9 @@ fn serve(conn: TcpStream, srv: Shared) {
                 if let Some(item) = unknown {
                     out.write_all(format!("{tag} BAD item desconhecido: {item}\r\n").as_bytes()).unwrap();
                     continue;
+                }
+                if s.fault == Some(mailbox::Fault::Vanish) && query.contains("BODYSTRUCTURE") && !query.contains("BODY.PEEK") {
+                    list.iter().for_each(|m| s.boxm(&sel).retain(|x| x.uid != m.uid));
                 }
                 list.clear();
             }
