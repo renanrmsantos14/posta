@@ -892,6 +892,58 @@ async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> Cmd
     Ok(path.display().to_string())
 }
 
+/// Extensão pelo conteúdo: só imagem vai para o disco por este caminho, e o nome que veio do e-mail não escolhe o tipo.
+fn image_ext(data: &[u8]) -> Option<&'static str> {
+    match data {
+        [0x89, b'P', b'N', b'G', ..] => Some("png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("jpg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("webp"),
+        [b'B', b'M', ..] => Some("bmp"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's', ..] => Some("avif"),
+        [0, 0, 1, 0, ..] => Some("ico"),
+        _ => None,
+    }
+}
+
+/// Nome do arquivo de uma imagem do corpo: a base vem do e-mail, a extensão só do conteúdo. `None`: não é imagem.
+fn image_file_name(name: &str, data: &[u8]) -> Option<String> {
+    let ext = image_ext(data)?;
+    let name = mail_core::attachments::safe_name(name);
+    // Só a extensão de imagem sai do nome: "foto.exe" vira "foto.exe.png".
+    let stem = match name.rsplit_once('.') {
+        Some((stem, e)) if ["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "ico"].contains(&e.to_ascii_lowercase().as_str()) => stem,
+        _ => name.as_str(),
+    };
+    let mut stem: String = if stem == "anexo" { "imagem".into() } else { stem.chars().take(80).collect() };
+    // ext4 e Android limitam o nome a 255 bytes: 80 emojis passam disso.
+    while stem.len() > 200 {
+        stem.pop();
+    }
+    Some(format!("{stem}.{ext}"))
+}
+
+/// A foto embutida no corpo tem até 2 MB; acima disto não veio do leitor.
+const SAVE_IMAGE_MAX: usize = 8 * 1024 * 1024;
+
+/// Grava em Downloads uma imagem que já está no corpo da mensagem aberta (foto embutida não é anexo). Devolve o caminho.
+#[tauri::command]
+async fn save_image(app: AppHandle, name: String, data: Vec<u8>) -> CmdResult<String> {
+    if data.len() > SAVE_IMAGE_MAX {
+        return Err("imagem grande demais".to_string());
+    }
+    let dir = download_dir(&app)?;
+    let path = blocking(app, move |_| {
+        let file = image_file_name(&name, &data).ok_or_else(|| "o conteúdo não é uma imagem".to_string())?;
+        fs::create_dir_all(&dir).map_err(err)?;
+        let path = free_path(&dir, &file);
+        fs::write(&path, data).map_err(err)?;
+        Ok(path)
+    })
+    .await?;
+    Ok(path.display().to_string())
+}
+
 /// Grava a mensagem original (RFC 822, como o servidor a guarda) em Downloads como `.eml`. Devolve o caminho.
 #[tauri::command]
 async fn save_eml(app: AppHandle, id: i64) -> CmdResult<String> {
@@ -1965,6 +2017,7 @@ pub fn run() {
             save_attachment,
             forward_attachments,
             save_eml,
+            save_image,
             unsubscribe_info,
             cancel_subscription,
             send_message,
@@ -2027,4 +2080,22 @@ pub fn run() {
             tauri::RunEvent::Exit => diag::log("saída: encerrando"),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_file_name;
+
+    #[test]
+    fn imagem_do_corpo_ganha_extensao_do_conteudo() {
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A];
+        assert_eq!(image_file_name("foto.exe", &png).as_deref(), Some("foto.exe.png"));
+        assert_eq!(image_file_name("..\\..\\foto.JPG", &png).as_deref(), Some("foto.png"));
+        assert_eq!(image_file_name("", &png).as_deref(), Some("imagem.png"));
+        assert_eq!(image_file_name("a", b"\0\0\0\x1cftypavif").as_deref(), Some("a.avif"));
+        assert_eq!(image_file_name("a", &[0, 0, 1, 0, 1]).as_deref(), Some("a.ico"));
+        assert!(image_file_name(&"😀".repeat(100), &png).unwrap().len() <= 204);
+        assert_eq!(image_file_name("x.png", b"<svg onload=1>"), None);
+        assert_eq!(image_file_name("x.png", b"MZ\x90\0"), None);
+    }
 }

@@ -1,0 +1,29 @@
+From: Eventos Exemplo <eventos@exemplo.com.br>
+To: renan@exemplo.com
+Subject: =?UTF-8?B?Q29uZmlybWUgc3VhIHByZXNlbsOnYSBubyBlbmNvbnRybw==?=
+Date: Thu, 24 Dec 2026 16:39:00 -0300
+Message-ID: <14-amp@exemplo.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_limite_10_alternative"
+
+--=_limite_10_alternative
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Confirme sua presen=C3=A7a em https://eventos.exemplo.com.br/rsvp
+
+--=_limite_10_alternative
+Content-Type: text/x-amp-html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!doctype html><html =E2=9A=A14email data-css-strict><head><meta charset=3D=
+"utf-8"><script async src=3D"https://cdn.ampproject.org/v0.js"></script></h=
+ead><body>Vers=C3=A3o AMP</body></html>
+--=_limite_10_alternative
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<div style=3D"max-width:560px;font-family:Arial"><h2>Encontro de parceiros<=
+/h2><p>Confirme sua presen=C3=A7a at=C3=A9 sexta.</p><p><a href=3D"https://=
+eventos.exemplo.com.br/rsvp">Confirmar presen=C3=A7a</a></p></div>
+--=_limite_10_alternative--

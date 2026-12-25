@@ -150,7 +150,7 @@ check(/espanhol → português, 26,2 MB/.test(askEs), `espanhol pede só o que f
 await page.getByRole("button", { name: "Baixar" }).click();
 await page.locator(".message .translate-bar[data-done], .message .translate-bar[data-error]").first().waitFor({ timeout: 120000 });
 const es = await body();
-check(/Olá Renan/.test(es) && /^> /m.test(es) && /aeroporto/.test(es), `espanhol → português com citação: "${es.split("\n").slice(0, 3).join(" | ")}"`);
+check(/Olá Renan/.test(es) && /aeroporto/.test(es) && /disponibilidade/.test(es), `espanhol → português, citação também traduzida: "${es.slice(0, 160)}"`);
 await shot("traducao-espanhol.png");
 
 // Trocar de mensagem durante a tradução: cancela, sem texto trocado.

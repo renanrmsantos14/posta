@@ -375,6 +375,29 @@ proptest! {
         prop_assert!(attachments::extract(&raw, expected.len() as u32).is_none());
     }
 
+    /// Fotos e textos intercalados: cada foto aparece no corpo ou na lista (nunca some, nunca repete) e
+    /// cada texto está em `body_text`.
+    #[test]
+    fn fotos_no_meio_do_texto_nao_somem(parts in prop::collection::vec(prop_oneof![phrase().prop_map(Some), Just(None)], 1..6)) {
+        let mut body = String::new();
+        for p in &parts {
+            body.push_str(match p {
+                Some(t) => format!("--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{t}\r\n"),
+                None => "--m\r\nContent-Type: image/png\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n".into(),
+            }.as_str());
+        }
+        body.push_str("--m--\r\n");
+        let m = parsed(&message("Subject: x\r\nContent-Type: multipart/mixed; boundary=m\r\n", body.as_bytes()));
+        let photos = parts.iter().filter(|p| p.is_none()).count();
+        prop_assert_eq!(m.body_html.matches("<img src=\"data:image/png").count() + m.attachments.len(), photos, "{:?}", m.body_html);
+        let mut at = 0;
+        for t in parts.iter().flatten() {
+            let pos = m.body_text[at..].find(t.as_str());
+            prop_assert!(pos.is_some(), "{:?} fora de ordem em {:?}", t, m.body_text);
+            at += pos.unwrap_or(0) + t.len();
+        }
+    }
+
     /// Mensagem íntegra, truncada em qualquer ponto ou com bytes trocados: nunca panic, e grava no banco.
     #[test]
     fn mensagem_corrompida_nao_derruba_parser_nem_gravacao(
@@ -411,6 +434,9 @@ proptest! {
 /// Parseia, lista anexos, lê o cabeçalho de cancelamento e grava no banco. Só falha por panic ou erro de gravação.
 fn survives(raw: &[u8]) {
     let m = parsed(raw);
+    for a in &m.attachments {
+        assert!(attachments::extract(raw, a.index).is_some_and(|(got, _)| got.name == a.name), "anexo listado sem conteúdo: {a:?}");
+    }
     for i in 0..3 {
         let _ = attachments::extract(raw, i);
     }
@@ -629,5 +655,21 @@ proptest! {
         let c = candidate(&format!("Aviso {}", w));
         prop_assert!(rule(&strip_accents(&w)).matches(&c), "regra {:?} não casou com {:?}", strip_accents(&w), w);
         prop_assert!(rule(&w).matches(&candidate(&format!("Aviso {}", strip_accents(&w)))), "regra com acento");
+    }
+}
+
+proptest! {
+    /// Leitor de `.ics`: nenhuma entrada derruba, e data aceita sai sempre no formato do contrato.
+    #[test]
+    fn calendario_qualquer_nao_entra_em_panico(
+        lines in proptest::collection::vec(prop_oneof![
+            "(BEGIN|END|DTSTART|DTEND|SUMMARY|ORGANIZER|METHOD)?(;CN=\"?|;TZID=)?[A-Z0-9TZãé:;=\"\\\\, \t-]{0,24}",
+            "DT(START|END):[0-9]{4}[01][0-9][0-3][0-9](T[0-6][0-9]{5}Z?)?",
+        ], 0..12)
+    ) {
+        let text = format!("BEGIN:VEVENT\r\n{}", lines.join("\r\n"));
+        if let Some(i) = crate::extras::parse_calendar(&text) {
+            prop_assert_eq!(i.start.len(), 19);
+        }
     }
 }
