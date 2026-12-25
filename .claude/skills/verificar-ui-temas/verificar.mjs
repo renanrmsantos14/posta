@@ -104,6 +104,13 @@ ok((await open()) === 2, "Várias abertas: as duas contas abertas");
 
 const cardsBefore = await page.locator(".theme-card").count();
 await page.getByRole("button", { name: "Personalizar" }).click();
+// O rascunho nasce com as cores do tema de base. No build de produção o CSS vem com `#fff`: sem tratar, a superfície abria preta.
+const draftOff = await page.evaluate(() => {
+  const cs = getComputedStyle(document.documentElement);
+  const full = (v) => { const c = v.trim().toLowerCase(); return /^#[0-9a-f]{3}$/.test(c) ? "#" + [...c.slice(1)].map((d) => d + d).join("") : c; };
+  return [...document.querySelectorAll("input[data-token]")].filter((i) => i.value !== full(cs.getPropertyValue(i.dataset.token))).map((i) => `${i.dataset.token}=${i.value}`);
+});
+ok(draftOff.length === 0, `Personalizar: o rascunho nasce com as cores do tema de base${draftOff.length ? " (diferentes: " + draftOff.join(", ") + ")" : ""}`);
 await page.getByLabel("Nome do tema").fill("Teste verde");
 await page.locator('input[data-token="--bg"]').fill("#e8f5e9");
 ok((await page.evaluate(() => getComputedStyle(document.querySelector(".pv")).getPropertyValue("--bg").trim())) === "#e8f5e9", "preview reflete a cor editada antes de salvar");

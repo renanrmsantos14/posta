@@ -10,7 +10,7 @@
 - Protótipo: camada de movimento aprovada no vídeo da rodada 3 ("Todas as cinco"); esperas vistas nas rodadas 1 a 3
 - Go: 24/12/2026 23:03 por Renan (clique em "Go (Recomendado)" no card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 03:54
+- Atualizado: 25/12/2026 12:05
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -27,6 +27,7 @@
 | 25/12/2026 | Conversa à espera do corpo já mostra os outros cartões do fio e o botão de expandir; o retângulo de toque do sistema fica desligado em quem tem estado pressionado próprio | auditoria de UX (modo Fluxo): o remetente saltava 150 px e a data 48 px quando o corpo chegava; o retângulo azul aparecia por cima da pílula das abas. Com o fio sendo o mesmo nó antes e depois, o `data-waited` saiu | Claude |
 | 25/12/2026 | Troca de pasta fica ~3 ms mais lenta com CPU 4× (+7%), aceita | dentro do limite de ~10%; a causa provável é a marcação `::before` da lateral e a correção custaria uma camada fixa por item | Claude |
 | 25/12/2026 | Medição refeita contra a v0.1.60 depois da mescla: o medidor do projeto não acusa piora (de −11% a +6%); pelo clique real, abrir e-mail +5% e trocar de pasta +9% (≈8 ms com CPU 4×), aceitos | o clique real passa pelo caminho animado (deslize da marcação e cascata), que a base não tem; o limite é ~10% | Claude |
+| 25/12/2026 | O defeito de produção das cores entra neste PR: toda cor lida do CSS passa por `cssHex` (o build encurta `#ffffff` para `#fff`). Dois sintomas, iguais na v0.1.57 e na v0.1.60: cor de destaque própria inválida no tema claro e no alto contraste, e "Personalizar" abrindo com superfície e texto forte pretos | escolha no card ("Junto no #105"); o segundo sintoma apareceu ao corrigir o primeiro, mesma causa | Renan (onde entra) · Claude (conserto) |
 
 ## Tarefas e provas
 Tarefas 1 a 3 mexem nos mesmos arquivos e saem em cadeia. Prova sempre no mock (`pnpm dev`), com `?lento=1200` nas esperas.
@@ -62,7 +63,6 @@ Nenhuma.
   - "Desfazer" devolve a linha uma posição acima quando há aba Foco/Outros (`takeOut` usa o índice da lista filtrada).
   - Descartar rascunho ~1,5 s depois de digitar: o salvamento automático dispara durante a saída e o rascunho volta.
   - Mock: id 1101 duplicado (duas linhas selecionadas, chave repetida no console).
-- Produção, anterior e fora desta feature: cor de destaque própria sai inválida (`#f21aNaN`) no tema claro e no alto contraste, só no build de produção: o minificador encurta `#ffffff` para `#fff` e o `toRgb` de `themes.ts` só lê 6 dígitos. Igual na v0.1.57 e na v0.1.60; o script de `verificar-ui-temas` acusa quando roda contra o build.
 - Janela separada da mensagem (veio da `master`, igual lá; PR próprio): arquivar ou excluir nela abre a vizinha e a marca como lida sem ninguém ver; J/K seleciona a vizinha e fecha a janela; Esc antes de o corpo chegar deixa a janela com a tela principal.
 - Leitor, cosmético: em e-mail HTML o controle de zoom só entra com o corpo e empurra a data; sem a linha na lista (aberto pelo Hoje) o cabeçalho inteiro é fantasma até o corpo chegar.
 - Roteiros com passo desatualizado (anteriores): `verificar-ui-pastas` (cabeçalho 34 + 41), `verificar-ui-produtividade` (sem passo da Triagem), `verificar-ui-imagens/check.cjs` (filtro de console e porta), e os que mandam subir servidor em caminho da máquina local.

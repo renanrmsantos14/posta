@@ -65,6 +65,11 @@ export interface CustomTheme {
 }
 
 export const HEX = /^#[0-9a-f]{6}$/i;
+/** Cor lida do CSS, sempre `#rrggbb`: o build de produção encurta `#ffffff` para `#fff`. O que não for hexadecimal vira "". */
+export function cssHex(value: string): string {
+  const c = value.trim().toLowerCase();
+  return /^#[0-9a-f]{3}$/.test(c) ? "#" + [...c.slice(1)].map((d) => d + d).join("") : HEX.test(c) ? c : "";
+}
 
 /** Lê `settings.customThemes` (JSON); descarta o que não for válido. */
 export function parseCustomThemes(raw: string | undefined): CustomTheme[] {
@@ -87,8 +92,7 @@ export function readColors(base: string): Colors {
   const cs = getComputedStyle(el);
   const out = {} as Colors;
   for (const [key, css] of TOKENS) {
-    const v = cs.getPropertyValue(css).trim();
-    out[key] = HEX.test(v) ? v.toLowerCase() : "#000000";
+    out[key] = cssHex(cs.getPropertyValue(css)) || "#000000";
   }
   el.remove();
   return out;
@@ -216,7 +220,7 @@ export function applyAppearance(pref: string, accentHex: string | undefined, cus
   for (const p of OWNED_VARS) root.style.removeProperty(p);
   for (const [p, v] of Object.entries(vars)) root.style.setProperty(p, v);
   const cs = getComputedStyle(root);
-  const colors = Object.fromEntries(TOKENS.map(([k, css]) => [k, cs.getPropertyValue(css).trim()])) as Colors;
+  const colors = Object.fromEntries(TOKENS.map(([k, css]) => [k, cssHex(cs.getPropertyValue(css))])) as Colors;
   const accent = accentOver(id, colors, accentHex);
   if (accent) {
     root.style.setProperty("--blue", accent.blue);
