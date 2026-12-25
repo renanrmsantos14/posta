@@ -24,6 +24,7 @@ export interface Cmd {
 
 type ToolbarSize = "s" | "m" | "l";
 const ICON = { s: 16, m: 18, l: 20 } as const;
+const MORE = "Mais ações";
 
 const asItem = (c: Cmd): MenuItem => c.menu
   ? { label: c.label, icon: c.icon, disabled: c.disabled, items: c.menu() }
@@ -78,8 +79,8 @@ export function CommandBar({ cmds: all, size = "m", labels = false, hidden }: { 
             </button>
           </span>
         ))}
-        <button type="button" className="cmd cmd-more" aria-label="Mais ações" title="Mais ações" aria-haspopup="menu" disabled={!more.length}
-          onClick={(e) => open(more.map(asItem), "Mais ações", e.currentTarget)}>
+        <button type="button" className="cmd cmd-more" aria-label={MORE} title={MORE} aria-haspopup="menu" aria-expanded={menu?.label === MORE} disabled={!more.length}
+          onClick={(e) => open(more.map(asItem), MORE, e.currentTarget)}>
           <DotsThree size={ICON[size] + 2} weight="bold" aria-hidden />
         </button>
       </div>

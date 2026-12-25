@@ -150,7 +150,7 @@ export default function App() {
   /** Mensagens cujas imagens remotas o usuário liberou (só nesta sessão). */
   const [imagesOk, setImagesOk] = useState<Set<number>>(new Set());
   const [syncing, setSyncing] = useState(false);
-  const [syncedAt, setSyncedAt] = useState(() => Number(localStorage.getItem(SYNCED_KEY)) || 0);
+  const [syncedAt, setSyncedAt] = useState(() => { try { return Number(localStorage.getItem(SYNCED_KEY)) || 0; } catch { return 0; } });
   const [dialog, setDialog] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
   const [compose, setCompose] = useState<ComposeInit | null>(null);
@@ -387,7 +387,7 @@ export default function App() {
   /** Uma ida ao servidor que deu certo (a sincronização geral ou a de uma pasta) vira a hora do rodapé da lateral. */
   const markSynced = useCallback(() => {
     const now = Date.now();
-    localStorage.setItem(SYNCED_KEY, String(now));
+    try { localStorage.setItem(SYNCED_KEY, String(now)); } catch { /* sem armazenamento: a hora vale só nesta sessão */ }
     setSyncedAt(now);
   }, []);
 
