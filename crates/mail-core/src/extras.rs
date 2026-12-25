@@ -52,7 +52,7 @@ pub struct Invite {
     pub method: String,
     /// `index` do `.ics` na lista de anexos.
     pub attachment: Option<u32>,
-    /// Reunião única e ainda na primeira versão (sem repetição nem `SEQUENCE` acima de 0): o cartão diz tudo o que o e-mail diz sobre ela.
+    /// Reunião única e ainda na primeira versão (sem repetição nem `SEQUENCE` acima de 0), que o cartão não mostraria.
     /// `false` também no que foi gravado antes de o campo existir.
     #[serde(default)]
     pub simple: bool,
