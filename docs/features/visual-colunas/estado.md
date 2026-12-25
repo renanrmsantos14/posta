@@ -4,13 +4,13 @@
 - Pronto quando: PR para a `master` com os cenários V1 a V15, V17 e V18 provados no mock (prints em Claro, Escuro e dois temas; 1440, 1280 e 1024 px; os três modos do painel; celular sem regressão), skills de verificação atualizadas e `ui-bench` sem piora acima de ~10%.
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
-- Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 7 (verificação), com a sessão principal
+- Etapa: 7 de 7 Entregar
+- Próximo passo: V16 (app instalado e Android) na máquina do Renan; merge só com o ok dele, depois do #105
 - Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
 - Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 (tarefa 1 feita)
+- Atualizado: 25/12/2026 (verificação final feita; 2 achados corrigidos)
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -75,6 +75,10 @@ Nenhuma.
 - Clipe de anexo na linha da lista: pede `has_attachment` no resumo da mensagem (`mail-core`).
 - Celular com a composição nova: fora desta feature.
 - V16: app instalado e Android não se provam na nuvem; pedir sessão local antes do merge.
+- Com ordenação diferente de Data, o subtítulo da lista corta com reticências ("27 não lidas · Todas as co…") na lista de 360 px.
+- Já na base: a barra de seleção em lote não cabe na lista de 360 px ("N selecionadas" em duas linhas, último ícone entra no leitor) e Shift+clique seleciona o texto das linhas.
+- Já na base, não comparado: a busca diz "5 resultados" e mostra 3 linhas (conversas agrupadas).
+- Já na base: fixar uma mensagem duplica o grupo "Hoje" (aviso de chave repetida do React).
 
 ## Retro
 -

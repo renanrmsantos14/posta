@@ -326,7 +326,7 @@ kbd {
   .list[data-density="comfortable"] .subject-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .list[data-density="comfortable"] .acct { order: 1; margin: 0 0 0 8px; padding: 0; background: none; color: var(--faint); font: 12px/16px var(--num); }
   .list[data-density="comfortable"] .snippet {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-top: 2px; white-space: normal; line-height: 17px; text-wrap: pretty;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-top: 2px; white-space: normal; line-height: 17px;
   }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -351,7 +351,8 @@ kbd {
   grid-area: dot; align-self: center;
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--blue);
-  opacity: 0; transform: scale(0.4);
+  /* Divide a célula com a caixa de seleção: sem isto, o ponto invisível engole o clique no meio dela. */
+  opacity: 0; transform: scale(0.4); pointer-events: none;
   /* Ao ler, o ponto encolhe e some: confirma a ação sem chamar atenção. */
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
