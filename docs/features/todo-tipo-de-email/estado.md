@@ -89,7 +89,7 @@ PR 1, renderização (tarefas 1 a 7 e 12). PR 2, velocidade (8 a 11 e 13), em ci
 
 ## Pendências e fora de escopo
 - V8 com ressalva: no build de produção os dois casos pesados ficaram cerca de 35 ms (10%) mais lentos (HTML de 160 mil caracteres 331 → 369 ms, imagem de 1,5 MB 434 → 468 ms, CPU 4x). Inferência, não provada: o tema passou a ser aplicado de fato (antes a cor minificada o desligava).
-- O convite do Google mostra o cartão e, abaixo, o HTML do próprio convite repetindo os dados.
+- Resolvido em 25/12: o e-mail automático do Google Agenda fica recolhido abaixo do cartão. Continua à vista em reunião recorrente, convite atualizado, cancelado, encaminhado ou já gravado antes dessa versão. Falta conferir com convite real do Google.
 - No celular, as colunas de texto alinhado (02) e a tabela larga (19) rolam na lateral sem indicar que rolam; a newsletter de largura fixa (03) fica reduzida.
 - Arrastar anexo para fora do app não se prova no mock (plugin nativo); botão voltar do Android com a foto ampliada não foi testado; foco e Tab do visualizador só foram provados no Chromium.
 - O CI do PR não roda os testes JS (`pnpm --filter client test`) nem `cargo test -p posta`; os dois passam na VM.

@@ -25,10 +25,12 @@ border-radius:8px;padding:20px;max-width:560px"><h2 style=3D"margin:0 0 8px=
 ;color:#3c4043">Alinhamento do projeto de janeiro</h2><p style=3D"color:#3c=
 4043"><b>Quando</b><br>ter., 12 de jan. de 2027, 10h - 11h (Bras=C3=ADlia)<=
 /p><p style=3D"color:#3c4043"><b>Onde</b><br>Sala 2 - Rua das Flores, 100</=
-p><p><a href=3D"https://agenda.exemplo.com/sim" style=3D"color:#1a73e8">Sim=
-</a> - <a href=3D"https://agenda.exemplo.com/nao" style=3D"color:#1a73e8">N=
-=C3=A3o</a> - <a href=3D"https://agenda.exemplo.com/talvez" style=3D"color:=
-#1a73e8">Talvez</a></p></div>
+p><p><a href=3D"https://calendar.google.com/calendar/event?action=3DRESPOND=
+&amp;eid=3DZXhlbXBsbw&amp;rst=3D1" style=3D"color:#1a73e8">Sim</a> - <a hre=
+f=3D"https://calendar.google.com/calendar/event?action=3DRESPOND&amp;eid=3D=
+ZXhlbXBsbw&amp;rst=3D2" style=3D"color:#1a73e8">N=C3=A3o</a> - <a href=3D"h=
+ttps://calendar.google.com/calendar/event?action=3DRESPOND&amp;eid=3DZXhlbX=
+Bsbw&amp;rst=3D3" style=3D"color:#1a73e8">Talvez</a></p></div>
 --=_limite_6_alternative
 Content-Type: text/calendar; charset=utf-8; method=REQUEST
 Content-Transfer-Encoding: 7bit

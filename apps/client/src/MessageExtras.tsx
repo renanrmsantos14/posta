@@ -1,5 +1,6 @@
 // O que o leitor mostra além do corpo (`MessageDetail.extras`): convite, aviso de formato e e-mail encaminhado como anexo.
-import { ArrowBendUpRight, CalendarPlus, DownloadSimple } from "@phosphor-icons/react";
+import { useState, type ReactNode } from "react";
+import { ArrowBendUpRight, CalendarPlus, CaretDown, DownloadSimple } from "@phosphor-icons/react";
 import { fmtLong } from "./dates";
 import { HtmlBody, hasRemoteImages, type BodyContext } from "./HtmlBody";
 import { inviteWhen } from "./invite";
@@ -73,6 +74,20 @@ export function ExtrasTop(p: SaveProps) {
       {invite && <InviteCard {...p} invite={invite} />}
       {notice === "tnef" && <TnefNotice {...p} />}
     </>
+  );
+}
+
+/** O e-mail do Google abaixo do cartão, recolhido: além de repetir os dados, traz os links de resposta, a videochamada e a descrição. */
+export function InviteMail({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-fold">
+      <button type="button" className="btn ghost small text-fold-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <CaretDown size={13} weight="bold" aria-hidden /> {open ? "Esconder e-mail do convite" : "Responder e ver detalhes no e-mail do convite"}
+      </button>
+      {/* Fica montado, recolhido por altura: a impressão sai com ele, e com `display: none` o leitor de HTML mediria zero. */}
+      <div className="invite-mail" data-open={open || undefined}>{children}</div>
+    </div>
   );
 }
 

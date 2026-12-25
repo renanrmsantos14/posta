@@ -114,6 +114,8 @@ export interface Invite {
   method: string;
   /** `Attachment.index` do `.ics`. */
   attachment: number | null;
+  /** Reunião única, na primeira versão: sem repetição nem alteração que só o corpo conta. */
+  simple: boolean;
 }
 
 /** E-mail que veio dentro do outro (`message/rfc822`). */
