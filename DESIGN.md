@@ -29,6 +29,7 @@ Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/the
 - Nenhuma espera fica sem retorno e nenhuma é texto solto ("Carregando…"): o lugar do conteúdo ganha fantasmas com a forma dele (`Skeletons.tsx`).
 - O fantasma só aparece depois de ~150 ms: carga rápida não pisca. Pulso lento e único (1,4 s), sem brilho correndo.
 - O que já se sabe aparece na hora: ao abrir um e-mail, assunto e remetente vêm da linha e só o corpo espera.
+- Conversa no leitor: abaixo do título, "N mensagens · categoria" à esquerda e "Só o texto novo" à direita. As anteriores recolhidas são linhas com fio `--line-soft`, sem caixa, no eixo do título; a caixa fica para a anterior que a pessoa abriu. Anexos em chips acima do corpo.
 - A espera já tem a forma final: numa conversa os outros cartões do fio entram junto, e nada muda de lugar quando o corpo chega.
 - Trabalho sem fim conhecido (sincronizar, abrir): fio de 2 px em `--blue`.
 - Lista vazia só se afirma com a resposta em mãos; durante a carga é espera.

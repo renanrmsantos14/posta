@@ -1168,12 +1168,16 @@ kbd {
 .thread-msg .meta { margin-bottom: 18px; padding-bottom: 16px; }
 .thread-msg[data-current] .meta { padding-bottom: 24px; margin-bottom: 28px; }
 .message h1 + .actions { margin-top: -8px; }
+/* Anteriores recolhidas: linhas com fio, sem caixa; a caixa fica para a mensagem que a pessoa abriu. */
 .thread-fold {
   display: grid; grid-template-columns: 24px minmax(0, 150px) 1fr auto; align-items: center; gap: 10px;
-  width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r10);
+  width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0;
   background: transparent; color: var(--muted); font: inherit; text-align: left; cursor: pointer;
   transition: background-color 120ms ease;
 }
+.thread-fold:first-child { border-top: 1px solid var(--line-soft); }
+.thread-fold + .thread-fold { margin-top: -10px; }
+.thread-fold + .thread-msg { margin-top: 10px; }
 .thread-fold:hover { background: var(--hover); }
 .thread-fold[data-unread] .fold-from { font-weight: 600; color: var(--strong); }
 .thread-fold .avatar { width: 24px; height: 24px; font-size: 11px; }
@@ -1782,7 +1786,8 @@ button.scope-chip { cursor: pointer; }
 .today-group[data-empty] .today-title { font-weight: 500; color: var(--muted); }
 
 /* ---------- Conversa em bolhas (só o texto novo) ---------- */
-.thread-bar { display: flex; justify-content: flex-end; margin: -8px 0 12px; }
+.thread-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0 12px; }
+.thread-count { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-feature-settings: "tnum"; }
 .thread-bar .btn[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue); }
 .bubbles { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bubble {

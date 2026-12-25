@@ -2206,7 +2206,7 @@ export default function App() {
 
         {!stacked && readerHead}
 
-        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
+        <ReaderPane category={categories.find((c) => c.id === current?.category)} detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
           expanded={expanded} bubbles={bubbles} own={ownAddrs}
           onBubbles={setBubbles} onOriginal={showOriginal} full={full} instant={instant} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}

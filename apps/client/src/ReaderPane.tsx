@@ -10,7 +10,8 @@ import { parseContact } from "./ContactCard";
 import { addrOf } from "./aliases";
 import { fmtLong, shortDate } from "./dates";
 import { suspiciousSender } from "./phishing";
-import { api, type Attachment, type MessageDetail, type MessageSummary, type Unsubscribe } from "./api";
+import { api, type Attachment, type MessageDetail, type MessageSummary, type Unsubscribe, type Category } from "./api";
+import { CategoryDot } from "./Categories";
 import { ImportanceMark } from "./ImportanceMark";
 import { Bubbles } from "./Bubbles";
 import { Attachments } from "./Attachments";
@@ -39,6 +40,8 @@ export interface ReaderPaneProps {
   expanded: Set<number>;
   /** Conversa em bolhas (só o texto novo); só vale com `threaded`, e o interruptor é por conversa. */
   bubbles: boolean;
+  /** Categoria da mensagem aberta, para a linha de contagem da conversa. */
+  category?: Category;
   onBubbles: (on: boolean) => void;
   /** "Ver original" numa bolha: desliga as bolhas e abre essa mensagem na conversa completa. */
   onOriginal: (id: number) => void;
@@ -274,6 +277,7 @@ export function ReaderPane(p: ReaderPaneProps) {
             {asThread && <>
               {p.mobileActions}
               <div className="thread-bar">
+                <span className="thread-count">{p.thread.length} mensagens{p.category && <> · <CategoryDot color={p.category.color} /> {p.category.name}</>}</span>
                 <button type="button" className="btn ghost small" aria-pressed={!!p.detail && p.bubbles} disabled={!p.detail} onClick={() => p.onBubbles(!p.bubbles)}
                   title="Mostrar só o texto novo de cada mensagem, sem citações e assinaturas repetidas">
                   <ChatsCircle size={14} weight={p.bubbles ? "fill" : "bold"} aria-hidden /> Só o texto novo
