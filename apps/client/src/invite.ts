@@ -1,5 +1,21 @@
 // Data e hora do convite para a tela. O núcleo entrega a hora de parede do `.ics`; o fuso é resolvido aqui.
-import type { Invite } from "./api";
+import type { Invite, MessageDetail } from "./api";
+
+/** Link de resposta que o Google Agenda põe em todo convite que ele mesmo envia. Com teto: sem ele, um HTML hostil trava a tela. */
+const GOOGLE_RSVP = /calendar\.google\.com\/calendar\/[^"'\s<>]{0,200}\baction=RESPOND\b/i;
+/** Sinal de que uma pessoa encaminhou ou respondeu: pode haver um recado dela acima do convite. */
+const QUOTED = /<blockquote|gmail_quote|divRplyFwdMsg|moz-forward-container/i;
+/** O mesmo sinal no assunto: nem todo programa marca o encaminhamento no HTML. */
+const RESENT = /^\s*(?:re|res|fwd?|enc|tr)\s*:/i;
+
+/**
+ * O corpo é o e-mail automático do Google Agenda, que repete o cartão. Na dúvida, false: o corpo fica à vista.
+ * Reunião que se repete ou convite atualizado (`simple` falso) também: o cartão não mostra a repetição nem o recado de quem alterou.
+ * Com mensagem encaminhada dentro também é false: a faixa de imagens do corpo vale para ela e não pode ficar recolhida.
+ */
+export const repeatsInvite = (d: Pick<MessageDetail, "subject" | "body_html" | "extras" | "fresh">): boolean =>
+  d.extras?.invite?.method === "REQUEST" && d.extras.invite.simple && !d.extras.inner?.length && d.fresh == null && !RESENT.test(d.subject) &&
+  GOOGLE_RSVP.test(d.body_html ?? "") && !QUOTED.test(d.body_html ?? "");
 
 export interface InviteWhen {
   /** Dia do mês e mês abreviado do início, para o destaque do cartão. */
