@@ -5,8 +5,8 @@
 - Fora do escopo: funções novas, responder convite de reunião (aceitar/recusar), trocar IMAP pela Gmail API, decodificar `winmail.dat`
 - Nível: 2 (pedido amplo; mexe no núcleo `mail-core`, no leitor e na estratégia de download)
 - Etapa: 7 de 7 Entregar
-- Próximo passo: merge do PR 1 (renderização), depois atualizar o PR 2 (velocidade) com a `master` e merge; QA no app instalado · com você
-- Branch e PR: renderização em claude/amazing-ritchie-9rwgcm · PR #103; velocidade em claude/posta-velocidade · PR #102 (CI verde em 25/12)
+- Próximo passo: merge do PR #102 (velocidade), já atualizado com a `master`; QA no app instalado (V9) · com você
+- Branch e PR: renderização · PR #103, na `master` desde 25/12 (v0.1.58); velocidade em claude/posta-velocidade · PR #102
 - Protótipo: A2 (citação recolhida), B2 (foto só no corpo), C2 (cartão de convite), D1 (mensagem interna sempre aberta), E1 (faixa de aviso)
 - Go: 24/12/2026 19:13 por Renan
 - PROD: ainda não (merge na `master` publica release para todos; só com ok do Renan)
