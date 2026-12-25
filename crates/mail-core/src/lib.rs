@@ -1,7 +1,9 @@
 //! Núcleo do RenanMail: sincronização de email e cópia local pesquisável.
 
 pub mod attachments;
+mod body;
 pub mod digest;
+pub mod extras;
 pub mod folders;
 pub mod imap_sync;
 pub mod later;
@@ -10,6 +12,7 @@ pub mod oauth;
 pub mod rules;
 pub mod session;
 pub mod setup;
+mod skeleton;
 pub mod search;
 pub mod outbox;
 pub mod quotes;
@@ -20,7 +23,22 @@ pub mod unsubscribe;
 pub mod utf7;
 pub mod vacation;
 
+static LOGGER: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+/// Onde o núcleo escreve o diagnóstico (o app passa o do `posta.log`). Sem isto, vai para o stderr.
+pub fn set_logger(f: fn(&str)) {
+    LOGGER.set(f).ok();
+}
+
+pub(crate) fn log(msg: &str) {
+    match LOGGER.get() {
+        Some(f) => f(msg),
+        None => eprintln!("[posta] {msg}"),
+    }
+}
+
 pub use attachments::Attachment;
+pub use extras::{Extras, Inner, Invite};
 pub use folders::{Folder, Role};
 pub use imap_sync::{AuthMode, IdleEnd, ImapAccount, MsgFlag, Security, SmtpServer, SyncReport};
 pub use session::{Hub, Kind, Live};

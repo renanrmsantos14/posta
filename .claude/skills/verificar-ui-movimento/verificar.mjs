@@ -94,11 +94,12 @@ async function pickTheme(page) {
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);
   check(flash === 0, `com o mock rápido nenhum esqueleto chega a aparecer (opacidade máxima ${flash})`);
   // "Desfazer" chamado depois de outro clique: a mensagem volta seca, não com a cascata desse clique.
+  // Linhas pelo assunto: a posição muda quando o mock entrega a mensagem nova, e numa conversa o "Desfazer" não reabre nada.
   await page.locator(".focus-tabs [role=tab]").nth(0).click(); await take(page);
-  await page.locator(".row").nth(3).click(); await page.waitForSelector(".message h1"); await take(page);
+  await page.locator(".row", { hasText: "Seu pedido #4821" }).first().click(); await page.waitForSelector(".message h1"); await take(page);
   const gone = await page.locator(".message h1").textContent();
   await page.keyboard.press("Delete"); await page.waitForTimeout(500);
-  await page.locator(".row").nth(5).click(); await take(page);
+  await page.locator(".row", { hasText: "Churrasco no sábado?" }).first().click(); await take(page);
   await page.getByRole("button", { name: "Desfazer" }).first().click(); await take(page);
   check(await page.evaluate((t) => document.querySelector(".message h1")?.textContent === t && document.querySelector(".message").hasAttribute("data-instant"), gone),
     "desfazer depois de clicar noutra linha: a mensagem volta seca");
@@ -167,9 +168,10 @@ async function pickTheme(page) {
   await page.context().close();
 }
 
-// 5. Esperas (`?lento=1200` atrasa a lista, a abertura e o Hoje no mock): esqueleto com a forma do conteúdo, nunca texto solto.
+// 5. Esperas (`?lento=2500` atrasa a lista, a abertura e o Hoje no mock): esqueleto com a forma do conteúdo, nunca texto solto.
+// Com menos que isso a troca de aba abaixo cai depois de a lista chegar (no build de produção, que arranca mais rápido).
 {
-  const page = await open({ slow: 1200 });
+  const page = await open({ slow: 2500 });
   await page.waitForSelector(".skel-list");
   check((await take(page)).skel > 0, "lista lenta: linhas-fantasma aparecem depois de ~150 ms");
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-lista.png` });

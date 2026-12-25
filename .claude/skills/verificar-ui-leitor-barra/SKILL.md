@@ -19,3 +19,7 @@ Onde está: `fit()` em `HtmlBody.tsx` mede a largura natural do e-mail e aplica 
 7. Encerre o vite ao terminar.
 
 Armadilhas: o `wheel` do iframe não é `instanceof WheelEvent` do documento pai (use `"deltaY" in e`); `e.timeStamp` do iframe tem outra origem de tempo (use `performance.now()`); a roda com `deltaY` 0 não muda o zoom.
+
+## Blocos do leitor
+
+Menu de contexto sobre uma foto do corpo começa com "Salvar imagem"; fora dela, o menu não muda. Com o visualizador aberto, Delete e os atalhos do leitor não agem na mensagem.

@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const newest = (dir, pick) => fs.existsSync(dir) ? fs.readdirSync(dir).map((d) => path.join(dir, pick(d))).filter((p) => fs.existsSync(p)).sort().pop() : undefined;
@@ -126,6 +128,85 @@ for (let run = 0; run < RUNS; run++) {
   }));
   push("rolagem 50 mil: quadro médio (ms)", frames.reduce((a, b) => a + b, 0) / frames.length);
   push("rolagem 50 mil: pior quadro p95 (ms)", [...frames].sort((a, b) => a - b)[Math.floor(frames.length * 0.95)]);
+  await ctx.close();
+}
+
+// E-mails pesados (HTML de 160 mil caracteres e imagem `data:` de ~1,5 MB), entregues ao mock por `__postaCorpus`.
+// Mede do clique até o corpo pintado, com o cache do leitor frio; depois, a memória retida após abrir 10 deles.
+const heavyHtml = () => {
+  const p = "<p>Segue o andamento das entregas e das pendências, com os responsáveis de cada item e o prazo combinado. </p>";
+  let html = "<div style='font-family:Arial'>";
+  for (let i = 1; html.length < 160_000; i++) html += `<p><b>Atualização ${i}</b></p>${p.repeat(6)}`;
+  return `${html}</div>`;
+};
+const imageHtml = () => {
+  // PNG de ruído (não comprime): 700×550 RGB ≈ 1,16 MB, ou ~1,5 MB em base64.
+  const w = 700, h = 550, raw = randomBytes((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(data.length + 12);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), data.length + 8);
+    return out;
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const png = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return `<div style="font-family:Arial"><p>Arte final da campanha.</p><img src="data:image/png;base64,${png.toString("base64")}" width="700"><p>Fim.</p></div>`;
+};
+const heavy = (id, html) => ({ id, uid: id, account: "renan@imap.exemplo.com", from_name: "Teste", from_addr: "teste@exemplo.com", reply_addr: "teste@exemplo.com",
+  subject: `Pesado ${id}`, date: Math.floor(Date.now() / 1000) - (id - 9000), snippet: "x", body_text: "x", body_html: html, seen: true, flagged: false,
+  attachments: [], to_addrs: "renan@exemplo.com", cc_addrs: "", role: "inbox", thread_id: 0 });
+
+async function heavyPage(corpus) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await ctx.addInitScript((c) => { if (window === window.top) window.__postaCorpus = c; }, corpus);
+  const page = await ctx.newPage(); page.setDefaultTimeout(30000); page.on("pageerror", (e) => console.error("pageerror", e.message));
+  await serve(page);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: RATE });
+  await page.goto("http://localhost/");
+  await page.waitForSelector(".row");
+  await page.waitForTimeout(1500);
+  return { ctx, page, cdp };
+}
+/** Do clique na linha até o primeiro quadro depois de o corpo estar no iframe e a altura ajustada. */
+const openHeavy = async (page, id) => {
+  await page.locator(`.row[data-rid="${id}"]`).scrollIntoViewIfNeeded();
+  return page.evaluate((id) => new Promise((res) => {
+    const row = document.querySelector(`.row[data-rid="${id}"]`), old = document.querySelector("iframe.html-body")?.contentDocument;
+    const t0 = performance.now();
+    row.click();
+    const tick = () => {
+      const f = document.querySelector("iframe.html-body"), d = f?.contentDocument;
+      if (d && d !== old && d.querySelector("p") && f.style.height !== "120px" && document.querySelector("article h1")?.textContent.includes(`Pesado ${id}`)) {
+        const ch = new MessageChannel(); ch.port1.onmessage = () => res(performance.now() - t0);
+        return requestAnimationFrame(() => ch.port2.postMessage(0));
+      }
+      if (performance.now() - t0 > 20000) return res(NaN);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }), id);
+};
+const LONG = heavyHtml(), IMAGE = imageHtml();
+for (let run = 0; run < RUNS; run++) {
+  const { ctx, page } = await heavyPage([heavy(9000, LONG), heavy(9001, IMAGE)]);
+  push("abrir e-mail: HTML de 160 mil (ms)", await openHeavy(page, 9000));
+  await page.waitForTimeout(800);
+  push("abrir e-mail: imagem data: de 1,5 MB (ms)", await openHeavy(page, 9001));
+  await ctx.close();
+}
+{
+  // 10 mensagens pesadas diferentes (o comentário muda a chave do cache), e uma leve por último para soltar o iframe pesado.
+  const corpus = Array.from({ length: 10 }, (_, i) => heavy(9000 + i, imageHtml().replace("<p>Fim.</p>", `<p>Fim ${i}.</p>`)));
+  corpus.push(heavy(9010, "<p>leve</p>"));
+  const { ctx, page, cdp } = await heavyPage(corpus);
+  const heap = async () => { for (let i = 0; i < 3; i++) await cdp.send("HeapProfiler.collectGarbage"); return (await cdp.send("Runtime.getHeapUsage")).usedSize / 1e6; };
+  await openHeavy(page, 9010);
+  const before = await heap();
+  for (let i = 0; i < 10; i++) { await openHeavy(page, 9000 + i); await page.waitForTimeout(150); }
+  await openHeavy(page, 9010);
+  await page.waitForTimeout(500);
+  push("memória retida após 10 e-mails de 1,5 MB (MB)", (await heap()) - before);
   await ctx.close();
 }
 

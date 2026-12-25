@@ -146,7 +146,8 @@ function armGlide(target: Element) {
  * como translação para não mexer no `transform-origin` da janela). Depois de uma tecla, entra seca. A saída é do styles.css.
  */
 export function composerIn(el: HTMLElement | null) {
-  if (!el || viaKey) return;
+  // Janela separada (`data-janela`, popout.ts): o Escrever é a janela inteira, não nasce de lugar nenhum.
+  if (!el || viaKey || root.dataset.janela) return;
   // "Reduzir movimento": fica só a opacidade.
   if (!motionOn()) return void el.animate({ opacity: [0, 1] }, { duration: 240, easing: EASE_OUT });
   // No celular escrever é uma folha de tela cheia: sobe de baixo, por onde desce ao fechar.

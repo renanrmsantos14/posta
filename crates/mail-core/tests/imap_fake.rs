@@ -1,6 +1,18 @@
 //! Testes da sync contra um servidor IMAP falso (em processo), para exercitar o que o Greenmail não anuncia:
 //! CONDSTORE, QRESYNC e a degradação para UIDNEXT, além de queda de conexão e reconexão do `Hub`.
 //! Rodam sempre, sem Docker.
+//!
+//! Dois modos para o `UID FETCH`: o roteiro por texto (padrão) e a caixa de verdade (`real`), que calcula
+//! estrutura, tamanhos e seções a partir da mensagem crua (`mailbox/mod.rs`; testes em `mailbox/tests.rs`).
+
+mod common;
+mod mailbox;
+#[path = "mailbox/tests.rs"]
+mod caixa_real;
+#[path = "mailbox/prefetch.rs"]
+mod pre_busca;
+#[path = "mailbox/leve.rs"]
+mod corpo_leve;
 
 use mail_core::{imap_sync, Hub, ImapAccount, Kind, Live, Security, Store};
 use std::io::{BufRead, BufReader, Write};
@@ -29,9 +41,19 @@ struct Server {
     log: Vec<String>,
     /// Derruba a conexão, sem responder, quando chegar um comando que comece com isto (uma vez).
     drop_on: Option<String>,
+    /// Como `drop_on`, mas em todas as vezes (servidor que não volta).
+    drop_always: Option<String>,
     /// Imita o Greenmail: sem espaço entre `BODY[]<0>` e o literal.
     no_space: bool,
     conns: usize,
+    /// Responde o `UID FETCH` calculando a partir dos bytes da mensagem, em vez de casar a consulta por texto.
+    real: bool,
+    /// Espera antes de cada resposta (servidor lento).
+    delay: std::time::Duration,
+    /// Bytes de literal (`BODY[...]`) enviados por UID desde o último `reset_counters`.
+    literals: std::collections::HashMap<u32, u64>,
+    /// Defeito que o servidor imita (só na caixa de verdade).
+    fault: Option<mailbox::Fault>,
 }
 
 type Shared = Arc<Mutex<Server>>;
@@ -48,11 +70,32 @@ fn mail(n: u32, extra: usize) -> Vec<u8> {
 
 impl Server {
     fn add(&mut self, extra: usize) -> u32 {
+        self.add_raw("INBOX", mail(self.next_uid, extra))
+    }
+    /// Põe na pasta uma mensagem crua. Devolve o UID.
+    fn add_raw(&mut self, folder: &str, raw: Vec<u8>) -> u32 {
         let uid = self.next_uid;
         self.next_uid += 1;
         self.modseq += 1;
-        self.msgs.push(Msg { uid, seen: false, modseq: self.modseq, raw: mail(uid, extra), deleted: false });
+        let msg = Msg { uid, seen: false, modseq: self.modseq, raw, deleted: false };
+        self.boxm(folder).push(msg);
         uid
+    }
+    /// Quantas vezes o comando chegou ("SELECT", "UID FETCH", "LOGOUT"...).
+    fn count(&self, command: &str) -> usize {
+        self.log.iter().filter(|c| c.to_ascii_uppercase().starts_with(command)).count()
+    }
+    /// Bytes de literal enviados, somando todas as mensagens.
+    fn literal_bytes(&self) -> u64 {
+        self.literals.values().sum()
+    }
+    fn literal_bytes_of(&self, uid: u32) -> u64 {
+        self.literals.get(&uid).copied().unwrap_or(0)
+    }
+    /// Zera o registro de comandos e os bytes.
+    fn reset_counters(&mut self) {
+        self.log.clear();
+        self.literals.clear();
     }
     fn set_seen(&mut self, uid: u32) {
         self.modseq += 1;
@@ -85,8 +128,13 @@ fn start(caps: &str) -> (ImapAccount, Shared, Arc<AtomicUsize>) {
         others: Default::default(),
         log: Vec::new(),
         drop_on: None,
+        drop_always: None,
         no_space: false,
         conns: 0,
+        real: false,
+        delay: Default::default(),
+        literals: Default::default(),
+        fault: None,
     }));
     let count = Arc::new(AtomicUsize::new(0));
     let (s2, c2) = (srv.clone(), count.clone());
@@ -139,6 +187,7 @@ fn serve(conn: TcpStream, srv: Shared) {
     out.write_all(b"* OK fake ready\r\n").unwrap();
     let mut line = String::new();
     let mut sel = String::from("INBOX");
+    let mut read_only = false;
     loop {
         line.clear();
         if input.read_line(&mut line).unwrap_or(0) == 0 {
@@ -151,6 +200,10 @@ fn serve(conn: TcpStream, srv: Shared) {
         s.log.push(cmd.to_string());
         if s.drop_on.as_deref().is_some_and(|p| up.starts_with(p)) {
             s.drop_on = None;
+            conn.shutdown(Shutdown::Both).ok();
+            return;
+        }
+        if s.drop_always.as_deref().is_some_and(|p| up.starts_with(p)) {
             conn.shutdown(Shutdown::Both).ok();
             return;
         }
@@ -176,8 +229,9 @@ fn serve(conn: TcpStream, srv: Shared) {
             resp += &format!("* CAPABILITY IMAP4rev1 {}\r\n", s.caps);
         } else if up.starts_with("ENABLE") {
             resp += &format!("* ENABLED {}\r\n", &cmd[7..]);
-        } else if up.starts_with("SELECT") {
-            sel = cmd[7..].trim().trim_matches('"').to_string();
+        } else if up.starts_with("SELECT") || up.starts_with("EXAMINE") {
+            sel = cmd.split_once(' ').map_or("", |x| x.1).trim().trim_matches('"').to_string();
+            read_only = up.starts_with("EXAMINE");
             let n = s.boxm(&sel).len();
             resp += &format!("* FLAGS (\\Seen \\Flagged)\r\n* {n} EXISTS\r\n* 0 RECENT\r\n");
             resp += &format!("* OK [UIDVALIDITY {}] ok\r\n* OK [UIDNEXT {}] ok\r\n", s.validity, s.next_uid);
@@ -193,12 +247,46 @@ fn serve(conn: TcpStream, srv: Shared) {
                 list.retain(|x| x.modseq > m);
                 if query.contains("VANISHED") {
                     // O servidor falso não guarda histórico: sempre avisa o UID 2 como excluído se faltar.
-                    let have: Vec<u32> = s.msgs.iter().map(|x| x.uid).collect();
+                    let have: Vec<u32> = s.boxm(&sel).iter().map(|x| x.uid).collect();
                     let gone: Vec<String> = (1..s.next_uid).filter(|u| !have.contains(u)).map(|u| u.to_string()).collect();
                     if !gone.is_empty() {
                         resp += &format!("* VANISHED (EARLIER) {}\r\n", gone.join(","));
                     }
                 }
+            }
+            if let Some(mailbox::Fault::Refuse(item, status)) = s.fault.filter(|_| s.real) {
+                if query.contains(item) {
+                    out.write_all(format!("{tag} {status} recusado\r\n").as_bytes()).unwrap();
+                    continue;
+                }
+            }
+            if s.real {
+                let mut unknown = None;
+                for m in &list {
+                    let seq = s.boxm(&sel).iter().position(|x| x.uid == m.uid).unwrap() + 1;
+                    let modseq = (changed_since.is_some() || query.contains("MODSEQ")).then_some(m.modseq);
+                    match mailbox::fetch(&m.raw, seq, m.uid, m.seen, modseq, query, s.no_space, s.fault) {
+                        Ok(r) => {
+                            *s.literals.entry(m.uid).or_default() += r.literal;
+                            if r.marks_seen && !m.seen && !read_only {
+                                s.modseq += 1;
+                                let modseq = s.modseq;
+                                let msg = s.boxm(&sel).iter_mut().find(|x| x.uid == m.uid).unwrap();
+                                (msg.seen, msg.modseq) = (true, modseq);
+                            }
+                            bin.extend(r.bytes);
+                        }
+                        Err(item) => unknown = Some(item),
+                    }
+                }
+                if let Some(item) = unknown {
+                    out.write_all(format!("{tag} BAD item desconhecido: {item}\r\n").as_bytes()).unwrap();
+                    continue;
+                }
+                if s.fault == Some(mailbox::Fault::Vanish) && query.contains("BODYSTRUCTURE") && !query.contains("BODY.PEEK") {
+                    list.iter().for_each(|m| s.boxm(&sel).retain(|x| x.uid != m.uid));
+                }
+                list.clear();
             }
             for (i, m) in list.iter().enumerate() {
                 let flags = if m.seen { "\\Seen" } else { "" };
@@ -208,7 +296,8 @@ fn serve(conn: TcpStream, srv: Shared) {
                 }
                 if query.contains("BODYSTRUCTURE") {
                     item += &format!(
-                        " INTERNALDATE \"07-Nov-2026 10:00:00 -0300\" BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" {} 3)",
+                        " INTERNALDATE \"{}\" BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" {} 3)",
+                        mailbox::INTERNAL_DATE,
                         m.raw.len()
                     );
                 }
@@ -225,6 +314,7 @@ fn serve(conn: TcpStream, srv: Shared) {
                 };
                 match body {
                     Some((name, data)) => {
+                        *s.literals.entry(m.uid).or_default() += data.len() as u64;
                         let sp = if s.no_space && name.contains('<') { "" } else { " " };
                         bin.extend(format!("* {} FETCH ({item} {name}{sp}{{{}}}\r\n", i + 1, data.len()).as_bytes());
                         bin.extend(&data);
@@ -275,7 +365,17 @@ fn serve(conn: TcpStream, srv: Shared) {
             out.write_all(format!("* BYE bye\r\n{tag} OK logout\r\n").as_bytes()).ok();
             return;
         }
-        let tail = if up.starts_with("SELECT") { "OK [READ-WRITE] selected" } else { "OK done" };
+        let tail = if up.starts_with("SELECT") {
+            "OK [READ-WRITE] selected"
+        } else if up.starts_with("EXAMINE") {
+            "OK [READ-ONLY] examined"
+        } else {
+            "OK done"
+        };
+        // Sem a trava, um cliente lento para ler não segura as outras conexões.
+        let delay = s.delay;
+        drop(s);
+        std::thread::sleep(delay);
         out.write_all(resp.as_bytes()).unwrap();
         out.write_all(&bin).unwrap();
         out.write_all(format!("{tag} {tail}\r\n").as_bytes()).unwrap();
@@ -476,25 +576,6 @@ fn janela_menor_que_a_pasta_amplia_baixando_so_o_que_falta() {
 }
 
 #[test]
-fn prefetch_baixa_os_corpos_que_faltam() {
-    let (acc, srv, _) = start("IDLE");
-    {
-        let mut s = srv.lock().unwrap();
-        for _ in 0..4 {
-            s.add(600);
-        }
-    }
-    let mut store = Store::open_in_memory().unwrap();
-    let mut live = Live::open(&acc).unwrap();
-    imap_sync::sync_on(&mut live, &acc, &mut store, "INBOX", None).unwrap();
-    assert_eq!(store.uids_without_body(&acc.id, "INBOX", 10).unwrap().len(), 4);
-    let done = imap_sync::prefetch_bodies_on(&mut live, &acc, &mut store, "INBOX", 3).unwrap();
-    assert_eq!(done.len(), 3);
-    assert_eq!(store.uids_without_body(&acc.id, "INBOX", 10).unwrap().len(), 1);
-    live.logout();
-}
-
-#[test]
 fn hub_reconecta_quando_a_conexao_cai() {
     let (acc, srv, count) = start("IDLE CONDSTORE ENABLE");
     srv.lock().unwrap().add(0);
@@ -535,7 +616,7 @@ fn operacoes_concorrentes_dividem_a_mesma_sessao_sem_se_misturar() {
             sc.spawn(move || {
                 for _ in 0..5 {
                     if i % 2 == 0 {
-                        let raw = hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+                        let raw = hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
                         assert!(raw.is_some_and(|r| !r.is_empty()));
                     } else {
                         hub.with(acc, Kind::Cmd, |l| imap_sync::set_flag_on(l, "INBOX", &[2], imap_sync::MsgFlag::Seen, true)).unwrap();
@@ -613,7 +694,7 @@ fn abrir_corpo_nao_espera_o_sync_que_segura_a_sessao_de_comandos() {
         assert!(store.get(id).unwrap().unwrap().body_loaded);
         // Controle: na mesma sessão Cmd o pedido ficaria preso até o sync soltar.
         let t = Instant::now();
-        hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+        hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
         assert!(t.elapsed() > Duration::from_millis(500), "o controle deveria esperar");
     });
     assert!(hub.is_open(&acc.id, Kind::Read));
@@ -625,8 +706,8 @@ fn drop_account_encerra_o_idle_e_as_sessoes() {
     let (acc, srv, _) = start("IDLE");
     srv.lock().unwrap().add(0);
     let hub = Hub::new();
-    hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
-    hub.with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, "INBOX", 1)).unwrap();
+    hub.with(&acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
+    hub.with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, "INBOX", None, 1)).unwrap();
     std::thread::scope(|sc| {
         let idle = sc.spawn(|| hub.idle(&acc, "INBOX", Duration::from_secs(60)));
         while !cmds(&srv).iter().any(|c| c.eq_ignore_ascii_case("IDLE")) {

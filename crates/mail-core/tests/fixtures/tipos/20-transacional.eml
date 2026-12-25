@@ -1,0 +1,47 @@
+From: Pagamentos Exemplo <recibos@exemplo.com.br>
+To: renan@exemplo.com
+Subject: Pagamento confirmado - pedido 7781
+Date: Thu, 24 Dec 2026 15:59:00 -0300
+Message-ID: <20-transacional@exemplo.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<body style=3D"margin:0;padding:0;background-color:#f4f4f4"><table width=3D=
+"100%" bgcolor=3D"#f4f4f4" style=3D"background-color:#f4f4f4"><tr><td align=
+=3D"center" style=3D"padding:24px"><table width=3D"560" bgcolor=3D"#ffffff"=
+ style=3D"background:#ffffff;border-radius:8px;font-family:Arial" cellpaddi=
+ng=3D"0"><tr><td style=3D"padding:24px"><img src=3D"data:image/png;base64,i=
+VBORw0KGgoAAAANSUhEUgAAALQAAAA4CAIAAADb3UXGAAAFyklEQVR4AexdeVCVVRRHUElEEQKX=
+hKgGDR1RGUEd01xhhlEBmZQlciMyQ1JLhwAxAVFatMQFAxFyA6EFSISQskIRQclkU0J4ssi+C6J=
+i9MNv5smAzODHm++9+73DnDmc79xz7rn3/H7vu/fxD6qG1p4k1IHndkBVhX6oA310gMjRR2PIra=
+JC5CAW9NkBIkefraEBIgdxoM8OEDn6bA0NEDl4cEBZUogcyoI0j30SOXg0TVlSiBzKgjSPfRI5e=
+DRNWVKIHMqCNI99Ejl4NE1ZUogcyoI0j33KlBw86lOKAneAyKHA4Mh7aUQOeSOgwPWJHAoMjryX=
+RuSQNwIKXJ/IocDgyHtpRA55I6DA9Ykc8gZHgesTOQYEjsXMSZtWLnhFV2tAsyhqMtvkmPjqGEn=
+cnh6SddJbsG4vnWuyzdly/GhtwSoKWYhtcnCdqqpvDou/LJXTSRmcn/QAOyAGclTUNvmHJUhl3+=
+kLL2sNjwpwDduxetCgQWjQ5+8vi/1qo+lEA9jW86ZeOLTldoxfUtDH86YbwaM/ehRGtzouCfFyz=
+ju7K9xnDdKRmx/t+0PgBowiZvt7lohZscD09yOfIDfYw0l96GD4u4vmMPUv3O2uhn92K8Y3fp8b=
+N3n3AOZsMZBDU+Mly1mTpWJsOLauqTXpSu5ic+PNDouWzJy0bvmcO2U1fxeUArCgbQ4llfXewbE=
+NzW1HPN4doaGupqY6faLB6qWzK2ubM/IkC83eBCeKymvSbt4xm2TotnIhQNXX00aMq+3ciIQ0zG=
+M1Z8qnThbwd5eAj2ztl5j9kVWwNyJJe4RGmM8aE6Px3QOYs1WZW3HvBRvp6+FDLxUHSzPERJxL+=
+zU9b6PdfP8N1kXltT7fxcP5zqIZ0Ok5xc2t7ek5RWCGzfzpnZ3wqbS1P9oZEn8w+iIeHnc8CQhP=
+3H8mBfYb43WhOQmNvXQiIT0g/Dwe55lOgJaKrpamzdvTSqsbPA7+9H3ClUMxF4cOVlv5tJw0hjl=
+DDOQoLKv5YM8pqUQlX+Ng8Dt2bugQtXG6WgeifgP2cOqO0oT2XmcFJuEcgW04VgcaIrlXB11cXg=
+vd2PIAurCsGlp9yLPjo7KuCZ7swnJonZEa0FIxMtCDXVjSlQKjqq4Zepwe299iFJccaG4/5X5be=
+/LVPKnculvJJXqutXrU8QTXVfdVC4epD4Gztuk+tJ3H0ddsvDgJCE+EB9Kp0vUC+Y97jeAZ0uXA=
+r2cyRmckHrjDor65DbZUyqobYOtoDYeGcDGVTymCR0ZFDOTAu8HHZWl3wR8ebOZPWzbX5OiPf3k=
+HxxkZjN7luhwIpWTkQ9stMMUpcMbfJTPCc/Lr4+Dpp+Dugi/PWx0XIz4jtxhaKmXVjVm3S6ZN0H=
+ewNMfNxt7CHEOxf96AZlfEQA58oF2s3+ou+ODu/tD239JqnP0gRMLlbHsLM6s5U35JvRmZnOlsN=
+evaCa8ZxoZnU67nFVf0HzwcKLirLjIzLr5XGxqb2iPR63AsKga6rTjpu15PWzPg+Pnr+Xd7xLD1=
+yDY5CkqquNOhh8ZV1MTR12LTt7haAg+3LyMRkJiWA9vz8M/ma/c6+YRNdfL7+lQyPPjyglHnncd=
+hN7a0wV7lFQL74eMO2Lbbg2FzEp/6z+z1gRi1dD+AVwWcW/ZHIyYzTwIbxxn8VpuDnHYcM3XeHR=
+p3CU6mhW1y8Gt9TUMLvqYCex7puNhm5Eo4zvVO7+zszJdUpmUXIaz3KHMeZSQHD5AkFXU3CkpbH=
+zzkkctuCpGjX9h9E5mC8yW36AUuKP2aV7GDiByKjc8Lrk624UQO2fZTVLMROUQFp2w3Q+SQbT9F=
+NRuRQ1RwynYzRA7Z9lNUsxE5RAWnbDdD5JBtP0U1m5KQQ1SYCbYZIodgrWavEJGDPcwEWzGRQ7B=
+Ws1eIyMEeZoKtmMghWKvZK0TkYA8zwVZM5BCs1cwVov/UxB5kwq2Y3hzC9Zq5SkQO5iATbsH/Aw=
+AA//9MlsOYAAAABklEQVQDAGEvkEefEKT8AAAAAElFTkSuQmCC" width=3D"180" height=3D=
+"56" alt=3D"Exemplo"><h2 style=3D"color:#222">Pagamento confirmado</h2><p s=
+tyle=3D"color:#444">Recebemos <b>R$ 1.250,00</b> referentes ao pedido 7781.=
+</p></td></tr></table><p style=3D"color:#b4b4b4;font-size:10px;font-family:=
+Arial">Este =C3=A9 um e-mail autom=C3=A1tico. Exemplo Ltda. =C2=B7 Av. Mode=
+lo, 1000 =C2=B7 CNPJ 00.000.000/0001-00</p></td></tr></table></body>
