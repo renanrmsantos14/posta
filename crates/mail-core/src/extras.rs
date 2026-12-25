@@ -9,7 +9,7 @@ use crate::body;
 use crate::search::days_in_month;
 
 /// Mensagens internas abertas no leitor; as demais ficam só como anexo.
-const MAX_INNER: usize = 5;
+pub(crate) const MAX_INNER: usize = 5;
 /// Do `.ics`, só o começo é lido (um convite de verdade tem poucos KB) e cada texto é cortado: `extras` vai para o
 /// banco e para a tela a cada abertura.
 const MAX_CALENDAR: usize = 1024 * 1024;
@@ -89,10 +89,14 @@ pub(crate) fn collect(msg: MessageRef, listed: &[Attachment], embed: &mut Embed)
         .parts()
         .filter_map(|part| Some((part.nested()?, part)))
         .take(MAX_INNER)
-        .map(|(nested, part)| {
+        .filter_map(|(nested, part)| {
+            // Grande demais para vir junto (`skeleton`): fica só o `.eml` na lista.
+            if embed.is_omitted(&part) {
+                return None;
+            }
             let from = nested.from().and_then(|f| f.first());
             let body = body::compose(nested, embed);
-            Inner {
+            Some(Inner {
                 from_name: from.and_then(|f| f.name()).unwrap_or_default().to_string(),
                 from_addr: from.and_then(|f| f.address()).unwrap_or_default().to_string(),
                 subject: nested.subject().unwrap_or_default().to_string(),
@@ -100,7 +104,7 @@ pub(crate) fn collect(msg: MessageRef, listed: &[Attachment], embed: &mut Embed)
                 body_text: body.text,
                 body_html: body.html,
                 attachment: index_of(&part),
-            }
+            })
         })
         .collect();
 

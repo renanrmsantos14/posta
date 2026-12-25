@@ -16,6 +16,7 @@ pub(crate) struct Body {
 
 /// `embed` recebe o que foi embutido e é o mesmo para a mensagem e as internas dela.
 pub(crate) fn compose(msg: MessageRef, embed: &mut Embed) -> Body {
+    msg.html_body().chain(msg.text_body()).filter(MessagePart::is_text).for_each(|p| embed.needs(&p));
     // `html_body` traz, na ordem de leitura, o HTML, o texto puro que não tem versão HTML e as fotos do meio.
     let mut cid_sources: String = msg.html_body().filter(|p| matches!(p.kind(), PartKind::Html)).filter_map(|p| part_text(&p)).collect();
     cid_sources.make_ascii_lowercase();

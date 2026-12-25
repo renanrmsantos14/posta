@@ -107,6 +107,13 @@ fn relative(name: &str) -> &str {
     name.strip_prefix("INBOX.").or_else(|| name.strip_prefix("INBOX/")).unwrap_or(name)
 }
 
+/// Pasta de rascunhos do servidor? Não há papel para ela: vale o nome, também sob "INBOX." ou "[Gmail]/".
+pub fn is_drafts(name: &str) -> bool {
+    let name = relative(name);
+    let name = name.strip_prefix("[Gmail]/").or_else(|| name.strip_prefix("[Google Mail]/")).unwrap_or(name);
+    DRAFT_NAMES.contains(&name.to_lowercase().as_str())
+}
+
 /// Pastas de sistema (Entrada, Enviados, Arquivo, Lixeira, Spam, Rascunhos): não renomeiam nem excluem.
 pub fn is_system(name: &str, system: &[Folder]) -> bool {
     name.eq_ignore_ascii_case("INBOX")
