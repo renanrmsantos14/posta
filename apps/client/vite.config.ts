@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { bergamot } from "./vite-bergamot.mjs";
 
 /**
  * O Phosphor embute os 6 pesos de cada ícone; o app só usa regular, bold, fill e duotone.
@@ -46,7 +47,7 @@ function preloadFonts(): Plugin {
 
 // Tauri espera uma porta fixa; `strictPort` falha em vez de trocar de porta em silêncio.
 export default defineConfig({
-  plugins: [react(), phosphorWeights(), preloadFonts()],
+  plugins: [react(), phosphorWeights(), preloadFonts(), bergamot()],
   clearScreen: false,
   server: { port: 36480, strictPort: true },
   build: { target: "es2022" },

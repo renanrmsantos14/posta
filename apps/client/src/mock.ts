@@ -4,6 +4,8 @@ import { parseRules, planFor, ruleMatches, type Rule, type RuleTarget, type Sche
 import type { Digest } from "./digest";
 import { parseBox, parseCat } from "./views";
 import cotacao from "./mock-cotacao.json";
+import { mockAttachmentBytes } from "./mockAttachments";
+import { DEFAULT_SORT, isDefaultSort, parseSort, sortKeyOf, type SortSpec } from "./listSort";
 
 const now = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -80,7 +82,7 @@ const LOGO = "data:image/svg+xml;utf8," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="48"><rect width="160" height="48" rx="8" fill="#1f6c9f"/><text x="80" y="31" font-family="sans-serif" font-size="20" fill="#fff" text-anchor="middle">Lumen</text></svg>`);
 // Exemplo de remetente suspeito (Reply-To de outro domínio): mostra a faixa de aviso no leitor.
 messages.unshift({
-  id: 1101, account: accounts[0].id, uid: 1101, from_name: "Banco Aurora", from_addr: "avisos@bancoaurora.com.br",
+  id: 1190, account: accounts[0].id, uid: 1190, from_name: "Banco Aurora", from_addr: "avisos@bancoaurora.com.br",
   subject: "Atualize seu cadastro hoje", date: now - Math.round(0.1 * H),
   snippet: "Seu acesso será bloqueado. Responda com seus dados.", body_text: "Seu acesso será bloqueado. Responda com seus dados para manter a conta ativa.",
   body_html: "", seen: false, flagged: false, reply_addr: "suporte@aurora-seguro.top", role: "inbox", thread_id: 0,
@@ -97,6 +99,42 @@ messages.unshift({
     { name: "planta-sala-reuniao-v3.pdf", mime: "application/pdf", size: 2_516_582, index: 0 },
     { name: "orçamento.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 48_210, index: 1 },
     { name: "foto-obra.jpg", mime: "image/jpeg", size: 874_112, index: 2 },
+  ],
+});
+// Mensagens em outro idioma: mostram a faixa "Traduzir" do leitor (src/translate). Inglês em HTML, espanhol em texto puro.
+messages.unshift({
+  id: 1301, account: accounts[0].id, uid: 1301, from_name: "John Carter", from_addr: "john.carter@northwind-events.com",
+  subject: "Revised quote for the Lisbon conference", date: now - Math.round(0.15 * H),
+  snippet: "Please find attached the revised quote for the conference transfers.", body_text: "",
+  body_html: `<div style="font-family:Arial,sans-serif;max-width:600px"><p>Hi Renan,</p><p>Please find below the <b>revised quote</b> for the conference transfers. You can <a href="https://example.com/quote/482">review the full proposal here</a>.</p><table style="border-collapse:collapse;width:100%"><tr><th style="text-align:left;border-bottom:1px solid #ddd;padding:6px 0">Service</th><th style="text-align:right;border-bottom:1px solid #ddd">Price</th></tr><tr><td style="padding:6px 0">Airport pickup for 12 guests</td><td style="text-align:right">€ 1,240</td></tr><tr><td style="padding:6px 0">Hotel to venue shuttle, two days</td><td style="text-align:right">€ 860</td></tr></table><p>The payment is due by <i>Friday, December 18</i>. Let me know if you have any questions.</p><p>Best regards,<br>John Carter<br><span style="color:#777">Northwind Events · Lisbon</span></p></div>`,
+  seen: false, flagged: false, reply_addr: "john.carter@northwind-events.com", role: "inbox", thread_id: 0,
+  to_addrs: "renan@exemplo.com", cc_addrs: "", attachments: [],
+});
+messages.unshift({
+  id: 1302, account: accounts[0].id, uid: 1302, from_name: "Lucía Fernández", from_addr: "lucia@viajesdelsur.es",
+  subject: "Reserva de traslados en Madrid", date: now - Math.round(0.25 * H),
+  snippet: "Hola Renan, te escribo para confirmar la reserva de los traslados.",
+  body_text: "Hola Renan,\n\nTe escribo para confirmar la reserva de los traslados del aeropuerto al hotel para el próximo martes. El conductor estará esperando en la salida de la terminal 4 con un cartel con tu nombre.\n\n¿Podrías enviarme el número de vuelo y la hora de llegada?\n\nMuchas gracias y un saludo,\nLucía\n\n> Hola Lucía, ¿tienen disponibilidad para el martes?\n> Renan",
+  body_html: "", seen: false, flagged: false, reply_addr: "lucia@viajesdelsur.es", role: "inbox", thread_id: 0,
+  to_addrs: "renan@exemplo.com", cc_addrs: "", attachments: [],
+});
+
+// Casos de borda da pré-visualização de anexos (texto, HTML/SVG que não podem executar, Office, corrompido, enorme, nome longo).
+messages.unshift({
+  id: 1190, account: accounts[0].id, uid: 1190, from_name: "Marina Duarte", from_addr: "marina@lumenarquitetura.com.br",
+  subject: "Anexos variados para conferir", date: now - Math.round(0.3 * H),
+  snippet: "Contrato, relatório, fatura e um arquivo grande.", body_text: "Contrato, relatório, fatura e um arquivo grande.\n\nMarina",
+  body_html: "", seen: false, flagged: false, reply_addr: "marina@lumenarquitetura.com.br", role: "inbox", thread_id: 1190,
+  to_addrs: "contato@exemplo.com", cc_addrs: "",
+  attachments: [
+    { name: "contrato-prestacao-de-servicos.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 31_744, index: 0 },
+    { name: "relatorio.txt", mime: "text/plain", size: 148, index: 1 },
+    { name: "tabela.csv", mime: "text/csv", size: 112, index: 2 },
+    { name: "fatura-malicioso.html", mime: "text/html", size: 190, index: 3 },
+    { name: "logo-malicioso.svg", mime: "image/svg+xml", size: 260, index: 4 },
+    { name: "pdf-corrompido.pdf", mime: "application/pdf", size: 40, index: 5 },
+    { name: "video-obra-completo-com-um-nome-muito-comprido-que-nao-cabe-na-tela-do-celular-nem-no-cabecalho-v12-final-FINAL.mp4", mime: "video/mp4", size: 41_943_040, index: 6 },
+    { name: "foto-lento.png", mime: "image/png", size: 52_000, index: 7 },
   ],
 });
 
@@ -258,7 +296,11 @@ const leaf = (name: string) => {
 };
 
 /** Campos que as regras olham. */
-const target = (m: MockMessage): RuleTarget => ({ from_name: m.from_name, from_addr: m.from_addr, subject: m.subject, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, hasAttachment: m.attachments.length > 0 });
+const target = (m: MockMessage): RuleTarget => ({
+  from_name: m.from_name, from_addr: m.from_addr, subject: m.subject, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, hasAttachment: m.attachments.length > 0,
+  // Tamanho aproximado: texto + anexos. Corpo só existe se já foi baixado (`noBody` = só cabeçalhos).
+  size: m.body_text.length + m.body_html.length + m.attachments.reduce((n, a) => n + a.size, 0), importance: m.importance ?? 0, body: m.noBody ? null : m.body_text,
+});
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const withCount = <T extends MockMessage>(m: T) => ({
@@ -267,8 +309,10 @@ const withCount = <T extends MockMessage>(m: T) => ({
 });
 const summary = (m: MockMessage): MessageSummary => {
   const { box: _x, snoozeUntil: _s, woke: _w, noBody: _n, body_text: _b, body_html: _h, reply_addr: _r, attachments: _a, to_addrs: _t, cc_addrs: _c, ...s } = withCount(m);
-  return s;
+  return { ...s, size: mockSize(m) };
 };
+/** Tamanho de exemplo (bytes), estável por mensagem; uma em cada 17 fica 0 ("ainda não conhecido"), como as antigas no app real. */
+const mockSize = (m: MockMessage) => (m.size ?? (m.id % 17 === 0 ? 0 : 900 + ((m.id * 7919) % 180) * 5000 + m.body_text.length * 3 + m.attachments.length * 400_000));
 /** Espelho enxuto da heurística de `crates/mail-core/src/digest.rs` (a fonte da verdade, com testes), só para o navegador. */
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const NOTIFY = /^(notifications?|notificacao|notificacoes|alerts?|alertas?|mailer-daemon|postmaster|bounces?|security|receipts?|billing|invoices?|fatura|faturas|system|sistema)$/;
@@ -307,8 +351,9 @@ const inView = (m: MockMessage, view: View) => {
  * Pasta ordenada para a paginação. Reordenar 50 mil mensagens a cada página custaria mais que o app inteiro, então guarda o
  * resultado e só refaz quando a assinatura (quem está na pasta e quem está fixada) muda.
  */
-let viewCache: { ref: MockMessage[]; folder: Role; sig: string; list: MockMessage[] } | null = null;
-function sortedView(folder: Role): MockMessage[] {
+let viewCache: { ref: MockMessage[]; folder: Role; sort: string; sig: string; list: MockMessage[]; keys: (number | string)[] } | null = null;
+/** Ordem pedida na lista (`sort` ausente = padrão). Fora da data, ordena por chave calculada uma vez por reordenação. */
+function sortedView(folder: Role, spec: SortSpec = DEFAULT_SORT): { list: MockMessage[]; keys: (number | string)[] } {
   let n = 0, sum = 0, pins = 0, pinSum = 0;
   for (const m of messages) {
     if (!inView(m, folder)) continue;
@@ -316,10 +361,39 @@ function sortedView(folder: Role): MockMessage[] {
     if (m.pinned) { pins++; pinSum += m.id; }
   }
   const sig = `${n}:${sum}:${pins}:${pinSum}`;
-  if (viewCache && viewCache.ref === messages && viewCache.folder === folder && viewCache.sig === sig) return viewCache.list;
-  const list = messages.filter((m) => inView(m, folder)).sort(byTop);
-  viewCache = { ref: messages, folder, sig, list };
-  return list;
+  const sortId = `${spec.key}:${spec.desc}`;
+  if (viewCache && viewCache.ref === messages && viewCache.folder === folder && viewCache.sort === sortId && viewCache.sig === sig) return viewCache;
+  const { list, keys } = orderBy(messages.filter((m) => inView(m, folder)), spec);
+  viewCache = { ref: messages, folder, sort: sortId, sig, list, keys };
+  return viewCache;
+}
+/** Ordena como o backend: fixadas primeiro; depois a chave e o id no sentido pedido. */
+function orderBy(list: MockMessage[], spec: SortSpec): { list: MockMessage[]; keys: (number | string)[] } {
+  if (isDefaultSort(spec)) { const l = [...list].sort(byTop); return { list: l, keys: l.map(topKey) }; }
+  const keyed = list.map((m) => ({ m, k: sortKeyOf({ ...m, size: mockSize(m) }, spec.key, topKey(m)) }));
+  keyed.sort((a, b) => cmpPos(spec, { p: Number(!!a.m.pinned), k: a.k, id: a.m.id }, { p: Number(!!b.m.pinned), k: b.k, id: b.m.id }));
+  return { list: keyed.map((x) => x.m), keys: keyed.map((x) => x.k) };
+}
+type Pos = { p: number; k: number | string; id: number };
+/** Negativo se `a` vem antes de `b` na ordem da lista. */
+function cmpPos(spec: SortSpec, a: Pos, b: Pos): number {
+  if (a.p !== b.p) return b.p - a.p;
+  const c = a.k < b.k ? -1 : a.k > b.k ? 1 : a.id - b.id;
+  return spec.desc ? -c : c;
+}
+/** Cursor opaco como o do backend: `fixada:chave:id` no padrão; `x:fixada:id:tipo:valor` nas outras ordens. */
+const encodeCursor = (spec: SortSpec, p: Pos) =>
+  isDefaultSort(spec) ? `${p.p}:${p.k}:${p.id}` : `x:${p.p}:${p.id}:${typeof p.k === "number" ? "i" : "t"}:${p.k}`;
+function decodeCursor(spec: SortSpec, c: string): Pos {
+  if (isDefaultSort(spec)) {
+    const [p, k, id] = c.split(":").map(Number);
+    if ([p, k, id].some(Number.isNaN)) throw "cursor inválido";
+    return { p, k, id };
+  }
+  const [x, p, id, t, ...v] = c.split(":");
+  const value = v.join(":");
+  if (x !== "x" || Number.isNaN(Number(p)) || Number.isNaN(Number(id)) || (t !== "i" && t !== "t") || (t === "i" && Number.isNaN(Number(value)))) throw "cursor inválido";
+  return { p: Number(p), k: t === "i" ? Number(value) : value, id: Number(id) };
 }
 /** Mesmo vocabulário do núcleo: de:, para:, assunto:, tem:anexo, é:não-lida, antes:, depois:; o resto é texto livre. */
 function matchFilters(m: MockMessage, query: string): boolean {
@@ -670,33 +744,32 @@ export const mockApi = {
     arrive(1);
     return { fetched: 1, total: messages.length, errors: [], skipped: false, offline: false };
   },
-  async list(view: View, limit: number, offset: number): Promise<MessageSummary[]> {
+  async list(view: View, limit: number, offset: number, sort?: string): Promise<MessageSummary[]> {
     calls.list++;
     wake();
-    return messages.filter((m) => inView(m, view)).sort(byTop).slice(offset, offset + limit).map(summary);
+    const spec = parseSort(sort);
+    const rows = messages.filter((m) => inView(m, view));
+    return orderBy(rows, spec).list.slice(offset, offset + limit).map(summary);
   },
-  /** Cursor opaco como o do backend: `fixada:chave:id` da última linha entregue. */
-  async listPage(folder: Role, cursor: string | null, limit: number): Promise<MessagePage> {
+  async listPage(folder: Role, cursor: string | null, limit: number, sort?: string): Promise<MessagePage> {
     calls.listPage++;
     wake();
-    const all = sortedView(folder);
+    const spec = parseSort(sort);
+    const { list: all, keys } = sortedView(folder, spec);
     let from = 0;
     if (cursor) {
-      const [p, k, id] = cursor.split(":").map(Number);
-      if ([p, k, id].some(Number.isNaN)) throw "cursor inválido";
-      // Busca binária: a lista está ordenada por (fixada, chave, id) decrescentes.
+      const pos = decodeCursor(spec, cursor);
+      // Busca binária: a lista está ordenada por (fixada, chave, id) no sentido da ordem.
       let lo = 0, hi = all.length;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        const m = all[mid];
-        const after = Number(!!m.pinned) < p || (Number(!!m.pinned) === p && (topKey(m) < k || (topKey(m) === k && m.id < id)));
-        if (after) hi = mid; else lo = mid + 1;
+        if (cmpPos(spec, { p: Number(!!all[mid].pinned), k: keys[mid], id: all[mid].id }, pos) > 0) hi = mid; else lo = mid + 1;
       }
       from = lo;
     }
     const items = all.slice(from, from + limit);
-    const last = items[items.length - 1];
-    const next = last && from + limit < all.length ? `${Number(!!last.pinned)}:${topKey(last)}:${last.id}` : null;
+    const li = from + items.length - 1;
+    const next = items.length && from + limit < all.length ? encodeCursor(spec, { p: Number(!!all[li].pinned), k: keys[li], id: all[li].id }) : null;
     return { items: items.map(summary), next };
   },
   async summaries(ids: number[]): Promise<MessageSummary[]> {
@@ -729,6 +802,7 @@ export const mockApi = {
     let changed = 0;
     for (const m of messages.filter((x) => x.role === "inbox" && !snoozed(x))) {
       const p = planFor(rules, target(m));
+      // `p.forward` é ignorado de propósito: "Aplicar agora" nunca encaminha (só mensagem nova).
       if (!p.read && !p.star && !p.archive && !p.trash && !p.category && !p.moveTo) continue;
       changed++;
       if (p.read) m.seen = true;
@@ -837,6 +911,16 @@ export const mockApi = {
     if (a.name.includes("falha")) throw "IMAP: conexão recusada";
     return `/home/renan/Downloads/${a.name}`;
   },
+  /** Conteúdo do anexo para a pré-visualização (nome com "falha" erra; offline recusa; "lento" demora). */
+  async readAttachment(id: number, index: number): Promise<ArrayBuffer> {
+    await wait(messages.find((x) => x.id === id)?.attachments.find((x) => x.index === index)?.name.includes("lento") ? 1800 : 250);
+    const a = messages.find((x) => x.id === id)?.attachments.find((x) => x.index === index);
+    if (!a) throw "anexo não encontrado na mensagem";
+    if (offline) throw "Sem conexão: o anexo ainda não foi baixado.";
+    if (a.name.includes("falha")) throw "IMAP: conexão recusada";
+    const bytes = await mockAttachmentBytes(a.name, a.mime);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  },
   /** `__postaSavedImage` deixa a prova conferir o nome e os bytes que iriam para o disco. */
   async saveImage(name: string, data: Uint8Array): Promise<string> {
     await wait(200);
@@ -871,6 +955,21 @@ export const mockApi = {
     await wait(200);
     const list = messages.find((x) => x.id === id)?.attachments ?? [];
     return list.map((a) => ({ name: a.name, mime: a.mime, data: btoa(`conteúdo de ${a.name}`.replace(/[^\x00-\xff]/g, "?")) }));
+  },
+  /** Encaminhar como anexo: um `.eml` por mensagem, com nome único. Sem rede, falha como o núcleo. */
+  async forwardAsEml(ids: number[]): Promise<OutAttachment[]> {
+    await wait(200);
+    if (offline) throw "Sem conexão: a mensagem ainda não foi baixada. Conecte-se para encaminhar como anexo.";
+    const used = new Set<string>();
+    return ids.map((id) => {
+      const m = messages.find((x) => x.id === id);
+      const stem = (m?.subject.trim() || "mensagem").replace(/[\\/<>:"|?*]/g, "_");
+      let name = `${stem}.eml`;
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n}).eml`;
+      used.add(name.toLowerCase());
+      const raw = `From: ${m?.from_addr ?? ""}\r\nSubject: ${m?.subject ?? ""}\r\n\r\n${m?.snippet ?? ""}\r\n`;
+      return { name, mime: "message/rfc822", data: btoa(raw.replace(/[^\x00-\xff]/g, "?")) };
+    });
   },
   /** Para testar a falha: qualquer destinatário com "erro". */
   async send(d: Draft): Promise<SendReport> {
