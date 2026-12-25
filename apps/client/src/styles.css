@@ -912,7 +912,6 @@ kbd {
 .ptr[data-busy] { transform: translateY(12px); opacity: 1; }
 .ptr[data-busy] svg { animation: spin 700ms linear infinite; }
 
-
 /* ---------- Pastas e ações ---------- */
 .actions { flex-wrap: wrap; }
 .actions.mobile-actions { display: none; }
@@ -1000,7 +999,6 @@ kbd {
 @media (max-width: 720px) {
   .route { grid-template-columns: minmax(0, 1fr); grid-template-areas: "list"; }
   .rail { display: none; }
-  .scope-chip { display: none; }
   .list-pane { border-right: 0; }
   .actions.mobile-actions { display: flex; }
   .reader {
@@ -1074,7 +1072,6 @@ kbd {
   .topbar .searchbox .save-search-btn { right: 42px; }
   .topbar .searchbox:has(.save-search-btn) .search { padding-right: 84px; }
   .list { overscroll-behavior-y: contain; }
-  /* Selo de versão dentro da faixa da barra de gestos (Android), sem cobrir a lista, a leitura ou o Enviar. */
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1381,11 +1378,6 @@ kbd {
 .searchbox { position: relative; display: flex; align-items: center; gap: 6px; justify-self: center; width: min(100%, 720px); min-width: 0; }
 .searchbox .search kbd { margin-left: auto; }
 .search-clear { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r4); background: transparent; color: var(--muted); cursor: pointer; }
-.scope-chip {
-  flex: none; max-width: 170px; padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border: 1px solid var(--line); border-radius: 9999px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500;
-}
-button.scope-chip { cursor: pointer; }
 .top-actions { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .topbar .icon-btn { border-color: transparent; background: transparent; }
 .top-menu {

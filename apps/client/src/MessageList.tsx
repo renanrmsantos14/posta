@@ -12,6 +12,16 @@ import { fmtSize } from "./format";
 export interface ListRow { head: MessageSummary; members: MessageSummary[] }
 export type Density = "compact" | "medium" | "comfortable";
 
+/**
+ * Densidade que a lista usa de fato. Celular: sempre a Média (remetente, hora e assunto, com altura boa para o dedo).
+ * Desktop: a Confortável (linha de 4 linhas) é o padrão; sem a prévia do texto ela não tem o que mostrar nas duas últimas e fica como a Média.
+ */
+export function listDensity(prefs: { density?: string; preview?: string }, narrow: boolean): Density {
+  if (narrow || prefs.density === "medium") return "medium";
+  if (prefs.density === "compact") return "compact";
+  return prefs.preview === "0" ? "medium" : "comfortable";
+}
+
 /** Altura (px) de cada linha por densidade e do cabeçalho de data. */
 export const ROW_H: Record<Density, number> = { compact: 32, medium: 56, comfortable: 92 };
 const HEAD_H = 30;

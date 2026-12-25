@@ -21,7 +21,7 @@ interface SearchProps {
   onFilter: (token: string) => void;
   /** Abre o diálogo para salvar a busca atual. */
   onSaveSearch: () => void;
-  /** Cabeçalho do leitor (desktop): campo curto, com o escopo dentro do menu de filtros em vez da etiqueta ao lado. */
+  /** Cabeçalho do leitor (desktop): campo curto, com o escopo dentro do menu de filtros. */
   compact?: boolean;
 }
 
@@ -39,15 +39,10 @@ interface Props {
 }
 
 export function SearchBox(p: SearchProps) {
-  const [menu, setMenu] = useState<"filter" | "scope" | null>(null);
+  const [menu, setMenu] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useDismiss(menu !== null, () => setMenu(null), root);
+  useDismiss(menu, () => setMenu(false), root);
   const scopeLabel = p.scope === "all" ? "Todas as caixas" : p.folderLabel;
-  const scopes = p.canScopeAll && ([["folder", p.folderLabel], ["all", "Todas as caixas"]] as const).map(([key, label]) => (
-    <button key={key} type="button" role="menuitemradio" aria-checked={p.scope === key} onClick={() => { p.onScope(key); setMenu(null); p.searchRef.current?.focus(); }}>
-      <span>{label}</span>{p.scope === key && <Check size={13} weight="bold" aria-hidden />}
-    </button>
-  ));
 
   return (
     <div className="searchbox" ref={root} role="search">
@@ -61,16 +56,8 @@ export function SearchBox(p: SearchProps) {
           </button>
         ) : <kbd>Ctrl+E</kbd>}
       </label>
-      {p.compact ? null : p.canScopeAll ? (
-        <button type="button" className="scope-chip" aria-haspopup="menu" aria-expanded={menu === "scope"}
-          aria-label={`Escopo da busca: ${scopeLabel}`} onClick={() => setMenu(menu === "scope" ? null : "scope")}>
-          {scopeLabel}
-        </button>
-      ) : (
-        <span className="scope-chip" data-static>{scopeLabel}</span>
-      )}
-      <button type="button" className="icon-btn filter-btn" aria-label="Filtros da busca" title="Filtros da busca" aria-haspopup="menu" aria-expanded={menu === "filter"}
-        onClick={() => setMenu(menu === "filter" ? null : "filter")}>
+      <button type="button" className="icon-btn filter-btn" aria-label="Filtros da busca" title="Filtros da busca" aria-haspopup="menu" aria-expanded={menu}
+        onClick={() => setMenu(!menu)}>
         <FunnelSimple size={16} weight="bold" />
       </button>
       {p.query.trim() && (
@@ -78,17 +65,26 @@ export function SearchBox(p: SearchProps) {
           <BookmarkSimple size={16} weight="bold" />
         </button>
       )}
-      {menu === "filter" && (
+      {menu && (
         <div className="top-menu" role="menu" aria-label="Filtros da busca">
-          {p.compact && scopes && <><div className="top-menu-label">Buscar em</div>{scopes}<div className="ctx-sep" role="separator" /></>}
+          {p.compact && p.canScopeAll && (
+            <>
+              <div className="top-menu-label">Buscar em</div>
+              {([["folder", p.folderLabel], ["all", "Todas as caixas"]] as const).map(([key, label]) => (
+                <button key={key} type="button" role="menuitemradio" aria-checked={p.scope === key} onClick={() => { p.onScope(key); setMenu(false); p.searchRef.current?.focus(); }}>
+                  <span>{label}</span>{p.scope === key && <Check size={13} weight="bold" aria-hidden />}
+                </button>
+              ))}
+              <div className="ctx-sep" role="separator" />
+            </>
+          )}
           {SEARCH_FILTERS.map((f) => (
-            <button key={f.token} type="button" role="menuitem" onClick={() => { p.onFilter(f.token); setMenu(null); p.searchRef.current?.focus(); }}>
+            <button key={f.token} type="button" role="menuitem" onClick={() => { p.onFilter(f.token); setMenu(false); p.searchRef.current?.focus(); }}>
               <span>{f.label}</span><small>{f.token}</small>
             </button>
           ))}
         </div>
       )}
-      {menu === "scope" && <div className="top-menu" data-at="scope" role="menu" aria-label="Escopo da busca">{scopes}</div>}
     </div>
   );
 }

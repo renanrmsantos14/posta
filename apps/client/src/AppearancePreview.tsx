@@ -2,7 +2,7 @@
 // Reaproveita as classes do app dentro de um container com os próprios atributos (data-theme, data-radius...) e variáveis,
 // então reflete as escolhas sem tocar no app de verdade. É só decorativo: aria-hidden e inert (sem foco nem clique).
 import { CaretRight, FileText, PaperPlaneTilt, Star, Tray } from "@phosphor-icons/react";
-import { ROW_H, type Density } from "./MessageList";
+import { ROW_H, listDensity } from "./MessageList";
 import { styleValue } from "./themes";
 import { useNarrow } from "./layout/narrow";
 
@@ -45,9 +45,7 @@ function Account({ email, count, open, children }: { email: string; count: numbe
 }
 
 export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
-  // Mesma regra do app: no celular a lista é sempre a Média.
-  const narrow = useNarrow();
-  const density: Density = narrow ? "medium" : prefs.density === "compact" || prefs.density === "medium" ? prefs.density : "comfortable";
+  const density = listDensity(prefs, useNarrow());
   const size = ["s", "l"].includes(prefs.size ?? "") ? prefs.size : "m";
   const many = prefs.railAccounts !== "one";
   return (

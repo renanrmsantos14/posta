@@ -49,7 +49,7 @@ import { BulkBar, ListHead } from "./ListParts";
 import { usePullToRefresh } from "./PullToRefresh";
 import { useNarrow } from "./layout/narrow";
 import { ReaderPane, splitAddrs } from "./ReaderPane";
-import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
+import { MessageList, listDensity, type ListHandle, type ListRow } from "./MessageList";
 import { ListSkeleton } from "./Skeletons";
 import { animates, liftTitle } from "./motion";
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
@@ -335,10 +335,7 @@ export default function App() {
   const fullTree = useMemo(() => folderTree(userFolders), [userFolders]);
   const tree = useMemo(() => (accountFilter ? fullTree.filter((f) => f.account === accountFilter) : fullTree), [fullTree, accountFilter]);
   const info = viewInfo(folder, userFolders, categories);
-  // Celular: sempre remetente, hora e assunto (sem prévia), com altura boa para o dedo.
-  // Padrão do desktop: a linha de 4 linhas (Confortável). Sem a prévia do texto ela não tem o que mostrar nas duas últimas e fica como a Média.
-  const density: Density = narrow || settings.density === "medium" || (settings.density !== "compact" && settings.preview === "0") ? "medium"
-    : settings.density === "compact" ? "compact" : "comfortable";
+  const density = listDensity(settings, narrow);
   const favorites = useMemo<View[]>(() => {
     let raw: unknown = DEFAULT_FAVORITES;
     try { if (settings.favorites) raw = JSON.parse(settings.favorites); } catch { /* valor inválido: volta ao padrão */ }
@@ -2060,12 +2057,14 @@ export default function App() {
   const inList = !showDrafts && !showScheduled && !showToday;
   /** Rascunhos, Agendados e Caixa de saída são de todas as contas: abrem sem conta ativa. */
   const inAll = (run: () => void) => () => { setAccountFilter(null); run(); };
+  /** Não lidas de uma pasta, em todas as contas e numa conta só: a lateral e o cabeçalho da lista mostram a mesma conta. */
+  const unreadOfView = (v: View) => (Object.hasOwn(FOLDERS, v) ? (unreadOf(v as Role | "starred") ?? 0) : 0);
+  const unreadIn = (account: string, v: View) => (SHOWS_UNREAD.includes(v as Role) ? acctCounts[account]?.[v as Role] ?? 0 : 0);
   /** A mesma Rail serve de barra lateral (desktop) e de gaveta (celular). */
   const rail = (variant?: "drawer") => (
     <Rail variant={variant} onNavigate={variant ? drawer.hide : undefined}
       navFolders={folderList} favorites={favorites} folder={folder} inList={inList}
-      unread={(v) => (Object.hasOwn(FOLDERS, v) ? (unreadOf(v as Role | "starred") ?? 0) : 0)}
-      unreadIn={(account, v) => (SHOWS_UNREAD.includes(v as Role) ? acctCounts[account]?.[v as Role] ?? 0 : 0)}
+      unread={unreadOfView} unreadIn={unreadIn}
       open={navigate} drop={dropProps} openMap={openMap} onToggleFolder={toggleFolder} folderUnread={folderUnread} hoverView={dropKey}
       onContext={folderContext} userFolders={userFolders} categories={categories} tree={fullTree}
       searches={savedSearches} activeSearch={activeSearch} openSearch={openSearch} onSearchContext={searchContext} onDeleteSearch={deleteSearch}
@@ -2082,10 +2081,8 @@ export default function App() {
   /** Antes do título da lista: `Apelido ›` ou `Todas as contas ›` (só com várias contas). */
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
   const listScope = multi ? (listScopeId ? { label: acctLabel(listScopeId), color: acctColor(listScopeId) } : { label: "Todas as contas" }) : undefined;
-  /** Não lidas da pasta aberta, com a mesma conta que a lateral usa; busca, Hoje, Rascunhos e afins não têm essa conta. */
-  const listUnread = !inList || showOutbox || results ? 0
-    : scopeAccount ? (SHOWS_UNREAD.includes(folder as Role) ? acctCounts[scopeAccount]?.[folder as Role] ?? 0 : 0)
-    : Object.hasOwn(FOLDERS, folder) ? unreadOf(folder as Role | "starred") ?? 0 : 0;
+  /** Não lidas da pasta aberta; busca, Hoje, Rascunhos e afins não têm essa conta. */
+  const listUnread = !inList || showOutbox || results ? 0 : scopeAccount ? unreadIn(scopeAccount, folder) : unreadOfView(folder);
   const pickTab = (t: "focused" | "other") => {
     // Clique na aba que já está aberta: a lista é a mesma, e ligar a cascata faria as linhas na tela entrarem de novo.
     if (t === tab) return;
