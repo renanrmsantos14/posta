@@ -188,11 +188,16 @@ async function pickTheme(page) {
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-email.png` });
   await page.waitForFunction(() => document.querySelector(".message") && !document.querySelector(".message[aria-busy]"), null, { timeout: 20000 });
   check(await page.evaluate(() => !document.querySelector(".skel-reader")), "quando o corpo chega o esqueleto sai");
-  // Conversa aberta devagar: o cabeçalho já estava na tela durante a espera, então o fio entra sem repetir a entrada.
+  // Conversa aberta devagar: a espera já tem a forma da conversa (os outros cartões do fio e o remetente no lugar final);
+  // quando o corpo chega nada salta nem repete a entrada.
   await take(page);
-  await page.locator(".row:has(.thread-n)").first().click(); await page.waitForSelector(".message[aria-busy]");
-  await page.waitForSelector(".message .thread", { timeout: 20000 });
-  check(!(await take(page)).seen.includes("row-in thread"), "conversa lenta: o fio entra seco depois da espera (o cabeçalho não pisca)");
+  await page.locator(".row:has(.thread-n)").first().click(); await page.waitForSelector(".message[aria-busy] .thread-msg[data-current] .skel-reader");
+  const senderY = () => page.locator(".thread-msg[data-current] .meta-from").evaluate((e) => Math.round(e.getBoundingClientRect().y));
+  await take(page); // deixa a entrada do fio acabar, ainda durante a espera
+  const waitingAt = await senderY(), folds = await page.locator(".message[aria-busy] .thread-fold").count();
+  await page.waitForFunction(() => document.querySelector(".message .thread") && !document.querySelector(".message[aria-busy]"), null, { timeout: 20000 });
+  check(folds > 0 && (await senderY()) === waitingAt, `conversa lenta: a espera já mostra os outros cartões do fio e o remetente não salta quando o corpo chega (${folds} cartões, y=${waitingAt})`);
+  check(!(await take(page)).seen.includes("row-in thread"), "conversa lenta: quando o corpo chega o fio não repete a entrada (o cabeçalho não pisca)");
   await folder(page, "Hoje"); await page.waitForTimeout(700);
   check(await page.evaluate(() => !!document.querySelector(".skel-today") && !document.querySelector(".list-pane")?.textContent.includes("Carregando…")), 'Hoje lento: grupos-fantasma, sem "Carregando…"');
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-hoje.png` });
@@ -202,6 +207,9 @@ async function pickTheme(page) {
 // 6. Celular: o leitor é uma folha que desliza e o título pousa junto com ela.
 {
   const page = await open({ mobile: true });
+  await page.waitForSelector(".row");
+  check(await page.evaluate(() => [".focus-tabs [role=tab]", ".row", ".fab"].every((sel) => getComputedStyle(document.querySelector(sel)).webkitTapHighlightColor === "rgba(0, 0, 0, 0)")),
+    "celular: o retângulo de toque do sistema está desligado (abas, linhas e botão de escrever)");
   await page.waitForSelector(".row"); await take(page, 2500);
   await page.locator(".row").nth(1).tap(); await page.waitForSelector(".message h1");
   const r = await take(page, 900);

@@ -164,7 +164,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail | null; fold: boolean; p
           </>
         )}
         {hasHtml && !fold && <ZoomControls />}
-        {d && (fold ? (
+        {fold ? d && (
           <button type="button" className="icon-btn expand-btn" onClick={() => p.onToggleThread(d.id)}
             aria-label="Recolher mensagem" title="Recolher">
             <CaretUp size={15} weight="bold" />
@@ -174,7 +174,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail | null; fold: boolean; p
             aria-label={p.full ? "Sair da tela cheia" : "Expandir mensagem"} title={p.full ? "Voltar (Esc)" : "Expandir (clique duplo na lista)"}>
             {p.full ? <ArrowsIn size={15} weight="bold" /> : <ArrowsOut size={15} weight="bold" />}
           </button>
-        ))}
+        )}
       </div>
       {d ? <MessageBody d={d} fold={fold} p={p} /> : <ReaderSkeleton />}
     </>
@@ -240,13 +240,10 @@ export function ReaderPane(p: ReaderPaneProps) {
   const pending = !p.detail && !p.error && p.opening;
   const head = p.detail ?? p.preview;
   const title = useRef<HTMLHeadingElement>(null);
-  /**
-   * A mensagem que ficou na tela à espera do corpo (abertura lenta). Quando o corpo dela chega e é uma conversa, o cabeçalho que
-   * a espera já mostrava não some para entrar de novo: a conversa entra seca (`data-waited`, no styles.css).
-   */
-  const [waited, setWaited] = useState<number | null>(null);
-  const waits = pending || p.detail?.id === waited ? p.selectedId : null;
-  if (waits !== waited) setWaited(waits);
+  // Conversa à espera do corpo: os outros cartões do fio (que o banco local já deu) entram no lugar. Quando o corpo chega o
+  // fio é o mesmo nó: o remetente não salta nem repete a entrada.
+  const asThread = p.threaded || (pending && p.thread.length > 1 && p.thread.some((t) => t.id === p.selectedId));
+  const currentId = p.detail?.id ?? p.selectedId;
   // A seleção mudou (ou a folha do celular reabriu na mesma mensagem) e o título já está desenhado, aberto ou ainda abrindo:
   // é a hora de o assunto pousar nele. Sem o assunto na tela (abrindo sem a linha na lista), não há onde pousar. A tela cheia
   // também passa por aqui: o clique duplo expande a mensagem no meio do voo, e o voo em curso pousaria no lugar antigo do título.
@@ -254,7 +251,7 @@ export function ReaderPane(p: ReaderPaneProps) {
   return (
     <PageLayout area="reader" as="main" aria-label="Leitura">
         {p.detail || pending ? (
-          <article key={p.instant ? "seco" : p.selectedId} className="message" data-instant={p.instant || undefined} data-waited={waits !== null || undefined} aria-busy={pending || undefined}
+          <article key={p.instant ? "seco" : p.selectedId} className="message" data-instant={p.instant || undefined} aria-busy={pending || undefined}
             onContextMenu={(e) => {
               if ((e.target as Element).closest("a, button, input, textarea")) return;
               e.preventDefault();
@@ -264,25 +261,26 @@ export function ReaderPane(p: ReaderPaneProps) {
               <ArrowLeft size={14} weight="bold" /> {p.full ? "Voltar" : p.folderLabel}
             </button>
             <h1 ref={title}>{head ? <><ImportanceMark value={head.importance} />{head.subject || "(sem assunto)"}</> : <span className="skel skel-title" />}</h1>
-            {p.detail && p.threaded && <>
+            {asThread && <>
               {p.mobileActions}
               <div className="thread-bar">
-                <button type="button" className="btn ghost small" aria-pressed={p.bubbles} onClick={() => p.onBubbles(!p.bubbles)}
+                <button type="button" className="btn ghost small" aria-pressed={p.bubbles} disabled={!p.detail} onClick={() => p.onBubbles(!p.bubbles)}
                   title="Mostrar só o texto novo de cada mensagem, sem citações e assinaturas repetidas">
                   <ChatsCircle size={14} weight={p.bubbles ? "fill" : "bold"} aria-hidden /> Só o texto novo
                 </button>
               </div>
             </>}
-            {!p.detail ? <MessageView d={null} fold={false} p={p} /> : p.bubbles ? (
+            {p.detail && p.bubbles ? (
               <Bubbles thread={p.thread} current={p.detail} bodies={p.bodies} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
                 imagesOk={p.imagesOk} onShowImages={p.onShowImages} onContext={p.onReaderContext}
                 onDragAttachment={p.onDragAttachment} onOriginal={p.onOriginal} />
-            ) : p.threaded ? (
+            ) : asThread ? (
               <div className="thread">
                 {p.thread.map((t) => {
-                  const d = t.id === p.detail!.id ? p.detail : p.bodies[t.id];
-                  if (d && (t.id === p.detail!.id || p.expanded.has(t.id))) {
-                    return <section key={t.id} id={`msg-${t.id}`} className="thread-msg" data-current={t.id === p.detail!.id || undefined}><MessageView d={d} fold={t.id !== p.detail!.id} p={p} /></section>;
+                  const current = t.id === currentId;
+                  const d = current ? p.detail : p.bodies[t.id];
+                  if (current || (d && p.expanded.has(t.id))) {
+                    return <section key={t.id} id={`msg-${t.id}`} className="thread-msg" data-current={current || undefined}><MessageView d={d ?? null} fold={!current} p={p} /></section>;
                   }
                   return (
                     <button key={t.id} type="button" className="thread-fold" data-unread={!t.seen || undefined} aria-expanded="false"

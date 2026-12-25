@@ -10,7 +10,7 @@
 - Protótipo: camada de movimento aprovada no vídeo da rodada 3 ("Todas as cinco"); esperas vistas nas rodadas 1 a 3
 - Go: 24/12/2026 23:03 por Renan (clique em "Go (Recomendado)" no card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 02:19
+- Atualizado: 25/12/2026 03:01
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -23,6 +23,8 @@
 | 24/12/2026 | Subagentes desta feature rodam em Fable | pedido do Renan nesta tarefa | Renan |
 | 24/12/2026 | Abrir e-mail, trocar de pasta e Escrever não usam View Transitions; o assunto voa por FLIP (medir, inverter, animar `transform`). View Transitions fica só na troca de tema | medido no protótipo com `ui-bench` (CPU 4x): abrir e-mail 86 → 199 ms e trocar de pasta 58 → 151 ms, porque a API segura o conteúdo novo até capturar a tela antiga | Claude |
 | 25/12/2026 | Um clique durante o círculo do tema encerra o círculo e segue para o que está embaixo | a transição cobre a página por meio segundo e engolia o clique num outro tema (achado na verificação da área de temas) | Claude |
+| 25/12/2026 | A `master` andou até a v0.1.60 (janelas separadas, tipos de e-mail, pré-busca) durante a feature: mesclada na branch, sem reescrever histórico; na janela separada de escrita o Escrever entra seco | o PR estava em conflito; a janela inteira não "nasce do botão" | Claude |
+| 25/12/2026 | Conversa à espera do corpo já mostra os outros cartões do fio e o botão de expandir; o retângulo de toque do sistema fica desligado em tudo | auditoria de UX (modo Fluxo): o remetente saltava 150 px e a data 48 px quando o corpo chegava; o retângulo azul aparecia por cima da pílula das abas. Com o fio sendo o mesmo nó antes e depois, o `data-waited` saiu | Claude |
 | 25/12/2026 | Troca de pasta fica ~3 ms mais lenta com CPU 4× (+7%), aceita | dentro do limite de ~10%; a causa provável é a marcação `::before` da lateral e a correção custaria uma camada fixa por item | Claude |
 
 ## Tarefas e provas
@@ -43,15 +45,28 @@ Nenhuma.
 - C16: app instalado (Windows, Linux) e Android não se provam na nuvem; sessão local antes do merge.
 - Redesenho visual "Colunas": spec e plano prontos fora do repo, aguardando Go; fatia própria.
 - Esqueleto reaproveitar as classes da linha real (`.row`, `.from`) em vez de CSS paralelo: muda o desenho (divisórias) e pede prints.
-- Leitor tratar mensagem única como conversa de uma: elimina `waited`/`data-waited` e a segunda montagem do corpo; muda a estrutura do leitor, pede prova própria.
+- Leitor tratar mensagem única como conversa de uma: elimina a segunda montagem do corpo; muda a estrutura do leitor, pede prova própria.
 - Cascata decidida por linha ao montar (sem o render extra 700 ms depois da troca): mexe na lista virtualizada.
 - Marcação da lateral como `::before` permanente (troca de pasta volta a ser só pintura): ganho de décimos de ms, custo de uma camada por item.
 - Voltar de Hoje ou Rascunhos para a mesma pasta entra sem cascata: decisão de produto.
 - Janela estreita com painel de leitura "Desligado": o Voltar pede dois toques (anterior a esta feature).
 - Antiga: assinatura apagada no Escrever em tema escuro.
+- Auditoria de UX, não corrigidos aqui:
+  - Cabeçalho da lista muda de forma quando a lista chega (contadores de Foco/Outros e o botão Triagem dependem das linhas; no celular as abas descem de linha). No app o banco local responde em milissegundos, então pesa pouco fora do `?lento`; o conserto certo é lembrar os contadores da última carga e manter a Triagem no lugar.
+  - Pasta vazia mostra linhas-fantasma até o servidor responder, em toda visita (a tela espera a sincronização antes de afirmar vazio, decisão anterior). Ideia: lembrar que a pasta estava vazia e mostrar o vazio com o fio de sincronização.
+  - Avisos "Tema X aplicado" empilham por cima dos cartões de tema e recebem o clique (anterior; vale para qualquer aviso sobre conteúdo clicável).
+  - Conversa em "Só o texto novo": a espera ainda mostra os cartões, e as bolhas entram quando o corpo chega.
+- Achados da verificação das outras áreas, todos iguais na base (PR próprio):
+  - Arrastar mensagem para pasta do usuário não move nem realça (`destOf` lê toda view com `|` como `papel|conta`); pelo menu "Mover para" funciona.
+  - "Desfazer" devolve a linha uma posição acima quando há aba Foco/Outros (`takeOut` usa o índice da lista filtrada).
+  - Descartar rascunho ~1,5 s depois de digitar: o salvamento automático dispara durante a saída e o rascunho volta.
+  - Mock: id 1101 duplicado (duas linhas selecionadas, chave repetida no console).
+- Produção, anterior e fora desta feature: cor de destaque própria sai inválida (`#f21aNaN`) no tema claro e no alto contraste, só no build de produção: o minificador encurta `#ffffff` para `#fff` e o `toRgb` de `themes.ts` só lê 6 dígitos. Igual na v0.1.57 e na v0.1.60; o script de `verificar-ui-temas` acusa quando roda contra o build.
+- Roteiros com passo desatualizado (anteriores): `verificar-ui-pastas` (cabeçalho 34 + 41), `verificar-ui-produtividade` (sem passo da Triagem), `verificar-ui-imagens/check.cjs` (filtro de console e porta), e os que mandam subir servidor em caminho da máquina local.
 
 ## Retro
 - O que travou: a medição. Cada `ui-bench` leva ~10 min nesta VM e o ruído entre rodadas chega a ±25%; skills de revisão subiram servidor no meio de uma medição e contaminaram os números. Regra para a próxima: nada de navegador nem skill em paralelo com medição, e medida focada com muitas amostras em vez de mais rodadas do medidor inteiro.
 - O que a revisão pegou e o teste não: seis defeitos de comportamento (voo com painel desligado, cascata na aba já aberta, cabeçalho piscando em conversa lenta, clique duplo, "Desfazer" com cascata, clique engolido durante o círculo do tema). Todos viraram ponto do script `verificar-ui-movimento`, menos clique direito e clique duplo.
 - O que a verificação das áreas vizinhas pegou: o clique engolido no tema só apareceu ao rodar o script de `verificar-ui-temas`, não o da própria feature. Rodar os scripts das áreas que dividem arquivo antes do PR vale o tempo.
+- A base andou três versões enquanto a feature era construída e eu só vi ao abrir o PR: buscar a `master` antes de medir e antes de tirar os prints finais.
 - Medida que enganou: o `ui-bench` clica pelo DOM, sem `pointerdown`, então mede o caminho seco. Para movimento, medir também com clique real do ponteiro.

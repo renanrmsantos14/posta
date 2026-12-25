@@ -12,6 +12,7 @@ Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/the
 - Nenhuma espera fica sem retorno e nenhuma é texto solto ("Carregando…"): o lugar do conteúdo ganha fantasmas com a forma dele (`Skeletons.tsx`).
 - O fantasma só aparece depois de ~150 ms: carga rápida não pisca. Pulso lento e único (1,4 s), sem brilho correndo.
 - O que já se sabe aparece na hora: ao abrir um e-mail, assunto e remetente vêm da linha e só o corpo espera.
+- A espera já tem a forma final: numa conversa os outros cartões do fio entram junto, e nada muda de lugar quando o corpo chega.
 - Trabalho sem fim conhecido (sincronizar, abrir): fio de 2 px em `--blue`.
 - Lista vazia só se afirma com a resposta em mãos; durante a carga é espera.
 
@@ -21,6 +22,7 @@ Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/the
 - Durações: pressão 160 ms (`scale(0.97)`), voo do assunto até o título 220 ms, Escrever e conteúdo do leitor 240 ms, marcação do item ativo que desliza 360 ms (mola sem quique), cascata da lista 360 ms com 18 ms entre linhas, tema em círculo 520 ms.
 - Curvas: `--ease-out` para entrar e sair, `--ease-drawer` nas folhas do celular. Nunca `ease-in`, nunca `transition: all`.
 - View Transition só na troca de tema. No caminho quente (abrir e-mail, trocar de pasta) ela segura a tela nova: abrir e-mail ficou 2,3× mais lento no medidor.
+- Toque: o retângulo azul do sistema fica desligado em tudo; o retorno é o estado pressionado de cada controle.
 - Movimento nunca engole clique: durante o círculo do tema a página não recebe toque, então o clique encerra o círculo e segue para o que está embaixo.
 - Mudou movimento ou espera: skill `verificar-ui-movimento` e `scripts/ui-bench.mjs` (nada piora mais de ~10%).
 

@@ -13,10 +13,11 @@ Regras que o script cobra:
 - Abrir e-mail, trocar de pasta ou aba e Escrever **não** usam View Transition. Só a troca de tema usa (uma por clique).
 - Esqueleto só aparece se a espera passar de ~150 ms; com o mock rápido ele nunca chega a ser visto.
 - Espera nunca é texto solto ("Carregando…", "Abrindo…") nem estado vazio falso ("Nada em Foco" durante a carga).
+- A espera já tem a forma final: numa conversa os outros cartões do fio entram junto e o remetente não salta quando o corpo chega.
 
 1. `pnpm -C apps/client exec tsc -b` e `pnpm -C apps/client test`.
 2. Porta 36480: se ocupada, confira de quem é antes de encerrar. Suba `node_modules/.bin/vite --port 36480 --strictPort` em `apps/client`, em background (na nuvem, pela receita do CLAUDE.md, com o PGID guardado).
-3. `PLAYWRIGHT=<pasta playwright-core> EXE=<chrome> OUT=<pasta de evidências> node .claude/skills/verificar-ui-movimento/verificar.mjs`. Tem de terminar com "tudo ok". Na VM cloud: `PLAYWRIGHT=/opt/node-tools/node_modules/playwright-core` e `EXE=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`.
+3. `PLAYWRIGHT=<pasta playwright-core> EXE=<chrome> OUT=<pasta de evidências> node .claude/skills/verificar-ui-movimento/verificar.mjs`. Tem de terminar com "tudo ok". Na VM cloud: `PLAYWRIGHT=/opt/node-tools/node_modules/playwright-core` e `EXE=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. `PORT=<porta>` aponta para outro servidor: rode também contra o build de produção (`vite build` e um servidor estático da pasta `dist`), que arranca mais rápido e já mostrou corrida que o dev escondia.
 4. Olhe os PNG de `OUT`: `posta-espera-lista.png` (linhas-fantasma na altura da densidade, sem avatar), `posta-espera-email.png` (assunto e remetente reais, fio azul sob o cabeçalho, parágrafos-fantasma) e `posta-espera-hoje.png`.
 5. Velocidade: rode a skill `verificar-ui-desempenho` contra a `master` na mesma sessão. Abrir e-mail e trocar de pasta não podem piorar mais de ~10% na mediana de várias rodadas intercaladas (uma rodada só varia até ~35% nesta medida).
 6. Mexeu no voo ou na folha do celular: veja em câmera lenta (CDP `Animation.setPlaybackRate` em 0.1) se o título não pula quando o corpo chega no meio do voo (`?lento=100`) e se no celular ele pousa junto com a folha.
@@ -29,6 +30,7 @@ Armadilhas:
 - `data-intro` tem de sair ~700 ms depois da carga; se ficar, cada linha que a rolagem monta entra animada.
 - O script não cobre dois casos já corrigidos, confira à mão se mexer no voo: com o painel de leitura desligado, clique direito numa linha não pode lançar o título (leitor sem caixa); clique duplo (tela cheia) cancela o voo em curso.
 - Durante o círculo do tema a página capturada não recebe clique (ele cai em `<html>`; `pointer-events` no `::view-transition` não resolve). O `revealTheme` repassa esse clique ao elemento de baixo. Para testar isso use `page.mouse.click`/`touchscreen.tap` crus: o `locator.click()` do Playwright espera o alvo receber eventos e só clica depois de a transição acabar.
+- Linha do roteiro se acha pelo assunto, não pela posição: o mock entrega uma mensagem nova segundos depois da carga e os índices andam.
 - `has(r, "row-in thread")` também casa com `row-in thread-bar`: para um elemento exato use `r.seen.includes(...)`.
 - O amostrador do script só roda na página de cima: o corpo do e-mail é um iframe sem scripts.
 - Não se prova aqui: fluidez em aparelho real, app Tauri instalado e Android (WebView). Diga "não verificado na nuvem".

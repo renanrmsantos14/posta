@@ -182,9 +182,9 @@ kbd {
 .avatar[data-color="red"] { background: var(--red-bg); color: var(--red); }
 
 /* ---------- Botões: todo pressionável responde ao toque ---------- */
-.btn, .icon-btn, .nav-item, .row {
-  -webkit-tap-highlight-color: transparent;
-}
+/* O retângulo azul do sistema no toque fica desligado em tudo (a propriedade herda): quem responde é o estado
+   pressionado de cada controle. */
+:root { -webkit-tap-highlight-color: transparent; }
 .btn {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -390,9 +390,6 @@ kbd {
   .message:not([data-instant]) > :not(h1, .back) { animation: row-in 240ms var(--ease-out) backwards; }
   .message:not([data-instant]) > :nth-child(4) { animation-delay: 50ms; }
   .message:not([data-instant]) > :nth-child(n + 5) { animation-delay: 90ms; }
-  /* Conversa cujo corpo chegou depois (`data-waited`, ReaderPane): o cabeçalho já estava na tela durante a espera; a conversa
-     entra seca para ele não sumir e voltar. */
-  .message[data-waited] > .thread { animation: none; }
 }
 /* `.title-fly`: a cópia do título em voo (motion.ts) tem de ter a mesma letra dele. */
 .message h1, .title-fly {
