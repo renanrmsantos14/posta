@@ -4,7 +4,7 @@ import { memo, useMemo, useState } from "react";
 import { CaretDown } from "@phosphor-icons/react";
 import { hrefOf, linkParts } from "./bubbleText";
 import { openLink } from "./HtmlBody";
-import { parseText, type TextBlock } from "./textBody";
+import { parseText, type TextBlock } from "./plainText";
 
 function Link({ href, label }: { href: string; label: string }) {
   return (

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkParts } from "./bubbleText.ts";
-import { parseText } from "./textBody.ts";
+import { parseText } from "./plainText.ts";
 
 const kinds = (blocks) => blocks.map((b) => (b.kind === "quote" ? { quote: kinds(b.blocks) } : b.kind));
 const urls = (text) => linkParts(text).filter((p) => typeof p !== "string").map((p) => p.url ?? p.email);

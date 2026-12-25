@@ -1,6 +1,6 @@
 ---
 name: verificar-ui-tipos-de-email
-description: Verifica como o leitor do RenanMail abre cada tipo de e-mail (texto, newsletter, Outlook/Word, foto no corpo, convite, encaminhado, HTML longo, 100vh, tabela larga, transacional) com a galeria do corpus em modo mock, em claro, escuro e celular. Use ao mudar HtmlBody.tsx, emailTheme.ts, TextBody.tsx/textBody.ts, MessageExtras.tsx, invite.ts, ImageViewer.tsx, bubbleText.ts, as regras `.html-body`, o corpo da mensagem em ReaderPane.tsx, o parser (imap_sync.rs, attachments.rs) ou as fixtures de crates/mail-core/tests/fixtures/tipos.
+description: Verifica como o leitor do RenanMail abre cada tipo de e-mail (texto, newsletter, Outlook/Word, foto no corpo, convite, encaminhado, HTML longo, 100vh, tabela larga, transacional) com a galeria do corpus em modo mock, em claro, escuro e celular. Use ao mudar HtmlBody.tsx, emailTheme.ts, TextBody.tsx/plainText.ts, MessageExtras.tsx, invite.ts, ImageViewer.tsx, bubbleText.ts, as regras `.html-body`, o corpo da mensagem em ReaderPane.tsx, o parser (imap_sync.rs, attachments.rs) ou as fixtures de crates/mail-core/tests/fixtures/tipos.
 ---
 
 # Verificar tipos de e-mail (mock)
@@ -29,6 +29,6 @@ description: Verifica como o leitor do RenanMail abre cada tipo de e-mail (texto
 8. Paleta só se prova no build de produção (`pnpm --filter client build` + `vite preview`): o minificador encurta `#ffffff` para `#fff`. Tema claro e "Alto contraste escuro": e-mail sem fundo próprio sem cartão.
 9. Pare o dev server.
 
-Armadilhas: as cores do tema no `pnpm dev` vêm com 6 dígitos e no build minificadas (passo 8). Link sem `.ics` no nome do anexo não ganha "Adicionar ao calendário" (o botão abre o arquivo). Meça velocidade com `verificar-ui-desempenho`, não com o `cliqueAoCorpoMs` daqui.
+Armadilhas: dois arquivos `.ts`/`.tsx` que só diferem na caixa (como `textBody.ts` e `TextBody.tsx`) passam no typecheck do Linux e quebram o build no Windows; as cores do tema no `pnpm dev` vêm com 6 dígitos e no build minificadas (passo 8). Link sem `.ics` no nome do anexo não ganha "Adicionar ao calendário" (o botão abre o arquivo). Meça velocidade com `verificar-ui-desempenho`, não com o `cliqueAoCorpoMs` daqui.
 
 Não verificável na nuvem: app Tauri (WebView2/WebKit), Android, IMAP real e fluidez em aparelho.
