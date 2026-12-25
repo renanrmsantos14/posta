@@ -4,9 +4,10 @@
 //! a cada sync, marcação ou busca de corpo, o `Hub` guarda a sessão e só reconecta quando ela cai.
 
 use crate::imap_sync::{connect, idle_until, IdleEnd, ImapAccount, ImapSession};
-use crate::{Error, Result};
+use crate::{utf7, Error, Result};
+use imap::types::Mailbox;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 /// Conexão autenticada e o que o servidor anunciou nela.
@@ -22,6 +23,9 @@ pub struct Live {
     pub(crate) has_move: bool,
     /// UIDPLUS anunciado (EXPUNGE só dos UIDs pedidos).
     pub(crate) uidplus: bool,
+    /// Pasta que está selecionada nesta conexão e a `UIDVALIDITY` vista no `SELECT`, para leitura não repeti-lo.
+    /// Só `select` a preenche; some junto com a sessão (reconexão).
+    selected: Option<(String, u32)>,
 }
 
 impl Live {
@@ -42,7 +46,61 @@ impl Live {
         }
         let (has_move, uidplus) = (caps.has_str("MOVE"), caps.has_str("UIDPLUS"));
         drop(caps);
-        Ok(Live { s, idle, condstore: cond_on, qresync: q_on, has_move, uidplus })
+        Ok(Live { s, idle, condstore: cond_on, qresync: q_on, has_move, uidplus, selected: None })
+    }
+
+    /// `SELECT` na pasta. Todo `SELECT` de uma `Live` passa por aqui, para a memória não mentir.
+    /// Quem precisa do estado novo da pasta (sync, IDLE) ou vai alterá-la chama este, que sempre vai ao servidor.
+    pub(crate) fn select(&mut self, mailbox: &str) -> Result<Mailbox> {
+        // `SELECT` recusado deixa a sessão sem pasta selecionada (RFC 3501, 6.3.1): esquece antes de mandar.
+        self.selected = None;
+        let sel = self.s.select(utf7::encode(mailbox))?;
+        self.selected = Some((mailbox.to_string(), sel.uid_validity.unwrap_or(0)));
+        Ok(sel)
+    }
+
+    /// Lê da pasta sem repetir o `SELECT` quando ela já está selecionada. `read` devolve o valor e se veio tudo o
+    /// que pediu. Com a pasta lembrada, faltando algo (ou se o servidor recusar o comando), refaz o `SELECT` uma
+    /// vez e chama `read` de novo antes de concluir que a mensagem não existe. Só para leitura: `read` pode rodar
+    /// duas vezes.
+    ///
+    /// `validity` é a `UIDVALIDITY` que o banco conhece para a pasta. Diferente da vista no `SELECT` lembrado, a
+    /// pasta foi recriada e os UIDs recomeçaram: seleciona de novo antes de ler, e se o `SELECT` confirmar a diferença
+    /// (o banco ainda não sincronizou a pasta) nada é lido, para não trocar uma mensagem por outra.
+    pub(crate) fn read_in<T>(
+        &mut self,
+        mailbox: &str,
+        validity: Option<u32>,
+        mut read: impl FnMut(&mut ImapSession) -> Result<(T, bool)>,
+    ) -> Result<T> {
+        let reused = self.selected.as_ref().is_some_and(|(name, seen)| name == mailbox && validity.is_none_or(|v| v == *seen));
+        if !reused {
+            self.select_same(mailbox, validity)?;
+        }
+        // Avisos acumulados (EXISTS, FLAGS) não interessam à leitura: não deixa a fila crescer na sessão longa.
+        self.s.take_all_unsolicited().for_each(drop);
+        match read(&mut self.s) {
+            Ok((v, complete)) if complete || !reused => Ok(v),
+            Err(e) if !reused || e.is_network() => Err(e),
+            _ => {
+                self.select_same(mailbox, validity)?;
+                Ok(read(&mut self.s)?.0)
+            }
+        }
+    }
+
+    /// `select` que recusa a pasta recriada desde a última sync (`UIDVALIDITY` diferente da do banco).
+    fn select_same(&mut self, mailbox: &str, validity: Option<u32>) -> Result<()> {
+        let seen = self.select(mailbox)?.uid_validity.unwrap_or(0);
+        if validity.is_some_and(|v| v != seen) {
+            return Err(Error::Invalid(format!("a pasta {mailbox} foi recriada no servidor; sincronize-a de novo")));
+        }
+        Ok(())
+    }
+
+    /// Esquece a pasta lembrada: a próxima leitura manda `SELECT` e vê o estado atual.
+    pub(crate) fn forget_selected(&mut self) {
+        self.selected = None;
     }
 
     pub fn logout(mut self) {
@@ -70,7 +128,17 @@ pub enum Kind {
     Idle,
 }
 
-type Slot = Arc<Mutex<Option<Live>>>;
+#[derive(Default)]
+struct SlotState {
+    live: Mutex<Option<Live>>,
+    /// Quantas operações esperam a trava. O `Mutex` não faz fila: sem isto, quem trabalha em lotes (pré-busca,
+    /// corpos de um fio) solta e pega de novo antes de a outra operação acordar.
+    waiting: Mutex<usize>,
+    /// Avisa quem trabalha em lotes quando a fila esvazia.
+    no_waiters: Condvar,
+}
+
+type Slot = Arc<SlotState>;
 
 /// Sessões por (conta, finalidade). Barato de clonar por referência (`Arc` no estado do app).
 #[derive(Default)]
@@ -101,7 +169,15 @@ impl Hub {
     /// (NO/BAD, banco) volta direto e mantém a sessão.
     pub fn with<T>(&self, acc: &ImapAccount, kind: Kind, mut f: impl FnMut(&mut Live) -> Result<T>) -> Result<T> {
         let slot = self.slot(&acc.id, kind);
-        let mut guard = slot.lock().unwrap_or_else(|p| p.into_inner());
+        *slot.waiting.lock().unwrap_or_else(|p| p.into_inner()) += 1;
+        let mut guard = slot.live.lock().unwrap_or_else(|p| p.into_inner());
+        {
+            let mut waiting = slot.waiting.lock().unwrap_or_else(|p| p.into_inner());
+            *waiting -= 1;
+            if *waiting == 0 {
+                slot.no_waiters.notify_all();
+            }
+        }
         let mut last: Option<Error> = None;
         for attempt in 0..3 {
             if attempt > 0 {
@@ -117,16 +193,33 @@ impl Hub {
                     Err(e) => return Err(e),
                 }
             }
-            match f(guard.as_mut().expect("sessão aberta acima")) {
+            let live = guard.as_mut().expect("sessão aberta acima");
+            match f(live) {
                 Ok(v) => return Ok(v),
                 Err(e) if e.is_network() => {
                     *guard = None;
                     last = Some(e);
                 }
-                Err(e) => return Err(e),
+                Err(e) => {
+                    // Erro de protocolo (NO/BAD, resposta ilegível): a sessão fica, mas não se confia na seleção.
+                    live.forget_selected();
+                    return Err(e);
+                }
             }
         }
         Err(last.unwrap_or_else(|| Error::Invalid("sem conexão com o servidor".into())))
+    }
+
+    /// `with` para trabalho em lotes, um lote por chamada: antes de pegar a sessão, deixa entrar quem já está na
+    /// fila dela. A espera só existe aqui, colada ao `with`, para ninguém chamá-la segurando a própria sessão.
+    pub(crate) fn with_turn<T>(&self, acc: &ImapAccount, kind: Kind, f: impl FnMut(&mut Live) -> Result<T>) -> Result<T> {
+        let slot = self.slot(&acc.id, kind);
+        let mut waiting = slot.waiting.lock().unwrap_or_else(|p| p.into_inner());
+        while *waiting > 0 {
+            waiting = slot.no_waiters.wait(waiting).unwrap_or_else(|p| p.into_inner());
+        }
+        drop(waiting);
+        self.with(acc, kind, f)
     }
 
     fn generation(&self, id: &str) -> u64 {
@@ -143,7 +236,7 @@ impl Hub {
         };
         for s in slots {
             // Sessão em uso (IDLE esperando): não trava aqui; o IDLE confere a geração e se encerra.
-            if let Ok(mut g) = s.try_lock() {
+            if let Ok(mut g) = s.live.try_lock() {
                 if let Some(live) = g.take() {
                     live.logout();
                 }
@@ -157,7 +250,7 @@ impl Hub {
         let cancelled = || self.generation(&acc.id) != gen;
         let end = self.with(acc, Kind::Idle, |live| idle_until(live, mailbox, timeout, &cancelled))?;
         if end == IdleEnd::Cancelled {
-            if let Some(live) = self.slot(&acc.id, Kind::Idle).lock().unwrap_or_else(|p| p.into_inner()).take() {
+            if let Some(live) = self.slot(&acc.id, Kind::Idle).live.lock().unwrap_or_else(|p| p.into_inner()).take() {
                 live.logout();
             }
         }
@@ -166,6 +259,6 @@ impl Hub {
 
     /// Há sessão aberta para a conta e finalidade? (Para testes e diagnóstico.)
     pub fn is_open(&self, id: &str, kind: Kind) -> bool {
-        self.slot(id, kind).lock().unwrap_or_else(|p| p.into_inner()).is_some()
+        self.slot(id, kind).live.lock().unwrap_or_else(|p| p.into_inner()).is_some()
     }
 }

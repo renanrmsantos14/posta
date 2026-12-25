@@ -16,7 +16,8 @@ description: Verifica conversas agrupadas (fio) e a caixa unificada "Todas as ca
    - Bolhas para todos os casos: abrir "Re: Vistoria do apartamento 52" (conta 1, fio 1200) e ligar "Só o texto novo": 4 bolhas. A 1ª tem só a foto (o logo repetido do Rafael e o marcador `[image: …]` não aparecem) e "Ver original"; a 2ª (minha, texto longo) tem "Ler tudo", que expande, link `<a>` clicável e "Mostrar menos"; a 3ª não repete a foto citada e tem 3 chips (`.chip.attachment`, ícone de imagem nos `.jpg`); a 4ª é só o anexo, sem "(sem texto)". Clicar na foto (`.bubble-img`) amplia (`aria-pressed="true"`). "Ver original" desliga as bolhas, abre `#msg-1201` com iframe e rola até ela. Texto curto não fica esmaecido (degradê só com `data-long`). Regras de imagem e links: `bubbles.test.mjs`.
    - Console sem erro (403 de fonte fora do `fs.allow` do vite não conta).
 4. Prints: `/home/renan/.t3/userdata/attachments/posta-conversas.png` e `posta-unificada.png` (bolhas: `posta-bolhas-*.png`). Encerre o vite pelo PID de `ss -ltnp`.
-5. Não validável sem app real: References/In-Reply-To de servidores IMAP reais, custo de `rebuild_threads` em contas muito grandes e o comando `thread_messages` no Tauri (src-tauri não compila neste host).
+5. Bolhas pedem os corpos de uma vez: no `App.tsx`, `api.loadBodies(pending)` roda uma vez antes do laço de `api.open` (no mock é vazio). Núcleo: `cargo test -p mail-core --test imap_fake corpos_do_fio` (1 consulta por pasta, nada marcado como lido). No app de verdade, ligar "Só o texto novo" num fio nunca aberto não deve gerar `open_message lento: ... baixou corpo=true` no `posta.log`.
+6. Não validável sem app real: References/In-Reply-To de servidores IMAP reais, custo de `rebuild_threads` em contas muito grandes e o comando `thread_messages` no Tauri (src-tauri não compila neste host).
 
 ## Ordenar por com conversas agrupadas
 

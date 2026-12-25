@@ -169,10 +169,11 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
   const applyDelta = useCallback(async (d: MailDelta) => {
     if (!role) return false;
     const f = folder;
-    deltaSeq.current++;
+    // Delta só de corpos (pré-busca) não põe nem tira linha: uma página em voo continua valendo, sem recarga.
+    if (!d.bodiesOnly) deltaSeq.current++;
     // Fora da ordem por data não dá para decidir a posição sem a chave de ordem do servidor: recarrega o trecho já
     // carregado, que volta na ordem certa (a chegada entra no lugar dela ou fica para a página seguinte).
-    if (!isDefaultSort(sortRef.current)) {
+    if (!isDefaultSort(sortRef.current) && !d.bodiesOnly) {
       await reload(Math.max(known.current?.size ?? PAGE, PAGE));
       return true;
     }

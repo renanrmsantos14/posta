@@ -12,6 +12,7 @@ pub mod oauth;
 pub mod rules;
 pub mod session;
 pub mod setup;
+mod skeleton;
 pub mod search;
 pub mod sort;
 pub mod outbox;
@@ -22,6 +23,20 @@ pub mod threads;
 pub mod unsubscribe;
 pub mod utf7;
 pub mod vacation;
+
+static LOGGER: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+/// Onde o núcleo escreve o diagnóstico (o app passa o do `posta.log`). Sem isto, vai para o stderr.
+pub fn set_logger(f: fn(&str)) {
+    LOGGER.set(f).ok();
+}
+
+pub(crate) fn log(msg: &str) {
+    match LOGGER.get() {
+        Some(f) => f(msg),
+        None => eprintln!("[posta] {msg}"),
+    }
+}
 
 pub use attachments::Attachment;
 pub use extras::{Extras, Inner, Invite};

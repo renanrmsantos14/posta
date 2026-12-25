@@ -4,7 +4,7 @@ use mail_core::rules::{self, Candidate};
 use mail_core::{search, unsubscribe, vacation};
 use mail_core::{imap_sync, outbox, Delta, Hub, Kind, Page, send, Contact, DraftRecord, FlushReport, IdleEnd, ImapAccount, Live, MessageDetail, MessageSummary, MsgFlag, OpKind, Outgoing, OutboxItem, ReplyRef, Role, SendReport, Store, UserFolder};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, fs, path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, Mutex}, time::{Duration, Instant}};
+use std::{collections::{hash_map::Entry, HashMap, HashSet}, fs, path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, Mutex}, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
@@ -40,8 +40,10 @@ struct AppState {
     flushing: Mutex<()>,
     /// Sessões IMAP persistentes por conta (comandos e IDLE), reaproveitadas entre operações.
     hub: Hub,
-    /// Contas com pré-busca de corpos em andamento.
-    prefetching: Mutex<HashSet<String>>,
+    /// Contas com pré-busca de corpos em andamento; `true` quando pediram outra enquanto ela rodava.
+    prefetching: Mutex<HashMap<String, bool>>,
+    /// Por conta, a última pasta que a tela mandou sincronizar: a pré-busca passa por ela primeiro.
+    focus: Mutex<HashMap<String, String>>,
     /// Destino do último clique numa notificação, até a UI buscar (`take_pending_open`).
     pending_open: Mutex<Option<OpenTarget>>,
     /// Link `mailto:` recebido do sistema, até a UI buscar (`take_pending_mailto`).
@@ -103,7 +105,8 @@ impl AppState {
             tray: AtomicBool::new(false),
             flushing: Mutex::new(()),
             hub: Hub::new(),
-            prefetching: Mutex::new(HashSet::new()),
+            prefetching: Mutex::new(HashMap::new()),
+            focus: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(None),
             pending_mailto: Mutex::new(None),
             own_to_fetched: Mutex::new(HashSet::new()),
@@ -282,38 +285,56 @@ struct DeltaEvent<'a> {
     mailbox: &'a str,
     #[serde(flatten)]
     delta: &'a Delta,
+    /// Só chegaram corpos (pré-busca): não vem `mail-changed` junto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    bodies_only: bool,
 }
 
 fn emit_delta(app: &AppHandle, account: &str, mailbox: &str, delta: &Delta) {
     if !(delta.inserted.is_empty() && delta.changed.is_empty() && delta.removed.is_empty()) {
-        app.emit("mail-delta", DeltaEvent { account, mailbox, delta }).ok();
+        app.emit("mail-delta", DeltaEvent { account, mailbox, delta, bodies_only: false }).ok();
     }
 }
 
-/// Quantos corpos recentes a pré-busca mantém no cache.
-const PREFETCH_BODIES: u32 = 200;
-
-/// Baixa em segundo plano os corpos das mensagens recentes da Entrada, para abrirem sem rede. Uma por conta por vez.
-fn prefetch_inbox(app: &AppHandle, id: &str) {
+/// Baixa em segundo plano os corpos das mensagens recentes de todas as pastas já visitadas, para abrirem sem rede
+/// (`imap_sync::prefetch_round`). Uma rodada por conta por vez; pedido feito durante a rodada gera outra ao fim dela.
+fn prefetch(app: &AppHandle, id: &str) {
     let st = app.state::<AppState>();
-    if !st.prefetching.lk().insert(id.to_string()) {
-        return;
+    // Rodada já em curso: só marca o pedido novo, sob a mesma trava, para duas threads não começarem juntas.
+    match st.prefetching.lk().entry(id.to_string()) {
+        Entry::Occupied(mut running) => {
+            running.insert(true);
+            return;
+        }
+        Entry::Vacant(free) => {
+            free.insert(false);
+        }
     }
     let (app, id) = (app.clone(), id.to_string());
     std::thread::spawn(move || {
         let st = app.state::<AppState>();
-        let r = (|| -> CmdResult<Vec<i64>> {
-            let acc = st.account_with_password(&id)?;
-            let mut store = Store::open(st.db_path()).map_err(err)?;
-            st.hub.with(&acc, Kind::Cmd, |live| imap_sync::prefetch_bodies_on(live, &acc, &mut store, "INBOX", PREFETCH_BODIES)).map_err(err)
-        })();
-        st.prefetching.lk().remove(&id);
-        match r {
-            Ok(ids) if !ids.is_empty() => {
-                app.emit("mail-delta", DeltaEvent { account: &id, mailbox: "INBOX", delta: &Delta { changed: ids, ..Default::default() } }).ok();
+        loop {
+            let r = (|| -> CmdResult<()> {
+                let acc = st.account_with_password(&id)?;
+                let mut store = Store::open(st.db_path()).map_err(err)?;
+                let focus = || st.focus.lk().get(&id).cloned();
+                let changed = |mailbox: &str, ids: &[i64]| {
+                    let delta = Delta { changed: ids.to_vec(), ..Default::default() };
+                    app.emit("mail-delta", DeltaEvent { account: &id, mailbox, delta: &delta, bodies_only: true }).ok();
+                };
+                imap_sync::prefetch_round(&st.hub, &acc, &mut store, focus, changed).map_err(err)
+            })();
+            if let Err(e) = r {
+                diag::log(&format!("pré-busca de {id}: {e}"));
             }
-            Ok(_) => {}
-            Err(e) => eprintln!("pré-busca de {id}: {e}"),
+            let mut running = st.prefetching.lk();
+            match running.get_mut(&id) {
+                Some(again) if *again => *again = false,
+                _ => {
+                    running.remove(&id);
+                    break;
+                }
+            }
         }
     });
 }
@@ -392,7 +413,7 @@ fn idle_cycle(app: &AppHandle, id: &str) -> CmdResult<()> {
     if changed || fetched > 0 {
         app.emit("mail-changed", fetched).ok();
     }
-    prefetch_inbox(app, id);
+    prefetch(app, id);
     Ok(())
 }
 
@@ -504,6 +525,7 @@ async fn sync_inbox(app: AppHandle) -> CmdResult<SyncResult> {
                     result.total += r.total;
                     emit_delta(&handle, &acc.id, "INBOX", &r.delta);
                     notify_new(&handle, st, &acc.id, r.fetched);
+                    prefetch(&handle, &acc.id);
                 }
                 Err(_) if !reachable(st, &acc.id) => result.offline = true,
                 Err(e) => result.errors.push(format!("{}: {e}", acc.id)),
@@ -538,6 +560,12 @@ async fn list_folders(app: AppHandle) -> CmdResult<Vec<Role>> {
 async fn sync_folder(app: AppHandle, role: Role, keep: usize) -> CmdResult<SyncResult> {
     let handle = app.clone();
     blocking(app, move |st| {
+        // O foco vale já, mesmo que esta sync seja pulada: uma pré-busca em curso o segue no lote seguinte.
+        for acc in st.accounts()? {
+            if let Some(name) = st.store.lk().folder_name(&acc.id, role).map_err(err)? {
+                st.focus.lk().insert(acc.id, name);
+            }
+        }
         let Some(_guard) = st.syncing.try_lk() else {
             return Ok(SyncResult { skipped: true, ..Default::default() });
         };
@@ -553,6 +581,7 @@ async fn sync_folder(app: AppHandle, role: Role, keep: usize) -> CmdResult<SyncR
                     result.fetched += r.fetched;
                     result.total += r.total;
                     emit_delta(&handle, &acc.id, &name, &r.delta);
+                    prefetch(&handle, &acc.id);
                 }
                 Err(_) if !reachable(st, &acc.id) => result.offline = true,
                 Err(e) => result.errors.push(format!("{}: {e}", acc.id)),
@@ -573,7 +602,14 @@ async fn list_messages(app: AppHandle, role: Role, limit: u32, offset: u32, sort
 #[tauri::command]
 async fn list_messages_page(app: AppHandle, folder: Role, cursor: Option<String>, limit: u32, sort: Option<String>) -> CmdResult<Page> {
     let sort = mail_core::Sort::parse(sort.as_deref());
-    blocking(app, move |state| state.store.lk().list_folder_page_sorted(folder, sort, cursor.as_deref(), limit).map_err(err)).await
+    blocking(app, move |state| {
+        // A Entrada não passa por `sync_folder`: pedir a lista dela é o sinal de que a pessoa voltou para lá.
+        if folder == Role::Inbox {
+            state.focus.lk().clear();
+        }
+        state.store.lk().list_folder_page_sorted(folder, sort, cursor.as_deref(), limit).map_err(err)
+    })
+    .await
 }
 
 /// Resumos por id (aplica o `mail-delta` sem recarregar a lista). Ids ausentes ou adiados não voltam.
@@ -753,6 +789,32 @@ async fn load_body_now(app: &AppHandle, id: i64) -> CmdResult<MessageDetail> {
     }
 }
 
+/// Baixa de uma vez os corpos que faltam entre `ids` (as mensagens de uma conversa). Não marca nada como lido:
+/// quem marca é o `open_message` de cada uma.
+#[tauri::command]
+async fn load_bodies(app: AppHandle, ids: Vec<i64>) -> CmdResult<()> {
+    blocking(app, move |st| {
+        let mut store = Store::open(st.db_path()).map_err(err)?;
+        // Só as contas com corpo faltando: conversa já baixada não lê a senha nem abre conexão.
+        let mut accounts = HashSet::new();
+        for &id in &ids {
+            if let Some((account, _, _)) = store.body_missing(id).map_err(err)? {
+                accounts.insert(account);
+            }
+        }
+        for account in accounts {
+            let acc = st.account_with_password(&account)?;
+            match imap_sync::load_bodies(&st.hub, &acc, &mut store, &ids) {
+                Ok(_) => {}
+                Err(_) if !reachable(st, &account) => return Err("Sem conexão: os corpos desta conversa ainda não foram baixados.".to_string()),
+                Err(e) => return Err(format!("Não consegui baixar os corpos da conversa: {e}")),
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Abre a mensagem e, se estava não lida, marca como lida aqui e no servidor.
 #[tauri::command]
 async fn open_message(app: AppHandle, id: i64) -> CmdResult<Option<MessageDetail>> {
@@ -813,7 +875,8 @@ async fn open_message_inner(app: &AppHandle, id: i64, downloaded: &mut bool) -> 
                     return;
                 }
             };
-            match st.hub.with(&own, Kind::Read, |l| imap_sync::fetch_to_on(l, &mailbox, uid)) {
+            let validity = st.store.lk().uid_validity(&own.id, &mailbox).ok().flatten();
+            match st.hub.with(&own, Kind::Read, |l| imap_sync::fetch_to_on(l, &mailbox, validity, uid)) {
                 Ok(Some(to)) => {
                     if let Err(e) = st.store.lk().set_reply_addr(id, &to) {
                         eprintln!("gravar destinatário falhou ({}/{uid}): {e}", own.id);
@@ -857,14 +920,26 @@ fn download_dir(app: &AppHandle) -> CmdResult<PathBuf> {
 /// Baixa do servidor a mensagem inteira (anexos não ficam no cache). Sem rede, explica em vez de mostrar o erro IMAP.
 fn fetch_raw_online(st: &AppState, id: i64) -> CmdResult<Vec<u8>> {
     let loc = st.locate(id)?;
+    let validity = st.store.lk().uid_validity(&loc.account, &loc.mailbox).map_err(err)?;
     let fetched = st
         .account_with_password(&loc.account)
-        .and_then(|a| st.hub.with(&a, Kind::Read, |l| imap_sync::fetch_raw_on(l, &loc.mailbox, loc.uid)).map_err(err));
+        .and_then(|a| st.hub.with(&a, Kind::Read, |l| imap_sync::fetch_raw_on(l, &loc.mailbox, validity, loc.uid)).map_err(err));
     match fetched {
         Ok(raw) => raw.ok_or_else(|| "mensagem não encontrada no servidor".to_string()),
         Err(_) if !reachable(st, &loc.account) => Err("Sem conexão: o anexo ainda não foi baixado.".to_string()),
         Err(e) => Err(e),
     }
+}
+
+/// Anexo `index` da mensagem `id`, tirado da mensagem inteira baixada agora e conferido com o listado no banco.
+fn fetch_attachment(st: &AppState, id: i64, index: u32) -> CmdResult<(mail_core::Attachment, Vec<u8>)> {
+    let listed = st.store.lk().get(id).map_err(err)?.and_then(|d| d.attachments.into_iter().find(|a| a.index == index));
+    let raw = fetch_raw_online(st, id)?;
+    match listed {
+        Some(a) => mail_core::attachments::extract_listed(&raw, &a),
+        None => mail_core::attachments::extract(&raw, index),
+    }
+    .ok_or_else(|| "anexo não encontrado na mensagem".to_string())
 }
 
 /// Baixa o anexo do servidor, grava em Downloads (ou numa pasta do app, se o sistema não tiver
@@ -873,9 +948,7 @@ fn fetch_raw_online(st: &AppState, id: i64) -> CmdResult<Vec<u8>> {
 async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> CmdResult<String> {
     let dir = download_dir(&app)?;
     let path = blocking(app.clone(), move |st| {
-        let raw = fetch_raw_online(st, id)?;
-        let (att, data) = mail_core::attachments::extract(&raw, index)
-            .ok_or_else(|| "anexo não encontrado na mensagem".to_string())?;
+        let (att, data) = fetch_attachment(st, id, index)?;
         fs::create_dir_all(&dir).map_err(err)?;
         let path = free_path(&dir, &mail_core::attachments::safe_name(&att.name));
         fs::write(&path, data).map_err(err)?;
@@ -954,9 +1027,10 @@ async fn save_eml(app: AppHandle, id: i64) -> CmdResult<String> {
         let subject = st.store.lk().get(id).map_err(err)?.map(|d| d.summary.subject).unwrap_or_default();
         let loc = st.locate(id)?;
         let acc = st.account_with_password(&loc.account)?;
+        let validity = st.store.lk().uid_validity(&loc.account, &loc.mailbox).map_err(err)?;
         let raw = st
             .hub
-            .with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, &loc.mailbox, loc.uid))
+            .with(&acc, Kind::Read, |l| imap_sync::fetch_raw_on(l, &loc.mailbox, validity, loc.uid))
             .map_err(err)?
             .ok_or_else(|| "mensagem não encontrada no servidor".to_string())?;
         let title: String = subject.trim().chars().take(80).collect();
@@ -1075,8 +1149,7 @@ async fn prepare_drag_eml(app: AppHandle, ids: Vec<i64>) -> CmdResult<DragFiles>
 async fn prepare_drag_attachment(app: AppHandle, id: i64, index: u32) -> CmdResult<DragFiles> {
     blocking(app, move |st| {
         let dir = drag_dir()?;
-        let raw = fetch_raw_online(st, id)?;
-        let (att, data) = mail_core::attachments::extract(&raw, index).ok_or_else(|| "anexo não encontrado na mensagem".to_string())?;
+        let (att, data) = fetch_attachment(st, id, index)?;
         let path = free_path(&dir, &mail_core::attachments::safe_name(&att.name));
         fs::write(&path, data).map_err(err)?;
         Ok(DragFiles { files: vec![path.display().to_string()], icon: drag_icon(&dir)? })
@@ -1227,6 +1300,7 @@ async fn delete_folder(app: AppHandle, account: String, folder: String) -> CmdRe
 async fn sync_user_folder(app: AppHandle, account: String, folder: String, keep: usize) -> CmdResult<SyncResult> {
     let handle = app.clone();
     blocking(app, move |st| {
+        st.focus.lk().insert(account.clone(), folder.clone());
         let Some(_guard) = st.syncing.try_lk() else {
             return Ok(SyncResult { skipped: true, ..Default::default() });
         };
@@ -1234,6 +1308,7 @@ async fn sync_user_folder(app: AppHandle, account: String, folder: String, keep:
         match st.account_with_password(&account).and_then(|a| sync_via_hub(st, &mut store, &a, &folder, Some(keep))) {
             Ok(r) => {
                 emit_delta(&handle, &account, &folder, &r.delta);
+                prefetch(&handle, &account);
                 Ok(SyncResult { fetched: r.fetched, total: r.total, ..Default::default() })
             }
             Err(_) if !reachable(st, &account) => Ok(SyncResult { offline: true, ..Default::default() }),
@@ -1543,7 +1618,8 @@ fn auto_reply(st: &AppState, acc: &ImapAccount, new: &[Candidate]) {
         if st.store.lk().vacation_replied(&acc.id, addr, since).unwrap_or(true) {
             continue;
         }
-        let Ok(Some(raw)) = st.hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", c.uid)) else { continue };
+        let validity = st.store.lk().uid_validity(&acc.id, "INBOX").ok().flatten();
+        let Ok(Some(raw)) = st.hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, "INBOX", validity, c.uid)) else { continue };
         if vacation::is_automatic(&raw) {
             continue;
         }
@@ -1906,6 +1982,7 @@ pub fn run() {
     }
     #[cfg(not(target_os = "android"))]
     diag::install_panic_hook();
+    mail_core::set_logger(diag::log);
     diag::log("run: início");
     #[cfg(windows)]
     notification_identity::set_process_aumid();
@@ -2016,6 +2093,7 @@ pub fn run() {
             move_messages,
             delete_forever_many,
             open_message,
+            load_bodies,
             save_attachment,
             forward_attachments,
             save_eml,

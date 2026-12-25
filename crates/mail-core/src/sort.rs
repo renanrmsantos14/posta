@@ -203,7 +203,7 @@ mod tests {
     use crate::store::{NewMessage, Store};
 
     fn nm(uid: u32, name: &str, addr: &str, subject: &str, date: i64, size: u32) -> NewMessage {
-        NewMessage { uid, from_name: name.into(), from_addr: addr.into(), subject: subject.into(), date, size, message_id: format!("{uid}@t"), ..Default::default() }
+        NewMessage { uid, from_name: name.into(), from_addr: addr.into(), subject: subject.into(), date, size: Some(size), message_id: format!("{uid}@t"), ..Default::default() }
     }
 
     fn store() -> Store {
