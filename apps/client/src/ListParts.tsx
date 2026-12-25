@@ -6,37 +6,49 @@ import type { ListRow } from "./MessageList";
 
 type Tab = "focused" | "other";
 
-/** Cabeçalho da lista (título, Triagem e Novo email) e, embaixo dele, as abas Foco/Outros (setas esquerda/direita trocam de aba). */
+/**
+ * Cabeçalho da lista: nome da pasta com "N não lidas · escopo" embaixo, Triagem e Novo email; depois o segmentado Foco/Outros
+ * (setas esquerda/direita trocam de aba). No celular a linha de cima mostra só o escopo, acima do título grande.
+ */
 export function ListHead(p: {
-  title: string; /** Conta/escopo antes do título: `Apelido › Pasta`. */ scope?: { label: string; color?: string };
+  title: string; /** Conta ou "Todas as contas"; só existe com mais de uma conta. */ scope?: { label: string; color?: string };
+  /** Não lidas da pasta aberta (0 quando não se sabe ou não se aplica). */ unreadCount: number;
   tabsOn: boolean; tab: Tab; unread: { focused: number; other: number }; onTab: (t: Tab) => void;
   /** Indicador do puxar para sincronizar, preso à borda de baixo do título. */ children?: React.ReactNode;
   /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
   /** Desktop: botão "Novo email". No celular quem escreve é o botão flutuante. */ onNew?: () => void;
+  /** Painel de leitura embaixo ou desligado: as ações da mensagem e a busca entram nesta linha, entre o título e os botões. */ middle?: React.ReactNode;
 }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     p.onTab(p.tab === "focused" ? "other" : "focused");
+    // O foco acompanha a aba ativa (roving tabindex), após o React aplicar o novo estado.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".focus-tabs [aria-selected=true]")?.focus());
   };
+  const unread = p.unreadCount > 0 ? `${p.unreadCount} ${p.unreadCount === 1 ? "não lida" : "não lidas"}` : "";
   return (
     <div className="list-head">
-      <div className="list-bar">
-        <h2 className="list-title" data-acct-color={p.scope?.color}>
-          {p.scope && (
-            <span className="list-scope">
-              {p.scope.color && <span className="acct-dot" aria-hidden />}
-              {p.scope.label}<span className="sr-only"> › </span>
-            </span>
+      <div className="list-bar" data-wide={p.middle ? "" : undefined}>
+        <div className="list-titles">
+          <h2 className="list-title">{p.title}</h2>
+          {(unread || p.scope) && (
+            <p className="list-sub">
+              {unread && <span className="list-unread">{unread}{p.scope && " · "}</span>}
+              {p.scope && <span className="list-scope" data-acct-color={p.scope.color}>{p.scope.color && <span className="acct-dot" aria-hidden />}{p.scope.label}</span>}
+            </p>
           )}
-          {p.title}
-        </h2>
-        {p.onTriage && (
+        </div>
+        {p.middle}
+        {p.onTriage && (p.onNew ? (
+          <button type="button" className="icon-btn triage-open" onClick={p.onTriage} aria-label="Triagem em cartões" title="Triagem em cartões (T)">
+            <Cards size={17} aria-hidden />
+          </button>
+        ) : (
           <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
             <Cards size={15} weight="duotone" aria-hidden />Triagem
           </button>
-        )}
+        ))}
         {p.onNew && (
           <button type="button" className="btn primary list-new" aria-label="Novo email" title="Novo email (Ctrl+N)" onClick={p.onNew}>
             <NotePencil size={17} aria-hidden />

@@ -2049,6 +2049,10 @@ export default function App() {
   /** Antes do título da lista: `Apelido ›` ou `Todas as contas ›` (só com várias contas). */
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
   const listScope = multi ? (listScopeId ? { label: acctLabel(listScopeId), color: acctColor(listScopeId) } : { label: "Todas as contas" }) : undefined;
+  /** Não lidas da pasta aberta, com a mesma conta que a lateral usa; busca, Hoje, Rascunhos e afins não têm essa conta. */
+  const listUnread = !inList || showOutbox || results ? 0
+    : scopeAccount ? (SHOWS_UNREAD.includes(folder as Role) ? acctCounts[scopeAccount]?.[folder as Role] ?? 0 : 0)
+    : Object.hasOwn(FOLDERS, folder) ? unreadOf(folder as Role | "starred") ?? 0 : 0;
   const pickTab = (t: "focused" | "other") => {
     // Clique na aba que já está aberta: a lista é a mesma, e ligar a cascata faria as linhas na tela entrarem de novo.
     if (t === tab) return;
@@ -2065,6 +2069,15 @@ export default function App() {
     <SearchBox query={query} onQuery={setQuery} searchRef={searchRef} folderLabel={info.label} scope={scope} compact={!narrow}
       canScopeAll={(accounts?.length ?? 0) > 1} onScope={setScope} onFilter={(token) => setQuery(addFilter(query, token))}
       onSaveSearch={() => setSearchDialog({ mode: "create", query, name: suggestName(query) })} />
+  );
+  /** Com o painel de leitura embaixo ou desligado, as ações e a busca dividem a linha do cabeçalho da lista. */
+  const stacked = pane !== "right" && !full && !solo;
+  const readerHead = !narrow && (
+    <div className="reader-head" role="region" aria-label="Ações e busca">
+      <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)} labels={settings.toolbarLabels === "always"}
+        size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"} />
+      {!solo && searchBox}
+    </div>
   );
   const pull = usePullToRefresh(syncing, narrow && accounts?.length ? () => void sync(true) : undefined);
 
@@ -2083,7 +2096,7 @@ export default function App() {
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
           {syncing && <div className="wire sync-wire" aria-hidden />}
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
-            tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
+            unreadCount={listUnread} tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab} middle={stacked && readerHead}
             onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
             onNew={narrow ? undefined : () => writeNew()}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
@@ -2157,13 +2170,7 @@ export default function App() {
           </div>
         )}
 
-        {!narrow && (
-          <div className="reader-head" role="region" aria-label="Ações e busca">
-            <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)} labels={settings.toolbarLabels === "always"}
-              size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"} />
-            {!solo && searchBox}
-          </div>
-        )}
+        {!stacked && readerHead}
 
         <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}

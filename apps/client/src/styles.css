@@ -237,24 +237,39 @@ kbd {
 .list-bar { display: contents; }
 @media (min-width: 721px) {
   .list-head { display: block; }
-  .list-bar { display: flex; align-items: center; gap: 8px; height: var(--head); padding: 0 12px 0 14px; border-bottom: 1px solid var(--line-soft); }
-  .list-title { flex: 1; }
-  .focus-tabs { padding: 6px 12px 0; }
+  .list-bar { display: flex; align-items: center; gap: 2px; height: var(--head); padding: 0 12px 0 14px; border-bottom: 1px solid var(--line-soft); }
+  .list-titles { flex: 1; min-width: 0; }
+  .list-sub { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/16px var(--num); color: var(--faint); }
+  .list-sub .acct-dot { display: none; }
+  .list-bar .triage-open { width: 32px; height: 32px; border-color: transparent; border-radius: var(--r8); background: transparent; }
+  .list-new { margin-left: 6px; }
+  /* Painel embaixo ou desligado: título, ações da mensagem, busca e botões numa linha só. */
+  .list-bar[data-wide] .list-titles { flex: 0 1 auto; max-width: 240px; }
+  .list-bar > .reader-head { flex: 1; align-self: stretch; padding: 0 10px 0 18px; border-bottom: 0; background: transparent; }
 }
+@media (hover: hover) and (pointer: fine) { .list-bar .triage-open:hover { background: var(--hover); } }
 .list-new { flex: none; width: 32px; height: 32px; padding: 0; border-radius: var(--r8); }
-.list-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.2 var(--sans); color: var(--strong); }
+.list-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 15px/19px var(--sans); letter-spacing: -0.012em; color: var(--strong); }
 .focus-tabs { display: flex; flex: none; gap: 2px; }
 .focus-tabs [role="tab"] {
   position: relative; z-index: 1;
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: var(--r6) var(--r6) 0 0;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: var(--r6);
   background: transparent; color: var(--muted); font-weight: 500; cursor: pointer;
   transition: transform 160ms var(--ease-out), color 150ms ease;
 }
-/* O sublinhado da aba ativa é uma camada própria: ao trocar de aba pelo ponteiro, ele desliza de uma para a outra (motion.ts),
-   por trás do rótulo da vizinha. */
+/* A marcação da aba ativa (a peça clara do segmentado) é uma camada própria: ao trocar de aba pelo ponteiro, ela desliza de
+   uma para a outra (motion.ts), por trás do rótulo da vizinha. */
 .focus-tabs [aria-selected="true"] { z-index: 0; color: var(--strong); }
-.focus-tabs [aria-selected="true"]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; height: 2px; background: var(--blue); transform-origin: 0 0; }
+.focus-tabs [aria-selected="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--surface); transform-origin: 0 0; }
 .tab-n { padding: 2px 6px; border-radius: 9999px; background: var(--blue-bg); color: var(--blue); font: 500 11px/1 var(--num); }
+@media (min-width: 721px) {
+  .focus-tabs { max-width: 480px; height: 28px; margin: 8px 12px 0; padding: 2px; gap: 0; border-radius: var(--r8); background: var(--field); }
+  .focus-tabs [role="tab"] { flex: 1; justify-content: center; padding: 0 10px; font-size: 13px; }
+  .focus-tabs [aria-selected="true"] { font-weight: 600; }
+  .focus-tabs [aria-selected="true"]::before { border: 1px solid var(--line); }
+  .tab-n { padding: 0; background: transparent; color: var(--faint); font: 450 12px/1 var(--num); }
+  .focus-tabs [aria-selected="true"] .tab-n { color: var(--muted); }
+}
 
 /* Lista virtualizada: só as linhas visíveis existem; cada uma tem altura fixa por densidade (ROW_H em MessageList). */
 .list-wrap { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -904,10 +919,10 @@ kbd {
   .app[data-pane="bottom"] .route {
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
     grid-template-rows: var(--head) var(--list-h) minmax(0, 1fr);
-    grid-template-areas: "rail rhead" "rail list" "rail reader";
+    grid-template-areas: "rail list" "rail list" "rail reader";
   }
   .app[data-pane="bottom"] .list-pane { border-right: 0; border-bottom: 1px solid var(--line); }
-  .app[data-pane="off"] .route { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-areas: "rail rhead" "rail list"; }
+  .app[data-pane="off"] .route { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-areas: "rail list" "rail list"; }
   .app[data-pane="off"] .list-pane { border-right: 0; }
   .app[data-pane="off"] .reader { display: none; }
   .app[data-full] .route { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--head) minmax(0, 1fr); grid-template-areas: "rhead" "reader"; }
@@ -995,12 +1010,15 @@ kbd {
   .app[data-reader] .toaster { bottom: calc(var(--bar-h) + 16px + var(--sa-bottom)); }
   /* Topo da lista: pastas ficam na gaveta (☰); título grande e Foco/Outros, que desce em vez de cortar o título quando falta espaço. */
   .list-head { position: relative; flex-wrap: wrap; align-items: flex-end; padding: 14px 12px 10px 16px; }
-  .list-title { flex: 1 1 auto; font: 700 24px/1.15 var(--sans); letter-spacing: -0.01em; }
-  .list-head .list-title .list-scope { font-size: 12px; letter-spacing: 0; }
+  /* A conta fica acima da pasta, em linha própria: o nome da pasta nunca é cortado pelo da conta. */
+  .list-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column-reverse; }
+  .list-title { font: 700 24px/1.15 var(--sans); letter-spacing: -0.01em; }
+  .list-sub { margin: 0 0 2px; }
+  .list-unread { display: none; }
+  .list-scope { display: flex; align-items: center; gap: 6px; font: 500 12px/1.3 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
   .focus-tabs { padding: 3px; border-radius: 999px; background: var(--hover); }
   .focus-tabs [role="tab"] { min-height: 34px; padding: 0 8px; font-size: 14px; border-radius: 999px; }
-  /* No celular a marcação é a cápsula branca inteira, não o sublinhado. */
-  .focus-tabs [aria-selected="true"]::before { top: 0; height: auto; border-radius: inherit; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.12 * var(--sh))); }
+  .focus-tabs [aria-selected="true"]::before { box-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.12 * var(--sh))); }
   /* Linha compacta: remetente e hora, depois o assunto. A conta vira um ponto colorido depois do nome. */
   .list-spacer > .row { padding: 8px 16px 8px 10px; }
   .skel-row { padding: 0 16px 0 34px; }
@@ -1536,9 +1554,6 @@ button.scope-chip { cursor: pointer; }
 .acct-sec[data-open] .acct-body { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
 .acct-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 
-/* Conta acima da pasta, em linha própria: o nome da pasta nunca é cortado pelo da conta. */
-.list-title .list-scope { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 500 11px/1.3 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.list-title .acct-dot { flex: none; }
 .list-spacer > .row[data-acct-color]:not([data-swipe])::after {
   content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: var(--r2); background: var(--acct);
 }

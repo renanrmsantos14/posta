@@ -85,7 +85,9 @@ async function pickTheme(page) {
   await folder(page, "Caixa de entrada"); flash = Math.max(flash, (await take(page, 1500)).skel);
   await page.locator(".focus-tabs [role=tab]").nth(1).click();
   r = await take(page);
-  check(has(r, "waapi") && has(r, "::before"), "ponteiro: o sublinhado de Foco/Outros desliza");
+  check(has(r, "waapi BUTTON::before"), "ponteiro: a marcação do segmentado Foco/Outros desliza");
+  const seg = await page.evaluate(() => { const t = document.querySelector('.focus-tabs [aria-selected="true"]'); const b = getComputedStyle(t, "::before"); return [t.getBoundingClientRect().height, parseFloat(b.height) + (b.boxSizing === "border-box" ? 0 : parseFloat(b.borderTopWidth) + parseFloat(b.borderBottomWidth))]; });
+  check(seg[0] === seg[1] && seg[0] >= 20, `a marcação é a peça inteira da aba, não um sublinhado (${seg.join(" / ")} px)`);
   await page.locator(".focus-tabs [role=tab]").nth(1).click();
   check(!has(await take(page), "row-in row"), "clique na aba que já está aberta não repete a cascata");
   await page.locator(".list-new").click(); await page.waitForSelector(".composer");

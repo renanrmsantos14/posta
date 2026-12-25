@@ -26,7 +26,7 @@ Regras que o script cobra:
 
 Armadilhas:
 - View Transition no caminho quente dobra o tempo de abrir e-mail no `ui-bench` (medido em 24/12/2026: 86 → 199 ms), porque o navegador fotografa a tela antiga antes de mostrar a nova. Por isso o voo é FLIP numa cópia fixa (`.title-fly`) e a marcação é FLIP no `::before`.
-- A marcação do item ativo é o `::before` do item, uma camada abaixo dos vizinhos (`z-index`): fundo novo em `.nav-item` ou na aba cobre a marcação em trânsito.
+- A marcação do item ativo é o `::before` do item, uma camada abaixo dos vizinhos (`z-index`): fundo novo em `.nav-item` ou na aba cobre a marcação em trânsito. Em Foco/Outros a marcação é a peça clara inteira do segmentado (no desktop e no celular), não mais um sublinhado.
 - `data-intro` tem de sair ~700 ms depois da carga; se ficar, cada linha que a rolagem monta entra animada.
 - O script não cobre dois casos já corrigidos, confira à mão se mexer no voo: com o painel de leitura desligado, clique direito numa linha não pode lançar o título (leitor sem caixa); clique duplo (tela cheia) cancela o voo em curso.
 - Durante o círculo do tema a página capturada não recebe clique (ele cai em `<html>`; `pointer-events` no `::view-transition` não resolve). O `revealTheme` repassa esse clique ao elemento de baixo. Para testar isso use `page.mouse.click`/`touchscreen.tap` crus: o `locator.click()` do Playwright espera o alvo receber eventos e só clica depois de a transição acabar.
