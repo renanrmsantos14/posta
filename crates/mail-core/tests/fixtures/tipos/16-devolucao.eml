@@ -1,0 +1,40 @@
+From: Mail Delivery Subsystem <mailer-daemon@exemplo.com>
+To: renan@exemplo.com
+Subject: =?UTF-8?B?RmFsaGEgbmEgZW50cmVnYTogT3LDp2FtZW50byBkZSBqYW5laXJv?=
+Date: Thu, 24 Dec 2026 16:29:00 -0300
+Message-ID: <16-devolucao@exemplo.com>
+MIME-Version: 1.0
+Content-Type: multipart/report; boundary="=_limite_12_report"; report-type=delivery-status
+
+--=_limite_12_report
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+N=C3=A3o foi poss=C3=ADvel entregar sua mensagem.
+
+Destinat=C3=A1rio: inexistente@exemplo.com.br
+Motivo: 550 5.1.1 usu=C3=A1rio desconhecido.
+
+Verifique o endere=C3=A7o e tente novamente.
+
+--=_limite_12_report
+Content-Type: message/delivery-status
+Content-Transfer-Encoding: 7bit
+
+Reporting-MTA: dns; mx.exemplo.com
+
+Final-Recipient: rfc822; inexistente@exemplo.com.br
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 5.1.1 User unknown
+
+--=_limite_12_report
+Content-Type: text/rfc822-headers; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+From: renan@exemplo.com
+To: inexistente@exemplo.com.br
+Subject: Orçamento de janeiro
+Date: Thu, 24 Dec 2026 09:00:00 -0300
+
+--=_limite_12_report--

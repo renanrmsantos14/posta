@@ -1,9 +1,8 @@
 //! Sincronização IMAP → Store. Uma conexão por chamada; `idle_wait` espera novidades (IMAP IDLE).
 
 use imap::Session;
-use mail_parser::{Charset, DecodeProblems, MessageParser, MessagePart, PartKind};
+use mail_parser::MessageParser;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -12,6 +11,8 @@ use imap::types::UnsolicitedResponse;
 use imap_proto::NameAttribute;
 
 use crate::attachments;
+use crate::body;
+use crate::extras;
 use crate::utf7;
 use crate::oauth::{Provider, XOauth2};
 use crate::folders::{is_system, new_name, pick, renamed, system_names, user_folders, with_children, Folder, Listed, Role};
@@ -214,29 +215,9 @@ fn idle_sliced(live: &mut Live, mailbox: &str, timeout: Duration, slice: Duratio
     }
 }
 
-/// Texto de uma parte text/html. Sem `charset` declarado (clientes antigos, 8-bit) e com bytes que não são UTF-8
-/// válido, lê como windows-1252 (Latin-1 com os acentos do Windows) em vez de trocar cada byte por U+FFFD.
-fn part_text<'a>(p: &MessagePart<'a>) -> Option<Cow<'a, str>> {
-    let (text, problems) = p.text_checked()?;
-    let declared = p.content_type().and_then(|c| c.attribute("charset")).is_some();
-    if declared || !problems.contains(DecodeProblems::MALFORMED_CHARSET) {
-        return Some(text);
-    }
-    Some(Charset::Windows1252.decode(&p.decoded()).into_owned().into())
-}
-
-/// Primeiro texto da mensagem; só HTML vira texto puro (para busca e prévia).
-fn body_text(m: &mail_parser::Message) -> String {
-    let Some(p) = m.text_body().next() else { return String::new() };
-    let text = part_text(&p).map(|t| t.into_owned()).unwrap_or_default();
-    if matches!(p.kind(), PartKind::Html) {
-        mail_parser::html_to_text(&text)
-    } else {
-        text
-    }
-}
-
-pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64, own_addr: &str) -> NewMessage {
+/// Mensagem crua → pronta para gravar. Público só para o corpus de e-mails (`tests/tipos_corpus.rs` e `examples/corpus_json.rs`).
+#[doc(hidden)]
+pub fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_date: i64, own_addr: &str) -> NewMessage {
     let msg = MessageParser::default().parse(raw);
     let from = msg.as_ref().and_then(|m| m.from()).and_then(|f| f.first());
     let from_addr = from.and_then(|f| f.address()).unwrap_or_default().to_string();
@@ -253,19 +234,11 @@ pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_da
     } else {
         reply_addr
     };
-    let html = msg
-        .as_ref()
-        .map(|m| {
-            // `html_body` também traz texto puro convertido; só interessa HTML de verdade.
-            let html = m
-                .html_body()
-                .filter(|p| matches!(p.kind(), PartKind::Html))
-                .filter_map(|p| part_text(&p))
-                .collect::<Vec<_>>()
-                .join("\n");
-            attachments::inline_cids(m, html)
-        })
-        .unwrap_or_default();
+    // Corpo e mensagens internas dividem o mesmo teto de imagens embutidas.
+    let mut embed = attachments::Embed::default();
+    let body = msg.as_ref().map(|m| body::compose(m.root(), &mut embed)).unwrap_or_default();
+    let attachments = msg.as_ref().map(|m| attachments::list(m.root(), &embed.shown)).unwrap_or_default();
+    let extras = msg.as_ref().map(|m| extras::collect(m.root(), &attachments, &mut embed)).unwrap_or_default();
     NewMessage {
         uid,
         from_name: from.and_then(|f| f.name()).unwrap_or_default().to_string(),
@@ -276,9 +249,10 @@ pub(crate) fn parse(uid: u32, raw: &[u8], seen: bool, flagged: bool, fallback_da
             .and_then(|m| m.date())
             .map(|d| d.to_timestamp())
             .unwrap_or(fallback_date),
-        body_text: msg.as_ref().map(body_text).unwrap_or_default(),
-        body_html: html.clone(),
-        attachments: msg.as_ref().map(|m| attachments::list(m, &html)).unwrap_or_default(),
+        body_text: body.text,
+        body_html: body.html,
+        attachments,
+        extras,
         seen,
         flagged,
         message_id: msg.as_ref().and_then(|m| m.message_id()).unwrap_or_default().to_string(),
@@ -498,9 +472,13 @@ fn param<'a>(params: &'a imap_proto::types::BodyParams, key: &str) -> Option<&'a
 /// inteira, a lista passa a ser a do mail-parser, que é a que `attachments::extract` usa.
 fn structure_attachments(bs: &imap_proto::types::BodyStructure) -> Vec<attachments::Attachment> {
     use imap_proto::types::BodyStructure as B;
-    fn walk(bs: &B, out: &mut Vec<attachments::Attachment>) {
+    // `seen` conta também as partes técnicas, como `list` e `extract`, para o índice não andar.
+    fn walk(bs: &B, signed: bool, seen: &mut u32, out: &mut Vec<attachments::Attachment>) {
         let (common, other, text) = match bs {
-            B::Multipart { bodies, .. } => return bodies.iter().for_each(|b| walk(b, out)),
+            B::Multipart { common, bodies, .. } => {
+                let signed = common.ty.subtype.eq_ignore_ascii_case("signed");
+                return bodies.iter().for_each(|b| walk(b, signed, seen, out));
+            }
             B::Basic { common, other, .. } => (common, other, false),
             B::Text { common, other, .. } => (common, other, true),
             B::Message { common, other, .. } => (common, other, false),
@@ -509,17 +487,22 @@ fn structure_attachments(bs: &imap_proto::types::BodyStructure) -> Vec<attachmen
         let name = disp.and_then(|d| param(&d.params, "filename")).or_else(|| param(&common.ty.params, "name"));
         let attached = disp.is_some_and(|d| d.ty.eq_ignore_ascii_case("attachment"));
         let inline = disp.is_some_and(|d| d.ty.eq_ignore_ascii_case("inline"));
+        let mime = format!("{}/{}", common.ty.ty, common.ty.subtype).to_lowercase();
         if attached || (!text && !inline && name.is_some()) {
-            out.push(attachments::Attachment {
-                name: name.unwrap_or("anexo").to_string(),
-                mime: format!("{}/{}", common.ty.ty, common.ty.subtype).to_lowercase(),
-                size: other.octets as u64,
-                index: out.len() as u32,
-            });
+            if !attachments::is_technical(&mime, signed) {
+                out.push(attachments::Attachment {
+                    name: name.unwrap_or("anexo").to_string(),
+                    mime,
+                    size: other.octets as u64,
+                    index: *seen,
+                    part: None,
+                });
+            }
+            *seen += 1;
         }
     }
     let mut out = Vec::new();
-    walk(bs, &mut out);
+    walk(bs, false, &mut 0, &mut out);
     out
 }
 
