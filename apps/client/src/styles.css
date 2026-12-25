@@ -49,10 +49,10 @@
 [data-font="inter"] { --sans: Inter, "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --num: var(--sans); }
 [data-font="serif"] { --sans: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; --num: var(--sans); }
 
-/* Densidade da barra lateral: altura vertical dos itens (padrão = média). */
-:root, [data-rail="medium"] { --rail-pad: 6px; }
-[data-rail="compact"] { --rail-pad: 3px; }
-[data-rail="comfortable"] { --rail-pad: 9px; }
+/* Densidade da barra lateral: altura dos itens (padrão = média). */
+:root, [data-rail="medium"] { --rail-h: 30px; }
+[data-rail="compact"] { --rail-h: 26px; }
+[data-rail="comfortable"] { --rail-h: 36px; }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -110,9 +110,9 @@ kbd {
 /* Lateral (e gaveta do celular): marca no topo, pastas que rolam no meio, rodapé preso embaixo. */
 .rail, .rail-panel { display: flex; flex-direction: column; background: var(--rail); }
 .rail { border-right: 1px solid var(--line); }
-.rail-head { flex: none; display: flex; align-items: center; height: var(--head); padding: 0 18px; }
+.rail-top { flex: none; display: flex; align-items: center; height: var(--head); padding: 0 18px; }
 .brand { font: 600 19px/24px var(--serif); letter-spacing: -0.01em; color: var(--strong); }
-.rail-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 2px 10px 14px; overflow-y: auto; }
+.rail-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 2px 8px 14px; overflow-y: auto; }
 .rail-foot { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 10px 18px; }
 .rail-state { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font: 11.5px/15px var(--num); color: var(--muted); }
 .rail-state > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -121,46 +121,33 @@ kbd {
 .nav-item {
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: var(--rail-pad) 8px;
+  width: 100%; min-height: var(--rail-h); padding: 0 10px;
   border: 0; border-radius: var(--r6);
   background: transparent;
-  color: var(--muted);
-  font-weight: 500;
+  color: var(--text);
+  font-size: 13.5px; font-weight: 450; line-height: 18px;
   text-align: left;
   cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
 /* A marcação do item ativo é uma camada própria, atrás do rótulo: quando o item muda pelo ponteiro, ela desliza do anterior
    até o novo (motion.ts). O item ativo fica uma camada abaixo dos vizinhos para a marcação em trânsito passar por trás dos rótulos deles. */
-.nav-item[aria-current="page"] { z-index: 0; color: var(--strong); }
+.nav-item[aria-current="page"] { z-index: 0; color: var(--strong); font-weight: 600; }
 .nav-item[aria-current="page"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--selected); transform-origin: 0 0; }
 @media (hover: hover) and (pointer: fine) {
-  .nav-item:hover:not([aria-current="page"]) { background: var(--hover); color: var(--text); }
+  .nav-item:hover:not([aria-current="page"]) { background: var(--hover); }
 }
 /* O ícone e o rótulo ficam na mesma linha; o contador vai para a ponta (largo) ou ao lado do ícone (estreito). */
 .nav-icon { display: contents; }
-.nav-item svg { flex: none; }
+.nav-item svg { flex: none; color: var(--muted); }
+.nav-item[aria-current="page"] svg { color: inherit; }
 .nav-label { order: 2; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.count.plain { color: var(--muted); background: var(--hover); }
-.count {
-  order: 3;
-  margin-left: auto;
-  font: 500 11px/1 var(--num);
-  color: var(--blue);
-  background: var(--blue-bg);
-  padding: 3px 7px;
-  border-radius: 9999px;
-  transition: transform 200ms var(--ease-out);
-}
-.rail-section { display: flex; flex-direction: column; gap: 4px; }
-.rail-label {
-  font: 500 11px/1 var(--sans);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
-  padding: 0 8px 6px;
-}
-.account { display: flex; align-items: center; gap: 10px; padding: calc(var(--rail-pad) - 1px) 8px; color: var(--muted); }
+/* Contador em texto, sem pílula: o peso da lateral fica no nome da pasta. */
+.count { order: 3; margin-left: auto; font: 400 12px/1 var(--num); color: var(--faint); transition: transform 200ms var(--ease-out); }
+.nav-item[aria-current="page"] .count { color: var(--text); font-weight: 500; }
+.rail-section { display: flex; flex-direction: column; }
+.rail-label { display: flex; align-items: center; height: 26px; padding: 0 10px; font: 550 11.5px/16px var(--sans); letter-spacing: 0.01em; color: var(--faint); }
+.account { display: flex; align-items: center; gap: 10px; min-height: var(--rail-h); padding: 0 10px; font-size: 13.5px; color: var(--muted); }
 .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar {
   display: grid; place-items: center; flex: none;
@@ -709,7 +696,6 @@ kbd {
 .settings-account > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draft-saved { font-size: 12px; color: var(--faint); animation: fade-in 200ms ease; }
 @keyframes fade-in { from { opacity: 0; } }
-.nav-item .count.plain { background: var(--selected); color: var(--muted); }
 .account-btn { width: 100%; background: transparent; border: 0; text-align: left; cursor: pointer; border-radius: var(--r8); }
 .account-btn:hover { background: var(--selected); }
 .account-btn[aria-pressed="true"] { background: var(--selected); color: var(--strong); }
@@ -941,7 +927,7 @@ kbd {
   .app { --rail-w: 64px; }
   .resizer[data-edge="rail"] { display: none; }
   .rail .rail-scroll { padding: 2px 8px 12px; gap: 10px; }
-  .rail .rail-head { justify-content: center; padding: 0; }
+  .rail .rail-top { justify-content: center; padding: 0; }
   .rail .brand span, .rail .rail-state > :not(.offline-badge) { display: none; }
   .rail .rail-foot { flex-direction: column; padding: 8px 0 10px; }
   /* Sem lugar para o texto, o selo de offline fica só com o ícone (o `title` diz o resto). */
@@ -949,9 +935,9 @@ kbd {
   .rail .nav-label, .rail .rail-label, .rail .rail-sub, .rail .account-name, .rail .nav-item > span:not(.nav-icon):not(.count),
   .rail .folder-actions, .rail .add-account span { display: none; }
   .rail-section + .rail-section, .rail .rail-scroll > .rail-section:not(:first-child) { padding-top: 10px; border-top: 1px solid var(--line); }
-  .nav-item { justify-content: center; gap: 3px; padding: 6px 4px; }
-  .count { margin-left: 0; padding: 2px 5px; font-size: 10px; }
-  .account { justify-content: center; padding: 5px 0; }
+  .nav-item { justify-content: center; gap: 3px; padding: 0 4px; }
+  .count { margin-left: 0; font-size: 10.5px; }
+  .account { justify-content: center; padding: 0; }
   .rail .btn.ghost.add-account { justify-content: center; }
   .message { padding: 40px 32px 80px; }
 }
@@ -1160,11 +1146,10 @@ kbd {
 
 /* ---------- Pastas do usuário, categorias e arrastar ---------- */
 .rail-head { display: flex; align-items: center; justify-content: space-between; padding-right: 2px; }
-.rail-head .rail-label { padding-bottom: 0; }
 .rail-head .icon-btn { width: 22px; height: 22px; border-color: transparent; }
-.rail-sub { font: 500 11px/1 var(--sans); color: var(--faint); padding: 8px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-sub { font: 500 11px/1 var(--sans); color: var(--faint); padding: 8px 10px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-row { position: relative; display: flex; align-items: center; }
-.folder-row .nav-item { padding-left: calc(8px + var(--depth, 0) * 14px); min-width: 0; }
+.folder-row .nav-item { padding-left: calc(10px + var(--depth, 0) * 14px); min-width: 0; }
 .folder-row .nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Camada 2, aqui e na seta: os itens da lateral estão na 1, acima da marcação que desliza. */
 .folder-actions { position: absolute; right: 2px; z-index: 2; display: none; gap: 0; background: var(--rail); border-radius: var(--r6); }
@@ -1193,7 +1178,7 @@ kbd {
   border: 0; border-radius: var(--r4); background: transparent; color: var(--muted); cursor: pointer;
 }
 @media (hover: hover) { .folder-caret:hover { color: var(--strong); background: var(--hover); } }
-.folder-row:has(.folder-caret) .nav-item { padding-left: calc(18px + var(--depth, 0) * 14px); }
+.folder-row:has(.folder-caret) .nav-item { padding-left: calc(20px + var(--depth, 0) * 14px); }
 @media (pointer: coarse) { .folder-caret { width: 32px; height: 36px; left: calc(var(--depth, 0) * 14px - 6px); } }
 
 .cat-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
@@ -1526,28 +1511,30 @@ button.scope-chip { cursor: pointer; }
 [data-acct-color="yellow"] { --acct: var(--yellow); --acct-bg: var(--yellow-bg); }
 [data-acct-color="red"] { --acct: var(--red); --acct-bg: var(--red-bg); }
 
-.acct-list { display: flex; flex-direction: column; gap: 2px; }
+.acct-list { display: flex; flex-direction: column; gap: 4px; }
+.acct-sec[data-open]:not(:last-child) { margin-bottom: 8px; }
 .acct-sec { display: flex; flex-direction: column; }
 .acct-head {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: var(--rail-pad) 8px;
-  border: 0; border-radius: var(--r6); background: transparent; color: var(--text);
-  font-weight: 600; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 0 10px;
+  border: 0; border-radius: var(--r6); background: transparent; color: var(--faint);
+  font: 550 11.5px/16px var(--sans); letter-spacing: 0.01em; text-align: left; cursor: pointer;
   transition: background-color 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) { .acct-head:hover { background: var(--hover); } }
-.acct-caret { flex: none; color: var(--faint); transition: transform 200ms var(--ease-out); }
+/* O cabeçalho da conta é um rótulo de seção que abre e fecha: nome, seta logo depois, contador na ponta. */
+.acct-caret { order: 1; flex: none; transition: transform 200ms var(--ease-out); }
 .acct-sec[data-open] .acct-caret { transform: rotate(90deg); }
 .acct-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--acct, var(--muted)); }
 /* Larga: o cabeçalho mostra o endereço, como no Outlook; o ponto só aparece na barra estreita. */
 .acct-head .acct-dot { display: none; }
-.acct-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acct-head .count { order: 0; margin-left: 0; }
+.acct-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-head .count { order: 2; }
 .acct-body {
   display: grid; grid-template-rows: 0fr; visibility: hidden;
   transition: grid-template-rows 200ms ease-out, visibility 0s linear 200ms;
 }
 .acct-sec[data-open] .acct-body { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
-.acct-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding-left: 10px; }
+.acct-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 
 /* Conta acima da pasta, em linha própria: o nome da pasta nunca é cortado pelo da conta. */
 .list-title .list-scope { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 500 11px/1.3 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
@@ -1559,10 +1546,9 @@ button.scope-chip { cursor: pointer; }
 .menu-btn { border: 0; background: transparent; }
 
 /* Painel de pastas (base da gaveta). */
-.rail-panel .nav-item { justify-content: flex-start; gap: 10px; padding: var(--rail-pad) 8px; }
-.rail-panel .count { margin-left: auto; padding: 3px 7px; font-size: 11px; }
-.rail-panel .acct-head .count { margin-left: 0; }
-.rail-panel .account { justify-content: flex-start; padding: calc(var(--rail-pad) - 1px) 8px; }
+.rail-panel .nav-item { justify-content: flex-start; gap: 10px; padding: 0 10px; }
+.rail-panel .count { margin-left: auto; font-size: 12px; }
+.rail-panel .account { justify-content: flex-start; padding: 0 10px; }
 .rail-panel .rail-section + .rail-section { padding-top: 0; border-top: 0; }
 /* Toque: a linha responde ao dedo, já que não há hover. */
 @media (hover: none) { .row:active { background: var(--hover); } }
@@ -1596,9 +1582,9 @@ button.scope-chip { cursor: pointer; }
 /* Barra estreita: seções só com o ponto e o contador. */
 @media (max-width: 1080px) {
   .rail .acct-head .acct-dot { display: block; }
-  .rail .acct-head { justify-content: center; gap: 4px; padding: 6px 4px; }
+  .rail .acct-head { justify-content: center; padding: 0 4px; }
+  .rail .acct-head .count { margin-left: 0; }
   .rail .acct-name, .rail .acct-caret { display: none; }
-  .rail .acct-inner { padding-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,9 +18,9 @@
     box.setAttribute("role", "alert");
     box.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;" +
       "justify-content:center;gap:12px;padding:24px;text-align:center;font:15px/1.45 system-ui,sans-serif;" +
-      "background:var(--bg,#fbfbfa);color:var(--text,#2f3437)";
+      "background:var(--bg,#fafafa);color:var(--text,#262626)";
     box.innerHTML = "<strong style='font-size:17px'>O RenanMail está demorando para abrir</strong>" +
-      "<span style='max-width:320px;color:var(--muted,#65645f)'>Toque em Recarregar. Se continuar, feche o app " +
+      "<span style='max-width:320px;color:var(--muted,#545454)'>Toque em Recarregar. Se continuar, feche o app " +
       "pela tela de apps recentes e abra de novo.</span>" +
       "<button type='button' style='margin-top:4px;padding:10px 20px;border:0;border-radius:8px;font:inherit;" +
       "font-weight:600;background:var(--blue,#1f6c9f);color:var(--on-blue,#fff)'>Recarregar</button>";

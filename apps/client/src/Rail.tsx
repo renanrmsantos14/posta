@@ -98,7 +98,7 @@ export function Rail(p: Props) {
         onClick={() => go(() => p.open(view, account))}
         onContextMenu={(e) => { e.preventDefault(); p.onContext(e.clientX, e.clientY, view); }}
         {...(view === "starred" ? {} : p.drop(dropAt, dropAt))}>
-        <span className="nav-icon"><Icon size={16} weight="bold" /></span>
+        <span className="nav-icon"><Icon size={16} /></span>
         <span className="nav-label">{label}</span>
         {n > 0 && <>{" "}<span className="count" aria-hidden>{n}</span></>}
       </button>
@@ -108,9 +108,9 @@ export function Rail(p: Props) {
   const extra = (label: string, Icon: typeof FileText, n: number, current: boolean, run: () => void) => (
     <button type="button" className="nav-item" title={label} aria-label={n > 0 ? `${label} ${n}` : label} onClick={() => go(run)}
       aria-current={current && !(multi && p.accountFilter) ? "page" : undefined}>
-      <span className="nav-icon"><Icon size={16} weight="bold" /></span>
+      <span className="nav-icon"><Icon size={16} /></span>
       <span className="nav-label">{label}</span>
-      {n > 0 && <>{" "}<span className="count plain" aria-hidden>{n}</span></>}
+      {n > 0 && <>{" "}<span className="count" aria-hidden>{n}</span></>}
     </button>
   );
   const extras = (
@@ -174,7 +174,7 @@ export function Rail(p: Props) {
             <div key={s.id} className="folder-row">
               <button type="button" className="nav-item" title={s.query} aria-current={p.activeSearch === s.id ? "page" : undefined}
                 onClick={() => go(() => p.openSearch(s))} onContextMenu={(e) => { e.preventDefault(); p.onSearchContext(e.clientX, e.clientY, s); }}>
-                <span className="nav-icon"><MagnifyingGlass size={16} weight="bold" /></span>
+                <span className="nav-icon"><MagnifyingGlass size={16} /></span>
                 <span className="nav-label">{s.name}</span>
               </button>
               <span className="folder-actions">
@@ -213,7 +213,7 @@ export function Rail(p: Props) {
   const synced = syncedLabel(p.syncedAt);
   const shell = (
     <>
-      <div className="rail-head"><div className="brand" title="RenanMail">R<span>enanMail</span></div></div>
+      <div className="rail-top"><div className="brand" title="RenanMail">R<span>enanMail</span></div></div>
       <div className="rail-scroll">{body}</div>
       <div className="rail-foot">
         <div className="rail-state">

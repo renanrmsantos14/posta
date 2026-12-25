@@ -5,7 +5,7 @@
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 3 · sozinho
+- Próximo passo: tarefa 4 · sozinho
 - Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
 - Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
@@ -37,6 +37,11 @@
 | 25/12/2026 | Tarefa 2: "Sincronizado às HH:MM" é a hora da última ida ao servidor sem erro (geral ou de uma pasta), guardada em `localStorage` (`posta.lastSync`); de outro dia mostra a data | o `mail-core` não muda e a hora tem de valer entre uma abertura e outra | Claude |
 | 25/12/2026 | Tarefa 2: no trilho de 64 px a marca vira "R", o rodapé fica só com os dois ícones (a hora vai para a dica do Sincronizar) e o selo Offline vira ícone | não cabe texto em 64 px | Claude |
 | 25/12/2026 | Tarefa 2: com o painel Embaixo ou Desligado o cabeçalho da lista fica logo abaixo do cabeçalho do leitor (segunda linha), não na mesma linha da marca | a lista ocupa a coluna da direita inteira, abaixo da barra de ações (decisão da tarefa 1) | Claude |
+| 25/12/2026 | Tarefa 3: o Claro usa os neutros puros do `prototipo/style.css` (lateral `#f5f5f5`, texto `#262626`, fio `#e6e6e6`), não os neutros quentes do `base.css` | o print escolhido foi renderizado com o `style.css`, que redefine os tokens do kit; é o que a decisão de 24/12 chama de "neutros do protótipo" | Claude |
+| 25/12/2026 | Tarefa 3: `--faint` do Claro fica em `#696969` (protótipo: `#6e6e6e`) e `--selected` é sólido `#ebebeb` | `#6e6e6e` sobre a seleção dá 4,2:1; o app usa `--selected` também como fundo opaco | Claude |
+| 25/12/2026 | Tarefa 3: densidade da lateral vira altura do item (`--rail-h`): Compacta 26, Média 30, Confortável 36 px; rótulos e cabeçalhos de conta ficam em 26 px nas três | o desenho dá 30 px no padrão; as três opções continuam distinguíveis | Claude |
+| 25/12/2026 | Tarefa 3: todo contador da lateral é texto em `--faint` (não lidas e total de rascunhos iguais); o canto do item continua `--r6` (protótipo: 8 px) | o desenho não distingue os dois; `--r6` é o que a preferência "Cantos" e o `verificar-ui-temas` medem | Claude |
+| 25/12/2026 | Tarefa 3: a classe da marca passa de `.rail-head` a `.rail-top` | `.rail-head` já era do cabeçalho "Pastas" da árvore de pastas, que na tarefa 2 herdou 52 px de altura por engano | Claude |
 
 ## Tarefas e provas
 Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arquivos). Tamanhos são estimativa do mapa.
@@ -45,7 +50,7 @@ Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arq
 |---|---|---|---|---|---|
 | 1 | Leitor com cabeçalho próprio (tela: emil-design-eng): barra só de ícones e busca no cabeçalho da coluna do leitor; some a faixa de comandos; cabeçalhos como linha nova da grade `.route`; tokens `--head`, `--field`, `--line-soft`, `--accent-soft`; seção "Casca" no `DESIGN.md` (que já existe); a janela separada da mensagem herda o cabeçalho novo. ~400 linhas. Prova: prints a 1440/1280/1024, nos três modos do painel e na janela separada; atalhos; "Mais" | PR de movimento | V5, V6, V8, V9, V17 | Fable | 25/12/2026 |
 | 2 | Lateral com marca e rodapé; Novo email no cabeçalho da lista (tela: emil-design-eng): somem a faixa de cima e o rodapé no desktop; "Sincronizado às HH:MM" no cliente; `TopBar` fica só para o celular. ~350 linhas. Prova: prints desktop e celular; Configurações abrindo e voltando | 1 | V1, V2, V11, V12 | Fable | 25/12/2026 |
-| 3 | Lateral nova e tema Claro neutro (tela: emil-design-eng): item de 30 px, rótulos, contadores, contas, trilho de 64 px; neutros do protótipo no tema Claro; miniaturas e prévia de Aparência. ~250 linhas. Prova: prints em 4 temas; script de contraste | 2 | V2, V10 | Fable | |
+| 3 | Lateral nova e tema Claro neutro (tela: emil-design-eng): item de 30 px, rótulos, contadores, contas, trilho de 64 px; neutros do protótipo no tema Claro; miniaturas e prévia de Aparência. ~250 linhas. Prova: prints em 4 temas; script de contraste | 2 | V2, V10 | Fable | 25/12/2026 |
 | 4 | Cabeçalho da lista e segmentado (tela: emil-design-eng): "N não lidas · escopo", Filtro e Triagem em ícone, Foco/Outros segmentado com a marcação que desliza. ~200 linhas. Prova: prints e câmera lenta da troca de aba | 2 | V3, V13 | Fable | |
 | 5 | Linha de 4 linhas (tela: emil-design-eng): grade nova da linha em Confortável, seleção arredondada, conta em texto, grupos por data, esqueletos na altura nova; Hoje e Rascunhos sem regressão. ~350 linhas. Prova: prints nas três densidades; `ui-bench` (rolagem de 50 mil) | 4 | V4, V12, V14 | Fable | |
 | 6 | Conversa e anexos (tela: emil-design-eng): coluna de 720 px, meta, anteriores em linha, mensagem aberta, fichas de anexo no fim; convite, encaminhado, aviso de `winmail.dat` e foto no corpo cabem na coluna sem mudar de desenho. ~400 linhas (anexos viram tarefa própria se passar de 600). Prova: prints da conversa de 4 mensagens e da galeria de tipos de e-mail; voo do título em câmera lenta | 1 | V7, V13, V18 | Fable | |
