@@ -406,6 +406,7 @@ export const api = isTauri
       loadBodies: (ids: number[]) => invoke<void>("load_bodies", { ids }),
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
+      readAttachment: (id: number, index: number) => invoke<ArrayBuffer>("read_attachment", { id, index }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
       saveImage: (name: string, data: Uint8Array) => invoke<string>("save_image", { name, data: Array.from(data) }),
       unsubscribeInfo: (id: number) => invoke<Unsubscribe | null>("unsubscribe_info", { id }),

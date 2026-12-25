@@ -950,6 +950,17 @@ async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> Cmd
     Ok(path.display().to_string())
 }
 
+/// Conteúdo do anexo para a pré-visualização na interface (bytes crus, sem gravar em disco).
+#[tauri::command]
+async fn read_attachment(app: AppHandle, id: i64, index: u32) -> CmdResult<tauri::ipc::Response> {
+    let data = blocking(app, move |st| {
+        let raw = fetch_raw_online(st, id)?;
+        mail_core::attachments::extract_for_preview(&raw, index)
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(data))
+}
+
 /// Extensão pelo conteúdo: só imagem vai para o disco por este caminho, e o nome que veio do e-mail não escolhe o tipo.
 fn image_ext(data: &[u8]) -> Option<&'static str> {
     match data {
@@ -2067,6 +2078,7 @@ pub fn run() {
             open_message,
             load_bodies,
             save_attachment,
+            read_attachment,
             forward_attachments,
             forward_eml::forward_as_eml,
             save_eml,
