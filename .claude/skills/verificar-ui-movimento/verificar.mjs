@@ -198,6 +198,17 @@ async function pickTheme(page) {
   await page.waitForFunction(() => document.querySelector(".message .thread") && !document.querySelector(".message[aria-busy]"), null, { timeout: 20000 });
   check(folds > 0 && (await senderY()) === waitingAt, `conversa lenta: a espera já mostra os outros cartões do fio e o remetente não salta quando o corpo chega (${folds} cartões, y=${waitingAt})`);
   check(!(await take(page)).seen.includes("row-in thread"), "conversa lenta: quando o corpo chega o fio não repete a entrada (o cabeçalho não pisca)");
+  // Da conversa para um e-mail que ainda vai chegar: por um desenho o App ainda tem o fio anterior, que não pode aparecer
+  // sob o assunto novo. O observador vê cada desenho do React, mesmo o que não chega a ser pintado.
+  await page.evaluate(() => {
+    window.__stale = false;
+    new MutationObserver(() => {
+      if (document.querySelector(".message[aria-busy] .thread-fold") && !document.querySelector(".message .thread-msg[data-current]")) window.__stale = true;
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  await page.locator(".row", { hasText: "Churrasco no sábado?" }).first().click();
+  await page.waitForSelector(".message[aria-busy] .skel-reader");
+  check(await page.evaluate(() => !window.__stale), "da conversa para outro e-mail lento: os cartões da conversa anterior não aparecem sob o assunto novo");
   await folder(page, "Hoje"); await page.waitForTimeout(700);
   check(await page.evaluate(() => !!document.querySelector(".skel-today") && !document.querySelector(".list-pane")?.textContent.includes("Carregando…")), 'Hoje lento: grupos-fantasma, sem "Carregando…"');
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-hoje.png` });

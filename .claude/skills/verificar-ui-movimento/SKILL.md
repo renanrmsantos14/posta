@@ -30,6 +30,7 @@ Armadilhas:
 - `data-intro` tem de sair ~700 ms depois da carga; se ficar, cada linha que a rolagem monta entra animada.
 - O script não cobre dois casos já corrigidos, confira à mão se mexer no voo: com o painel de leitura desligado, clique direito numa linha não pode lançar o título (leitor sem caixa); clique duplo (tela cheia) cancela o voo em curso.
 - Durante o círculo do tema a página capturada não recebe clique (ele cai em `<html>`; `pointer-events` no `::view-transition` não resolve). O `revealTheme` repassa esse clique ao elemento de baixo. Para testar isso use `page.mouse.click`/`touchscreen.tap` crus: o `locator.click()` do Playwright espera o alvo receber eventos e só clica depois de a transição acabar.
+- Estado que dura um desenho só (o App ainda com o fio da mensagem anterior) não aparece em print nem em espera: o script usa um `MutationObserver`, que vê cada desenho do React.
 - Linha do roteiro se acha pelo assunto, não pela posição: o mock entrega uma mensagem nova segundos depois da carga e os índices andam.
 - `has(r, "row-in thread")` também casa com `row-in thread-bar`: para um elemento exato use `r.seen.includes(...)`.
 - O amostrador do script só roda na página de cima: o corpo do e-mail é um iframe sem scripts.

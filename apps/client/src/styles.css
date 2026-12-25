@@ -182,9 +182,11 @@ kbd {
 .avatar[data-color="red"] { background: var(--red-bg); color: var(--red); }
 
 /* ---------- Botões: todo pressionável responde ao toque ---------- */
-/* O retângulo azul do sistema no toque fica desligado em tudo (a propriedade herda): quem responde é o estado
-   pressionado de cada controle. */
-:root { -webkit-tap-highlight-color: transparent; }
+/* Quem tem estado pressionado próprio (`:active`) desliga o retângulo azul do sistema no toque; o que não tem fica com ele. */
+.btn, .icon-btn, .nav-item, .row, .cmd, .fab, .focus-tabs [role="tab"], .seg button, .theme-card, .swatch, .accent-dot,
+.chip.attachment, .sig-item, .toast-action, .thread-fold {
+  -webkit-tap-highlight-color: transparent;
+}
 .btn {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -1130,7 +1132,7 @@ kbd {
 .fold-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .fold-snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold-date { font: 11px/1.4 var(--num); color: var(--faint); white-space: nowrap; }
-@media (hover: none) { .thread-fold:hover { background: transparent; } }
+@media (hover: none) { .thread-fold:hover { background: transparent; } .thread-fold:active { background: var(--hover); } }
 
 /* ---------- Destinatários (o editor formatado fica em editor/editor.css) ---------- */
 .recip { align-items: flex-start; padding-top: 0; cursor: text; }

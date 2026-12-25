@@ -169,7 +169,7 @@ function MessageView({ d, fold, p }: { d: MessageDetail | null; fold: boolean; p
             aria-label="Recolher mensagem" title="Recolher">
             <CaretUp size={15} weight="bold" />
           </button>
-        ) : (
+        ) : who && (
           <button type="button" className="icon-btn expand-btn" onClick={() => p.onFull(!p.full)}
             aria-label={p.full ? "Sair da tela cheia" : "Expandir mensagem"} title={p.full ? "Voltar (Esc)" : "Expandir (clique duplo na lista)"}>
             {p.full ? <ArrowsIn size={15} weight="bold" /> : <ArrowsOut size={15} weight="bold" />}
@@ -241,8 +241,9 @@ export function ReaderPane(p: ReaderPaneProps) {
   const head = p.detail ?? p.preview;
   const title = useRef<HTMLHeadingElement>(null);
   // Conversa à espera do corpo: os outros cartões do fio (que o banco local já deu) entram no lugar. Quando o corpo chega o
-  // fio é o mesmo nó: o remetente não salta nem repete a entrada.
-  const asThread = p.threaded || (pending && p.thread.length > 1 && p.thread.some((t) => t.id === p.selectedId));
+  // fio é o mesmo nó: o remetente não salta nem repete a entrada. Sem corpo, `p.threaded` e `p.bubbles` ainda falam da
+  // mensagem anterior: o que vale é o fio já ser o da selecionada.
+  const asThread = p.detail ? p.threaded : pending && p.thread.length > 1 && p.thread.some((t) => t.id === p.selectedId);
   const currentId = p.detail?.id ?? p.selectedId;
   // A seleção mudou (ou a folha do celular reabriu na mesma mensagem) e o título já está desenhado, aberto ou ainda abrindo:
   // é a hora de o assunto pousar nele. Sem o assunto na tela (abrindo sem a linha na lista), não há onde pousar. A tela cheia
@@ -264,7 +265,7 @@ export function ReaderPane(p: ReaderPaneProps) {
             {asThread && <>
               {p.mobileActions}
               <div className="thread-bar">
-                <button type="button" className="btn ghost small" aria-pressed={p.bubbles} disabled={!p.detail} onClick={() => p.onBubbles(!p.bubbles)}
+                <button type="button" className="btn ghost small" aria-pressed={!!p.detail && p.bubbles} disabled={!p.detail} onClick={() => p.onBubbles(!p.bubbles)}
                   title="Mostrar só o texto novo de cada mensagem, sem citações e assinaturas repetidas">
                   <ChatsCircle size={14} weight={p.bubbles ? "fill" : "bold"} aria-hidden /> Só o texto novo
                 </button>
