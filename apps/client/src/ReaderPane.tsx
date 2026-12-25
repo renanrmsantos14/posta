@@ -1,5 +1,5 @@
 // Painel de leitura: cabeçalho, destinatários (com cartão de contato), anexos, corpo (HtmlBody) e a conversa dobrável.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { HtmlBody, ZoomControls, hasRemoteImages, openLink } from "./HtmlBody";
 import { PageLayout } from "./layout/primitives";
@@ -11,19 +11,11 @@ import { api, type Attachment, type MessageDetail, type MessageSummary, type Uns
 import { ImportanceMark } from "./ImportanceMark";
 import { Bubbles } from "./Bubbles";
 import { Attachments } from "./Attachments";
+import { ReaderSkeleton } from "./Skeletons";
+import { landTitle } from "./motion";
 import { toast } from "./toast";
 
 export const splitAddrs = (v: string) => v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
-
-/** "Abrindo…" só depois de 300 ms: abrir do cache não pisca. */
-function Opening() {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setShow(true), 300);
-    return () => clearTimeout(t);
-  }, []);
-  return <div className="reader-empty" role="status" aria-live="polite"><p className="reader-opening">{show ? "Abrindo…" : ""}</p></div>;
-}
 
 export interface ReaderPaneProps {
   /** Mensagem aberta (já filtrada pela seleção); null mostra o painel vazio. */
@@ -32,6 +24,8 @@ export interface ReaderPaneProps {
   error: string | null;
   /** A mensagem selecionada ainda está sendo aberta (busca do corpo no servidor). */
   opening: boolean;
+  /** Resumo da linha selecionada: enquanto o corpo não chega, o leitor já mostra o assunto e o remetente que a lista conhece. */
+  preview?: MessageSummary;
   onRetry: () => void;
   selectedId: number | null;
   threaded: boolean;
@@ -47,6 +41,8 @@ export interface ReaderPaneProps {
   own: Set<string>;
   full: boolean;
   viaKeyboard: boolean;
+  /** A folha do leitor está aberta (no celular ela fecha sem trocar a seleção). */
+  open: boolean;
   folderLabel: string;
   hasMessages: boolean;
   imagesOk: Set<number>;
@@ -137,22 +133,34 @@ function UnsubscribeBar({ id }: { id: number }) {
   );
 }
 
-function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: ReaderPaneProps }) {
-  const fromAddr = addrOf(d.from_addr);
-  const remote = p.imagesOk.has(d.id) || p.imagesFrom.has(fromAddr);
-  const suspicious = d.role === "junk" ? null : suspiciousSender(d.from_name, d.from_addr, d.reply_addr);
-  const sender = d.from_name ? `${d.from_name} <${d.from_addr}>` : d.from_addr;
+/**
+ * Cabeçalho e corpo de uma mensagem. Com `d` nulo o corpo ainda está chegando: o remetente vem de `p.preview` e o corpo é
+ * fantasma. É o mesmo componente nos dois estados para o cabeçalho ser o mesmo nó (não pisca quando o corpo chega).
+ */
+function MessageView({ d, fold, p }: { d: MessageDetail | null; fold: boolean; p: ReaderPaneProps }) {
+  const who = d ?? p.preview;
   return (
     <>
       <div className="meta">
-        <span className="avatar large" aria-hidden>{(d.from_name || d.from_addr)[0]?.toUpperCase()}</span>
-        <div className="meta-id">
-          <div className="meta-from"><button type="button" className="contact-link" onClick={(e) => p.onContact(e, sender)}>{d.from_name || d.from_addr}</button></div>
-          {d.from_name && <div className="meta-addr">{d.from_addr}</div>}
-        </div>
-        <time className="meta-date">{fmtLong.format(new Date(d.date * 1000))}</time>
-        {d.body_html && !fold && <ZoomControls />}
-        {fold ? (
+        {who ? (
+          <>
+            <span className="avatar large" aria-hidden>{(who.from_name || who.from_addr)[0]?.toUpperCase()}</span>
+            <div className="meta-id">
+              <div className="meta-from">
+                <button type="button" className="contact-link" onClick={(e) => p.onContact(e, who.from_name ? `${who.from_name} <${who.from_addr}>` : who.from_addr)}>{who.from_name || who.from_addr}</button>
+              </div>
+              {who.from_name && <div className="meta-addr">{who.from_addr}</div>}
+            </div>
+            <time className="meta-date">{fmtLong.format(new Date(who.date * 1000))}</time>
+          </>
+        ) : (
+          <>
+            <span className="skel skel-avatar" />
+            <span className="skel skel-sender" />
+          </>
+        )}
+        {d?.body_html && !fold && <ZoomControls />}
+        {d && (fold ? (
           <button type="button" className="icon-btn expand-btn" onClick={() => p.onToggleThread(d.id)}
             aria-label="Recolher mensagem" title="Recolher">
             <CaretUp size={15} weight="bold" />
@@ -162,8 +170,19 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
             aria-label={p.full ? "Sair da tela cheia" : "Expandir mensagem"} title={p.full ? "Voltar (Esc)" : "Expandir (clique duplo na lista)"}>
             {p.full ? <ArrowsIn size={15} weight="bold" /> : <ArrowsOut size={15} weight="bold" />}
           </button>
-        )}
+        ))}
       </div>
+      {d ? <MessageBody d={d} fold={fold} p={p} /> : <ReaderSkeleton />}
+    </>
+  );
+}
+
+function MessageBody({ d, fold, p }: { d: MessageDetail; fold: boolean; p: ReaderPaneProps }) {
+  const fromAddr = addrOf(d.from_addr);
+  const remote = p.imagesOk.has(d.id) || p.imagesFrom.has(fromAddr);
+  const suspicious = d.role === "junk" ? null : suspiciousSender(d.from_name, d.from_addr, d.reply_addr);
+  return (
+    <>
       <Recipients label="Para" v={d.to_addrs} onContact={p.onContact} />
       <Recipients label="Cc" v={d.cc_addrs} onContact={p.onContact} />
       {suspicious && (
@@ -206,10 +225,29 @@ function MessageView({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
 }
 
 export function ReaderPane(p: ReaderPaneProps) {
+  /**
+   * Abrindo: o artigo já entra com o que a linha sabe, e é o mesmo nó quando o corpo chega (o título não pula). Animado,
+   * cada e-mail aberto é um artigo novo (a `key`), para o conteúdo entrar atrás do título toda vez; seco (`viaKeyboard`, que o
+   * App decide), o artigo é reaproveitado.
+   */
+  const pending = !p.detail && !p.error && p.opening;
+  const head = p.detail ?? p.preview;
+  const title = useRef<HTMLHeadingElement>(null);
+  /**
+   * A mensagem que ficou na tela à espera do corpo (abertura lenta). Quando o corpo dela chega e é uma conversa, o cabeçalho que
+   * a espera já mostrava não some para entrar de novo: a conversa entra seca (`data-waited`, no styles.css).
+   */
+  const [waited, setWaited] = useState<number | null>(null);
+  const waits = pending ? p.selectedId : p.detail && p.detail.id === waited ? waited : null;
+  if (waits !== waited) setWaited(waits);
+  // A seleção mudou (ou a folha do celular reabriu na mesma mensagem) e o título já está desenhado, aberto ou ainda abrindo:
+  // é a hora de o assunto pousar nele. Sem o assunto na tela (abrindo sem a linha na lista), não há onde pousar. A tela cheia
+  // também passa por aqui: o clique duplo expande a mensagem no meio do voo, e o voo em curso pousaria no lugar antigo do título.
+  useLayoutEffect(() => landTitle(head ? title.current : null), [p.selectedId, p.open, p.full]);
   return (
     <PageLayout area="reader" as="main" aria-label="Leitura">
-        {p.detail ? (
-          <article className="message" data-instant={p.viaKeyboard || undefined}
+        {p.detail || pending ? (
+          <article key={p.viaKeyboard ? "teclado" : p.selectedId} className="message" data-instant={p.viaKeyboard || undefined} data-waited={(p.detail && waits !== null) || undefined} aria-busy={pending || undefined}
             onContextMenu={(e) => {
               if ((e.target as Element).closest("a, button, input, textarea")) return;
               e.preventDefault();
@@ -218,17 +256,17 @@ export function ReaderPane(p: ReaderPaneProps) {
             <button className="btn ghost small back" onClick={() => p.onBack()}>
               <ArrowLeft size={14} weight="bold" /> {p.full ? "Voltar" : p.folderLabel}
             </button>
-            <h1><ImportanceMark value={p.detail.importance} />{p.detail.subject || "(sem assunto)"}</h1>
-            {p.threaded && p.mobileActions}
-            {p.threaded && (
+            <h1 ref={title}>{head ? <><ImportanceMark value={head.importance} />{head.subject || "(sem assunto)"}</> : <span className="skel skel-title" />}</h1>
+            {p.detail && p.threaded && <>
+              {p.mobileActions}
               <div className="thread-bar">
                 <button type="button" className="btn ghost small" aria-pressed={p.bubbles} onClick={() => p.onBubbles(!p.bubbles)}
                   title="Mostrar só o texto novo de cada mensagem, sem citações e assinaturas repetidas">
                   <ChatsCircle size={14} weight={p.bubbles ? "fill" : "bold"} aria-hidden /> Só o texto novo
                 </button>
               </div>
-            )}
-            {p.bubbles ? (
+            </>}
+            {!p.detail ? <MessageView d={null} fold={false} p={p} /> : p.bubbles ? (
               <Bubbles thread={p.thread} current={p.detail} bodies={p.bodies} own={p.own} onContact={p.onContact} onSaveAttachment={p.onSaveAttachment} savingAtt={p.savingAtt}
                 onDragAttachment={p.onDragAttachment} onOriginal={p.onOriginal} />
             ) : p.threaded ? (
@@ -261,8 +299,6 @@ export function ReaderPane(p: ReaderPaneProps) {
             <p>{p.error}</p>
             <button type="button" className="btn" onClick={() => p.onRetry()} autoFocus>Tentar de novo</button>
           </div>
-        ) : p.opening ? (
-          <Opening key={p.selectedId} />
         ) : (
           <div className="reader-empty">
             <p>{p.hasMessages ? "Selecione uma mensagem" : ""}</p>

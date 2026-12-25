@@ -392,6 +392,9 @@ setInterval(() => {
 }, 2000);
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Verificação das esperas: `?lento=<ms>` na URL atrasa a lista, a abertura do e-mail e o "Hoje" (ex.: `/?lento=1200`).
+const SLOW = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("lento")) || 0 : 0;
+const lag = () => (SLOW ? wait(SLOW) : Promise.resolve());
 
 // Rede simulada: no console do navegador, `__mockOffline(true)` liga o modo offline (ações entram na fila).
 let offline = false;
@@ -668,12 +671,14 @@ export const mockApi = {
     return { fetched: 1, total: messages.length, errors: [], skipped: false, offline: false };
   },
   async list(view: View, limit: number, offset: number): Promise<MessageSummary[]> {
+    await lag();
     calls.list++;
     wake();
     return messages.filter((m) => inView(m, view)).sort(byTop).slice(offset, offset + limit).map(summary);
   },
   /** Cursor opaco como o do backend: `fixada:chave:id` da última linha entregue. */
   async listPage(folder: Role, cursor: string | null, limit: number): Promise<MessagePage> {
+    await lag();
     calls.listPage++;
     wake();
     const all = sortedView(folder);
@@ -761,6 +766,7 @@ export const mockApi = {
     scheduled = [...scheduled.filter((s) => s.item.id !== id), { item, draft }];
   },
   async dailyDigest(): Promise<Digest> {
+    await lag();
     await wait(120);
     wake();
     const until = Math.floor(Date.now() / 1000);
@@ -792,6 +798,7 @@ export const mockApi = {
     return all.sort((a, b) => a.date - b.date).map(summary);
   },
   async open(id: number): Promise<MessageDetail | null> {
+    await lag();
     const m = messages.find((x) => x.id === id);
     if (!m) return null;
     if (m.noBody) {

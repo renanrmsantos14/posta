@@ -22,7 +22,7 @@ Prova no mock do navegador (`pnpm dev`, porta 36480); `?lento=<ms>` atrasa lista
 | C10 | Pressionar botão, comando ou item da lateral → resposta de pressão (escala 0,97) | pendente | — |
 | C11 | Fazer qualquer uma das ações acima pelo teclado (J/K, setas, Enter, Ctrl+N) → troca imediata, sem animação | pendente | — |
 | C12 | Sistema com "reduzir movimento" → sem voo, deslize ou cascata; esqueletos sem pulsar | pendente | — |
-| C13 | Navegador sem View Transitions → tudo funciona, sem o voo e sem erro no console | pendente | — |
+| C13 | Navegador sem View Transitions → tudo funciona; só a troca de tema fica seca, sem erro no console | pendente | — |
 | C14 | `scripts/ui-bench.mjs` contra a `master`, na mesma sessão → nenhuma medida piora mais de ~10% | pendente | — |
 | C15 | Claro, escuro e dois temas extras → cápsula deslizante e esqueletos legíveis | pendente | — |
 | C16 | App instalado (Tauri no Windows e no Linux, Android) → mesmos cenários | não provado | só na máquina e no aparelho do Renan |
@@ -34,7 +34,7 @@ Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou
 Nenhum. Só interface (`apps/client`); o `mail-core` não muda.
 
 ## Quem depende do que muda
-- `App.tsx` (`select`, `openFolder`, `openComposer`, `pickTab`), `useMessageList.ts` (`reloading`), `ReaderPane.tsx`, `TodayPane.tsx`, `AppearanceSettings.tsx`, `styles.css`, `mock.ts`.
+- `App.tsx` (`select`, `openFolder`, `openComposer`, `pickTab`), `useMessageList.ts` (`loaded`), `ReaderPane.tsx`, `TodayPane.tsx`, `AppearanceSettings.tsx`, `styles.css`, `mock.ts`.
 - Seleção e painel de leitura desligado: o `ui-bench` confere (C6, C14). Lista paginada e virtualizada: C1, C2, C14 (rolagem com 50 mil).
 - Temas: C15. Atalhos e ações: C11.
 - Skills de verificação que cobrem esses arquivos: `verificar-ui-desempenho`, `verificar-ui-lista-paginada`, `verificar-ui-acoes`, `verificar-ui-temas`, `verificar-ui-layout`; nova: `verificar-ui-movimento`.

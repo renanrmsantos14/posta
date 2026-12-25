@@ -49,6 +49,8 @@ import { usePullToRefresh } from "./PullToRefresh";
 import { useNarrow } from "./layout/narrow";
 import { ReaderPane, splitAddrs } from "./ReaderPane";
 import { MessageList, type Density, type ListHandle, type ListRow } from "./MessageList";
+import { ListSkeleton } from "./Skeletons";
+import { animates, liftTitle } from "./motion";
 import { PAGE, firstPage, useMessageList, type FirstPage } from "./useMessageList";
 import { boot } from "./boot";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
@@ -155,8 +157,16 @@ export default function App() {
   const [update, setUpdate] = useState<Update | null>(null);
   /** Remonta o painel a cada abertura, mesmo com o mesmo rascunho. */
   const [composeKey, setComposeKey] = useState(0);
-  /** Cascata só na primeira abertura; buscas e atualizações trocam a lista sem animar. */
+  /** Cascata da lista: na primeira abertura e, pelo ponteiro, a cada troca de pasta ou de aba; buscas e atualizações trocam a lista sem animar. */
   const [intro, setIntro] = useState(true);
+  const introTimer = useRef(0);
+  /** A lista vai trocar: pelo ponteiro ela entra em cascata; pelo teclado, seca. */
+  const armIntro = () => { clearTimeout(introTimer.current); setIntro(animates()); };
+  /**
+   * A lista chegou: a cascata sai 700 ms depois (360 ms da linha + 12 atrasos de 18 ms, `row-in` no styles.css). Ligada, cada
+   * linha que a rolagem monta entraria animada.
+   */
+  const settleIntro = () => { clearTimeout(introTimer.current); introTimer.current = window.setTimeout(() => setIntro(false), 700); };
   const [folder, setFolder] = useState<View>("inbox");
   const [folderList, setFolderList] = useState<(Role | "starred")[]>(() => (boot.folders ? withStarred(boot.folders) : ["inbox", "starred"]));
   /** Janela da pasta atual no servidor e total que o servidor informou. */
@@ -255,7 +265,7 @@ export default function App() {
       });
     });
   }, []);
-  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox);
+  const { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loaded } = useMessageList(folder, pendingMove, refreshCounts, boot.inbox);
   /** Tamanho atual da lista, para os "Desfazer" recarregarem sem encolher a janela. */
   const listLen = useRef(0);
   listLen.current = messages.length;
@@ -292,6 +302,8 @@ export default function App() {
     return out;
   }, [visible, grouped]);
   const rowOf = useMemo(() => new Map(rows.flatMap((r) => r.members.map((m) => [m.id, r] as const))), [rows]);
+  /** O resumo que a lista tem de uma mensagem (ela pode estar dentro de uma conversa agrupada). */
+  const summaryOf = (id: number) => rowOf.get(id)?.members.find((m) => m.id === id);
   /** Ações valem para o fio todo: troca cada mensagem pelas do seu fio nesta lista. */
   const withThread = (ms: MessageSummary[]) => [...new Map(ms.flatMap((m) => rowOf.get(m.id)?.members ?? [m]).map((m) => [m.id, m])).values()];
   const checkedRows = useMemo(() => rows.filter((r) => checked.has(r.head.id)), [rows, checked]);
@@ -467,7 +479,8 @@ export default function App() {
     setLoadingFolder(true);
     (async () => {
       try {
-        await reload();
+        // Com a lista local na tela a cascata já pode sair; a sincronização com o servidor, que vem depois, demora.
+        await reload().finally(() => { if (alive) settleIntro(); });
         if (alive && remote) {
           setSyncing(true);
           // A sincronização periódica da Caixa de entrada pode estar rodando: espera a vez em vez de mostrar a pasta vazia.
@@ -482,7 +495,6 @@ export default function App() {
         if (alive) {
           setSyncing(false);
           setLoadingFolder(false);
-          setTimeout(() => setIntro(false), 700);
         }
       }
     })();
@@ -685,7 +697,7 @@ export default function App() {
       setChecked(new Set());
       setReaderOpen(false);
       setFull(false);
-      setIntro(false);
+      armIntro();
       setLoadingFolder(true);
       setFolder(role);
       after?.();
@@ -742,9 +754,16 @@ export default function App() {
 
   /** `alone`: a mensagem ocupa a janela (painel de leitura desligado); entra junto com a seleção. */
   async function select(id: number, keyboard = false, alone = false) {
+    // Seca: pelo teclado (ou a pedido, como abrir a vizinha depois de arquivar), sem toque recente (notificação) ou com
+    // "reduzir movimento". A mensagem que já está na tela (clique na linha aberta por J/K) fica no modo em que está: trocar
+    // remontaria o artigo e recarregaria o corpo. No celular ela só está na tela com a folha do leitor aberta.
+    const again = selectedId === id && (readerOpen || !narrow);
+    const dry = keyboard || again || !animates();
     selectedRef.current = id;
+    // Animada, o assunto voa da linha até o título do leitor (o pouso é do ReaderPane); medido antes de a tela mudar.
+    liftTitle(dry ? null : document.querySelector(`[data-rid="${id}"] .subject`));
     const mark = () => {
-      setViaKeyboard(keyboard);
+      if (!again) setViaKeyboard(dry);
       setSelectedId(id);
       setReaderOpen(true);
       setOpenError(null);
@@ -757,7 +776,7 @@ export default function App() {
       d = hit;
       setDetail(hit);
       remember(hit);
-      const sum = rowOf.get(id)?.members.find((m) => m.id === id);
+      const sum = summaryOf(id);
       if (sum && !sum.seen) void markSeen([sum], true, false);
     } else {
       // Clique: o banco local responde em poucos ms, então a seleção espera um instante e entra junto com o corpo
@@ -1981,7 +2000,14 @@ export default function App() {
   /** Antes do título da lista: `Apelido ›` ou `Todas as contas ›` (só com várias contas). */
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
   const listScope = multi ? (listScopeId ? { label: acctLabel(listScopeId), color: acctColor(listScopeId) } : { label: "Todas as contas" }) : undefined;
-  const pickTab = (t: "focused" | "other") => changeSetting("inbox:tab", t);
+  const pickTab = (t: "focused" | "other") => {
+    // Clique na aba que já está aberta: a lista é a mesma, e ligar a cascata faria as linhas na tela entrarem de novo.
+    if (t === tab) return;
+    // A outra aba já está carregada: a cascata começa e termina aqui.
+    armIntro();
+    settleIntro();
+    changeSetting("inbox:tab", t);
+  };
   const pull = usePullToRefresh(syncing, narrow && accounts?.length ? () => void sync(true) : undefined);
 
   return (
@@ -2002,6 +2028,7 @@ export default function App() {
         {rail()}
 
         <PageLayout area="list" aria-label="Lista de mensagens" {...pull.bind}>
+          {syncing && <div className="wire sync-wire" aria-hidden />}
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
             onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
@@ -2039,7 +2066,7 @@ export default function App() {
           ) : results && results.length === 0 ? (
             <div className="empty quiet"><p>Nada encontrado.</p></div>
           ) : !results && visible.length === 0 ? (
-            <div className="empty quiet"><p>{loadingFolder ? "Carregando…" : tabsOn ? (tab === "focused" ? "Nada em Foco. Veja a aba Outros." : "Nada em Outros.") : info.empty}</p></div>
+            loadingFolder || !loaded ? <ListSkeleton density={density} /> : <div className="empty quiet"><p>{tabsOn ? (tab === "focused" ? "Nada em Foco. Veja a aba Outros." : "Nada em Outros.") : info.empty}</p></div>
           ) : (
             // `key`: cada pasta monta a sua lista (rolagem, foco e destaque do mouse não passam de uma pasta para a outra).
             <MessageList key={folder} ref={listRef} rows={rows} grouped={grouped} density={density} selectedId={selectedId} checked={checked}
@@ -2076,10 +2103,10 @@ export default function App() {
           </div>
         )}
 
-        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId}
+        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={selectedId !== null ? summaryOf(selectedId) : undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
           expanded={expanded} bubbles={bubbles} own={ownAddrs}
-          onBubbles={setBubbles} onOriginal={showOriginal} full={full} viaKeyboard={viaKeyboard} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
+          onBubbles={setBubbles} onOriginal={showOriginal} full={full} viaKeyboard={viaKeyboard} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}
           savingAtt={savingAtt} mobileActions={mobileActions} onFull={setFull} onBack={() => (full ? setFull(false) : setReaderOpen(false))}
           onContact={openContact} onReaderContext={readerContext} onToggleThread={(id) => void toggleThreadMsg(id)}
           onShowImages={(id) => setImagesOk((s) => new Set(s).add(id))} onTrustSender={trustSender} onReportPhishing={(d) => reportPhishing([d])} onSaveAttachment={(id, att) => void saveAttachment(id, att)} onDragAttachment={dragAttachment}>

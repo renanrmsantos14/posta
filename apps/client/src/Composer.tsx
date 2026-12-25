@@ -8,6 +8,7 @@ import { aliasLines } from "./aliases";
 import { api, type Account, type Draft, type OutAttachment, type Settings } from "./api";
 import { fmtSize } from "./format";
 import { Recipients } from "./Recipients";
+import { composerIn } from "./motion";
 import { htmlToText, nodeToText, outgoingHtml, QUOTE_CLASS, sanitizeHtml, SIGNATURE_CLASS, textToHtml } from "./richtext";
 import { toast } from "./toast";
 import { type Template } from "./productivity";
@@ -361,7 +362,7 @@ export function Composer({ init, accounts, settings, onSend, onSchedule, templat
   };
 
   return (
-    <section className="composer" role="dialog" aria-labelledby="composer-title" data-leaving={leaving || undefined} data-max={maxed || undefined} data-min={minimized || undefined} data-fileover={fileOver || undefined} {...fileDrop}>
+    <section ref={composerIn} className="composer" role="dialog" aria-labelledby="composer-title" data-leaving={leaving || undefined} data-max={maxed || undefined} data-min={minimized || undefined} data-fileover={fileOver || undefined} {...fileDrop}>
       <header className="composer-head">
         <h2 id="composer-title" onDoubleClick={() => setMinimized((m) => !m)}>{draft.title}</h2>
         <div className="composer-win">

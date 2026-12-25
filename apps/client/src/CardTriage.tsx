@@ -9,6 +9,7 @@ import { shortDate } from "./dates";
 import { whenLabel, type WhenPreset } from "./when";
 import { DIR_OF, MOVE_OF, deckOf, dirOf, progress, pull, releaseDir, reopen, revisit, settle, skipped, triageKey, unsettle, type Deck, type TriageDir, type TriageMove } from "./triage";
 import { isTyping } from "./shortcuts";
+import { motionOn } from "./motion";
 import "./triage.css";
 
 /** Desfaz a ação de um gesto (devolve à Entrada, tira o adiamento). */
@@ -37,7 +38,6 @@ const TINTS = ["blue", "green", "purple", "orange"] as const;
 
 /** Cor estável por remetente. */
 const tintOf = (addr: string) => TINTS[[...addr].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Ghost { row: ListRow; dir: TriageDir; key: number; x: number; y: number }
 
@@ -75,7 +75,7 @@ export function CardTriage(p: Props) {
     if (!top) return;
     reverts.current.set(top.head.id, revert);
     setDeck((d) => settle(d, move));
-    if (!reduced()) setGhosts((g) => [...g, { row: top, dir: DIR_OF[move], key: ++seq.current, ...from }]);
+    if (motionOn()) setGhosts((g) => [...g, { row: top, dir: DIR_OF[move], key: ++seq.current, ...from }]);
     setEnter(null);
     setPicking(false);
     setReplying(false);

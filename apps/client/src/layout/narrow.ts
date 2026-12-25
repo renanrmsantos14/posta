@@ -7,4 +7,6 @@ const subscribe = (cb: () => void) => {
   return () => mq.removeEventListener("change", cb);
 };
 
-export const useNarrow = () => useSyncExternalStore(subscribe, () => mq.matches);
+/** Fora do React (motion.ts): a largura de agora. */
+export const isNarrow = () => mq.matches;
+export const useNarrow = () => useSyncExternalStore(subscribe, isNarrow);
