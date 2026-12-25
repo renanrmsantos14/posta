@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# E-mails de teste: os bytes (CRLF incluído) fazem parte do caso.
+*.eml -text

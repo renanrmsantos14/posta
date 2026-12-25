@@ -747,7 +747,7 @@ mod tests {
     #[test]
     fn candidata_sabe_se_tem_anexo() {
         let mut s = Store::open_in_memory().unwrap();
-        let att = crate::Attachment { name: "a.pdf".into(), mime: "application/pdf".into(), size: 10, index: 0 };
+        let att = crate::Attachment { name: "a.pdf".into(), mime: "application/pdf".into(), size: 10, index: 0, part: None };
         s.insert_messages("a", "INBOX", &[new_msg(1, vec![att]), new_msg(2, vec![])]).unwrap();
         let got = s.inbox_after("a", 0).unwrap();
         assert_eq!(got.iter().map(|c| c.has_attachment).collect::<Vec<_>>(), [true, false]);

@@ -396,6 +396,69 @@ kbd {
 .meta-addr { font: 12px/1.4 var(--num); color: var(--muted); }
 .meta-date { margin-left: auto; font: 12px/1.4 var(--num); color: var(--faint); text-align: right; }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-read); line-height: 1.7; }
+/* Texto puro em blocos (TextBody). */
+.text-body { white-space: normal; }
+.text-body p { margin: 0 0 14px; white-space: pre-wrap; }
+.text-body a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+.text-body > :last-child, .text-quote > :last-child, .text-fold-body > :last-child { margin-bottom: 0; }
+.text-cols { margin: 0 0 14px; font: 13px/1.6 var(--mono); white-space: pre; overflow-x: auto; overflow-wrap: normal; tab-size: 8; }
+.text-quote { margin: 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid var(--line); color: var(--muted); }
+.text-tail { color: var(--muted); }
+.text-sig { margin-top: 18px; color: var(--muted); font-size: 0.92em; line-height: 1.55; }
+.text-fold { margin: 0 0 14px; }
+.text-fold-btn { margin-left: -8px; color: var(--muted); }
+.text-fold-btn svg { transition: transform 150ms var(--ease-out); }
+.text-fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.text-fold-body { margin-top: 8px; }
+/* Cartão de convite. */
+.invite { display: flex; gap: 16px; margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r12); font-size: 13px; }
+.invite-date { flex: none; align-self: flex-start; display: grid; justify-items: center; width: 56px; padding: 8px 0; border-radius: var(--r8); background: var(--blue-bg); color: var(--blue); }
+.invite-date b { font: 500 26px/1.1 var(--serif); }
+.invite-date span { font: 500 11px/1.4 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; }
+.invite-info { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; overflow-wrap: anywhere; }
+.invite-info p { margin: 0; }
+.invite-title { margin: 0; font: 500 20px/1.25 var(--serif); color: var(--strong); }
+.invite-sub { color: var(--muted); }
+.invite-state { color: var(--red); font-weight: 600; }
+.invite[data-cancelled] .invite-title { text-decoration: line-through; }
+.invite[data-cancelled] .invite-date { background: var(--hover); color: var(--muted); }
+.invite-add { margin-top: 8px; }
+.invite-add svg, .notice .btn svg, .viewer .btn svg { vertical-align: -2px; }
+.notice > span { flex: 1 1 260px; }
+/* E-mail encaminhado como anexo, já aberto. */
+.fwd { margin: 20px 0 0; padding: 2px 0 2px 16px; border-left: 2px solid var(--line); }
+.fwd-label { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.fwd-subject { margin: 0 0 6px; font: 500 20px/1.25 var(--serif); color: var(--strong); overflow-wrap: anywhere; }
+.fwd-from { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 2px 12px; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.fwd-from p { display: grid; min-width: 0; margin: 0; }
+.fwd-from b { color: var(--strong); }
+.fwd-from span, .fwd-from time { color: var(--muted); }
+.fwd-banner { margin-top: 20px; }
+.bubble .invite { margin: 0 0 8px; }
+.bubble .fwd { margin-top: 10px; }
+/* A bolha encolhe até o texto e o iframe não tem largura própria (ficaria com 300 px): com encaminhado, usa a máxima. */
+.bubble:has(.fwd) { width: min(88%, 640px); }
+/* Foto ampliada. */
+.viewer {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: calc(12px + var(--sa-top)) calc(12px + var(--sa-right)) calc(12px + var(--sa-bottom)) calc(12px + var(--sa-left));
+  background: rgba(0, 0, 0, 0.9); cursor: zoom-out;
+}
+.viewer[open] { display: flex; flex-direction: column; gap: 12px; transition: opacity 160ms var(--ease-out); @starting-style { opacity: 0; } }
+.viewer::backdrop { background: transparent; }
+.viewer-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; cursor: auto; }
+.viewer-bar .icon-btn { width: 44px; height: 44px; border-color: transparent; background: var(--surface); }
+.viewer-bar .btn { min-height: 44px; flex: none; white-space: nowrap; }
+.viewer-status { flex: 1; min-width: 0; align-self: center; margin: 0; color: #fff; font-size: 13px; overflow-wrap: anywhere; }
+.viewer img { flex: 1; min-height: 0; width: 100%; object-fit: contain; cursor: auto; }
+@media (prefers-reduced-motion: reduce) { .viewer[open] { transition: none; } }
+@media (pointer: coarse), (max-width: 720px) {
+  .text-fold-btn, .invite-add, .notice .btn, .fwd-banner .btn { min-height: 44px; }
+}
+@media (max-width: 720px) {
+  .invite { flex-direction: column; gap: 12px; }
+  .text-cols { font-size: 12px; }
+}
 .zoom { display: inline-flex; flex: none; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r8); }
 .zoom .icon-btn { width: 26px; height: 26px; }
 .zoom-pct { min-width: 46px; height: 26px; padding: 0 4px; border: 0; border-radius: var(--r6); background: transparent; color: var(--muted);
@@ -1181,6 +1244,10 @@ kbd {
 
 /* ---------- Impressão: só a mensagem aberta ---------- */
 @media print {
+  /* Impressão leva a citação recolhida junto e quebra as colunas em vez de cortar. */
+  .text-fold-body[hidden] { display: block !important; }
+  .text-fold-btn, .invite-add, .viewer { display: none !important; }
+  .text-cols { white-space: pre-wrap; }
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
   .app, .route { display: block !important; height: auto !important; visibility: visible !important; }
   .topbar, .cmdbar-host, .statusbar, .ctx-root, .contact-card, .rail, .list-pane, .resizer, .fab, .actions, .back, .expand-btn, .zoom, .img-banner, .unsub, .thread-fold, .toaster, .composer, .confirm, .settings-page { display: none !important; }

@@ -5,9 +5,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ShieldWarning } from "@phosphor-icons/react";
 import { addrOf } from "./aliases";
 import { Attachments } from "./Attachments";
-import { dropImageMarks, freshImages, linkParts, splitSignatures } from "./bubbleText";
+import { dropImageMarks, freshImages, hrefOf, linkParts, splitSignatures } from "./bubbleText";
 import { fmtLong, shortDate } from "./dates";
-import { openLink } from "./HtmlBody";
+import { openLink, type BodyContext } from "./HtmlBody";
+import { ExtrasTop, InnerMessages } from "./MessageExtras";
 import { suspiciousSender } from "./phishing";
 import type { Attachment, MessageDetail, MessageSummary } from "./api";
 
@@ -25,12 +26,16 @@ interface Props {
   savingAtt: string | null;
   /** Desliga as bolhas e abre a mensagem na conversa completa. */
   onOriginal: (id: number) => void;
+  /** Para a mensagem encaminhada dentro de uma bolha: imagens remotas e menu de contexto. */
+  imagesOk: Set<number>;
+  onShowImages: (id: number) => void;
+  onContext: BodyContext;
 }
 
 function Linked({ text, onContact }: { text: string; onContact: Props["onContact"] }) {
   return linkParts(text).map((p, i) =>
     typeof p === "string" ? p
-    : "url" in p ? <a key={i} href={p.url} onClick={(e) => { e.preventDefault(); openLink(p.url); }}>{p.url}</a>
+    : "url" in p ? <a key={i} href={hrefOf(p.url)} onClick={(e) => { e.preventDefault(); openLink(hrefOf(p.url)); }}>{p.url}</a>
     : <button key={i} type="button" className="contact-link" onClick={(e) => onContact(e, p.email)}>{p.email}</button>,
   );
 }
@@ -59,7 +64,7 @@ function Clamped({ text, onContact }: { text: string; onContact: Props["onContac
   );
 }
 
-export function Bubbles({ thread, current, bodies, own, onContact, onSaveAttachment, onDragAttachment, savingAtt, onOriginal }: Props) {
+export function Bubbles({ thread, current, bodies, own, onContact, onSaveAttachment, onDragAttachment, savingAtt, onOriginal, imagesOk, onShowImages, onContext }: Props) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const flip = (k: string) => setOpened((s) => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n; });
   const bodyOf = (id: number) => (id === current.id ? current : bodies[id]);
@@ -90,6 +95,7 @@ export function Bubbles({ thread, current, bodies, own, onContact, onSaveAttachm
               <time className="bubble-date" dateTime={new Date(t.date * 1000).toISOString()} title={fmtLong.format(new Date(t.date * 1000))}>{shortDate(t.date)}</time>
             </div>
             {suspicious && <p className="bubble-warn" role="status"><ShieldWarning size={14} weight="bold" aria-hidden /> {suspicious}</p>}
+            {d && <ExtrasTop d={d} saving={savingAtt} onSave={onSaveAttachment} />}
             {!d || !s ? (
               <p className="bubble-text bubble-loading">{t.snippet}</p>
             ) : quote ? (
@@ -114,6 +120,7 @@ export function Bubbles({ thread, current, bodies, own, onContact, onSaveAttachm
                 })}
               </div>
             )}
+            {d && <InnerMessages d={d} remote={imagesOk.has(d.id)} bannerAbove={false} onShowImages={onShowImages} onContext={onContext} />}
             {d && d.attachments.length > 0 && (
               <Attachments id={d.id} attachments={d.attachments} saving={savingAtt} onSave={onSaveAttachment} onDrag={onDragAttachment} />
             )}

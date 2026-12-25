@@ -22,3 +22,7 @@ description: Verifica em modo mock a página de Configurações, colunas redimen
 4. Prints de referência (sobrescreva): `/home/renan/.t3/userdata/attachments/posta-config.png`, `posta-colunas.png` (durante o arrasto), `posta-tela-cheia.png`, `posta-escuro.png`. Encerre o vite ao terminar.
 
 Não coberto no mock: gravação real via `set_setting` do Tauri e notificações do sistema.
+
+## Blocos do leitor
+
+A 390 px: "Mostrar citação", "Adicionar ao calendário", "Salvar anexo" e os botões do visualizador com 44 px; o visualizador respeita `--sa-*`; `.text-cols` rola sozinho, sem rolagem lateral na página.

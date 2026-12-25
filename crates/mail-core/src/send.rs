@@ -486,6 +486,11 @@ mod tests {
         assert!(matches!(build(&acc(), &out(" , "), None), Err(Error::Invalid(_))));
     }
 
+    /// Anexos como o leitor os lista ao receber essa mensagem.
+    fn listed(raw: &[u8]) -> Vec<crate::Attachment> {
+        crate::imap_sync::parse(1, raw, false, false, 0, "").attachments
+    }
+
     fn att(name: &str, mime: &str, bytes: &[u8]) -> OutAttachment {
         OutAttachment { name: name.into(), mime: mime.into(), data: base64::engine::general_purpose::STANDARD.encode(bytes) }
     }
@@ -513,7 +518,7 @@ mod tests {
         let text = String::from_utf8_lossy(&raw);
         assert!(text.contains("multipart/mixed"), "{text}");
         let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
-        let l = crate::attachments::list(&parsed, "");
+        let l = listed(&raw);
         assert_eq!(l.len(), 2, "{l:?}");
         assert_eq!((l[0].name.as_str(), l[0].mime.as_str(), l[0].size), ("relatório.pdf", "application/pdf", 11));
         assert_eq!((l[1].name.as_str(), l[1].mime.as_str()), ("x.bin", "application/octet-stream"));
@@ -541,14 +546,12 @@ mod tests {
         assert!(html.contains("data:image/svg+xml;base64,AAAA"), "{html}");
         assert_eq!(parsed.body_text(0).unwrap().trim(), "Combinado, até amanhã.");
         // A imagem do corpo não aparece como anexo; com anexo de verdade, tudo vai dentro do mixed.
-        assert!(crate::attachments::list(&parsed, &html).is_empty());
+        assert!(listed(&raw).is_empty());
         o.attachments = vec![att("a.pdf", "application/pdf", b"%PDF")];
         let raw = build(&acc(), &o, None).unwrap().formatted();
         let text = String::from_utf8_lossy(&raw);
         assert!(text.contains("multipart/mixed") && text.contains("multipart/related"), "{text}");
-        let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
-        let html = parsed.body_html(0).unwrap();
-        let l = crate::attachments::list(&parsed, &html);
+        let l = listed(&raw);
         assert_eq!(l.len(), 1, "{l:?}");
         assert_eq!(l[0].name, "a.pdf");
     }
@@ -579,7 +582,7 @@ mod tests {
         assert!(text.contains("multipart/mixed") && text.contains("multipart/alternative"), "{text}");
         let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
         assert_eq!(parsed.body_html(0).unwrap().trim(), "<p>Olá, <b>Ana</b></p>");
-        assert_eq!(crate::attachments::list(&parsed, "").len(), 1);
+        assert_eq!(listed(&raw).len(), 1);
         // HTML em branco = texto simples.
         o.html = Some("  ".into());
         o.attachments.clear();

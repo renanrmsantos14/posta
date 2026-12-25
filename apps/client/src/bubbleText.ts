@@ -86,18 +86,28 @@ export function freshImages(msgs: BubbleHtml[]): Map<number, string[]> {
 
 export type TextPart = string | { url: string } | { email: string };
 
-const LINK = /\bhttps?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]']|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi;
+// O e-mail começa no início de um trecho (lookbehind) e a parte local tem teto: sem isso, 1 MB de "a.a.a." é quadrático.
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)\]']|(?<![\w.+-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b/gi;
+const WEB = /^(?:https?:|www\.)/i;
+
+/** Destino de um link de `linkParts` (`www.` sem esquema abre em https). */
+export const hrefOf = (url: string) => (/^www\./i.test(url) ? `https://${url}` : url);
 
 /** Texto com links e endereços de e-mail separados, para virarem clicáveis na bolha. */
 export function linkParts(text: string): TextPart[] {
   const out: TextPart[] = [];
   let last = 0;
   for (const m of text.matchAll(LINK)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    const web = WEB.test(m[0]);
+    // "...ana@x.com" ou "-ana@x.com": a pontuação da frente é do texto, não do endereço.
+    const lead = web ? 0 : /^[.+-]*/.exec(m[0])![0].length;
+    if (m[0][lead] === "@") continue;
+    const start = m.index + lead;
+    if (start > last) out.push(text.slice(last, start));
     // ")" final fica fora do link, salvo quando fecha um "(" do próprio endereço (Wikipedia: ".../Foo_(bar)").
-    const url = /^https?:/i.test(m[0]) && m[0].includes("(") && text[m.index + m[0].length] === ")" ? m[0] + ")" : m[0];
-    out.push(/^https?:/i.test(url) ? { url } : { email: url });
-    last = m.index + url.length;
+    const url = web && m[0].includes("(") && text[m.index + m[0].length] === ")" ? m[0] + ")" : m[0].slice(lead);
+    out.push(web ? { url } : { email: url });
+    last = start + url.length;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
