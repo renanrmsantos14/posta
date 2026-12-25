@@ -241,9 +241,9 @@ async function pickTheme(page) {
   const card = (id) => page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`);
   const center = async (id) => { await card(id).scrollIntoViewIfNeeded(); const b = await card(id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   await card("nord").evaluate((el) => { window.__taps = 0; el.addEventListener("click", () => window.__taps++); });
-  const [dark, nord] = [await center("dark"), await center("nord")];
-  await page.touchscreen.tap(...dark); await page.waitForTimeout(150);
-  await page.touchscreen.tap(...nord); await take(page, 1200);
+  // O centro é lido na hora de cada toque: trazer o segundo cartão à vista pode rolar a página e tirar o primeiro do lugar.
+  await page.touchscreen.tap(...await center("dark")); await page.waitForTimeout(150);
+  await page.touchscreen.tap(...await center("nord")); await take(page, 1200);
   check(await page.evaluate(() => document.documentElement.dataset.theme === "nord" && window.__taps === 1), "celular: tocar noutro tema com o círculo aberto aplica, com um clique só");
   await page.context().close();
 }

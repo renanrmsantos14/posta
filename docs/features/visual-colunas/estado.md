@@ -5,7 +5,7 @@
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 5 · sozinho
+- Próximo passo: tarefa 6 · sozinho
 - Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
 - Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
@@ -27,6 +27,11 @@
 | 25/12/2026 | A tela nova substitui a atual para todos; não vira opção em Aparência | um visual só para manter; a opção dobraria o CSS da casca e os testes | Renan (card do Go) |
 | 25/12/2026 | Um PR só, com as 7 tarefas em commits que se provam sozinhos; nada vai para a `master` em partes | cada merge na `master` publica release, e redesenho pela metade não deve chegar a quem usa. Passa de 600 linhas por isso | Claude (dito no card do Go) |
 | 25/12/2026 | O `mapa.md` (arquivo e linha) é da v0.1.57: a tarefa 1 começa refazendo o mapa das áreas que tocar | os números de linha mudaram com a mescla | Claude |
+| 25/12/2026 | Mescla da master v0.1.61: "Ordenar por" vira ícone no cabeçalho da lista, antes da Triagem (no celular fica onde a master pôs); "Encaminhar como anexo" mora no "Mais" | cabe na linha de `--head` sem tirar espaço do título; a barra só de ícones tem três grupos fixos | Claude |
+| 25/12/2026 | Tarefa 5: a listra de cor da conta fica (revê a decisão de 24/12) e a conta aparece também em texto, à direita do assunto | pedido da sessão principal; a listra é o que distingue contas de relance | sessão principal |
+| 25/12/2026 | Tarefa 5: quatro linhas são remetente, assunto e duas de prévia; conta e categoria ficam na linha do assunto, como no protótipo | uma quinta linha só para a conta gastaria altura em toda mensagem | Claude |
+| 25/12/2026 | Tarefa 5: Confortável passa de 78 para 92 px e é o padrão; Média (56) e Compacta (32) não mudam de altura; Confortável com "Prévia do texto" desligada vira a Média | sem a prévia sobrariam duas linhas vazias | Claude |
+| 25/12/2026 | Tarefa 5: seleção arredondada em `--accent-soft` e fio suave valem para as três densidades do desktop | um jeito só de mostrar a linha aberta | Claude |
 | 25/12/2026 | Tarefa 1: com o painel Embaixo ou Desligado o cabeçalho do leitor fica no topo da coluna da direita, acima da lista | a barra age sobre a seleção e a busca filtra a lista; no meio da tela (entre lista e leitor) ela ficaria longe das duas | Claude |
 | 25/12/2026 | Tarefa 1: o que cabe na barra é contado no navegador (largura real), não por limiar de largura no CSS; sai pelo fim, na ordem do desenho | os limiares antigos ignoravam o tamanho da barra (Compacta, Grande) e a largura da coluna muda com os redimensionadores | Claude |
 | 25/12/2026 | Tarefa 1: "Rótulos da barra" passa a ter duas opções (Só ícones, Com rótulos); "Automático" some e quem o tinha fica em Só ícones | a barra do desenho é só de ícones; "Automático" mostrava nomes conforme a largura da janela, que não existe mais numa coluna | Claude (assumido) |
@@ -56,7 +61,7 @@ Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arq
 | 2 | Lateral com marca e rodapé; Novo email no cabeçalho da lista (tela: emil-design-eng): somem a faixa de cima e o rodapé no desktop; "Sincronizado às HH:MM" no cliente; `TopBar` fica só para o celular. ~350 linhas. Prova: prints desktop e celular; Configurações abrindo e voltando | 1 | V1, V2, V11, V12 | Fable | 25/12/2026 |
 | 3 | Lateral nova e tema Claro neutro (tela: emil-design-eng): item de 30 px, rótulos, contadores, contas, trilho de 64 px; neutros do protótipo no tema Claro; miniaturas e prévia de Aparência. ~250 linhas. Prova: prints em 4 temas; script de contraste | 2 | V2, V10 | Fable | 25/12/2026 |
 | 4 | Cabeçalho da lista e segmentado (tela: emil-design-eng): "N não lidas · escopo", Filtro e Triagem em ícone, Foco/Outros segmentado com a marcação que desliza. ~200 linhas. Prova: prints e câmera lenta da troca de aba | 2 | V3, V13 | Fable | 25/12/2026 |
-| 5 | Linha de 4 linhas (tela: emil-design-eng): grade nova da linha em Confortável, seleção arredondada, conta em texto, grupos por data, esqueletos na altura nova; Hoje e Rascunhos sem regressão. ~350 linhas. Prova: prints nas três densidades; `ui-bench` (rolagem de 50 mil) | 4 | V4, V12, V14 | Fable | |
+| 5 | Linha de 4 linhas (tela: emil-design-eng): grade nova da linha em Confortável, seleção arredondada, conta em texto, grupos por data, esqueletos na altura nova; Hoje e Rascunhos sem regressão. ~350 linhas. Prova: prints nas três densidades; `ui-bench` (rolagem de 50 mil) | 4 | V4, V12, V14 | Fable | 25/12/2026 |
 | 6 | Conversa e anexos (tela: emil-design-eng): coluna de 720 px, meta, anteriores em linha, mensagem aberta, fichas de anexo no fim; convite, encaminhado, aviso de `winmail.dat` e foto no corpo cabem na coluna sem mudar de desenho. ~400 linhas (anexos viram tarefa própria se passar de 600). Prova: prints da conversa de 4 mensagens e da galeria de tipos de e-mail; voo do título em câmera lenta | 1 | V7, V13, V18 | Fable | |
 | 7 | Verificação: skills `verificar-ui-*` afetadas atualizadas e rodadas, `ui-bench` contra a base, vídeo de uso, prints do antes e depois | 6 | V12, V14, V15, V17, V18 | sessão principal | |
 

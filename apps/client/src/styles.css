@@ -299,9 +299,30 @@ kbd {
   grid-template-areas: "dot from subject date star"; padding-top: 0; padding-bottom: 0; align-items: center;
 }
 .list[data-density="compact"] .star { margin: 0; align-self: center; }
+/* Desktop: a linha é uma peça arredondada, recuada da borda da coluna; a aberta fica em --accent-soft, sem barra lateral
+   (a listra da conta continua na borda da peça). O texto começa no mesmo eixo de antes. */
+@media (min-width: 721px) {
+  .list-spacer > .row { left: 8px; right: 8px; padding-left: 4px; padding-right: 6px; border-radius: var(--r8); }
+  .list-spacer > .row[aria-selected="true"] { background: var(--accent-soft); box-shadow: none; }
+  .list-spacer > .row + .row::before { left: 28px; right: 6px; background: var(--line-soft); }
+  .list-spacer > .row .dot { justify-self: center; width: 7px; height: 7px; }
+  .row-tools { right: 8px; border-radius: 0 var(--r8) var(--r8) 0; }
+  /* Confortável, o padrão: remetente e hora; assunto e conta; prévia em até duas linhas. Altura fixa (ROW_H). */
+  .list[data-density="comfortable"] .row {
+    grid-template-areas: "dot from date star" ". subject subject ." ". snippet snippet snippet"; grid-template-rows: 19px 19px 36px;
+    align-content: start; padding-top: 10px; padding-bottom: 0;
+  }
+  .list[data-density="comfortable"] .subject { display: flex; align-items: baseline; }
+  .list[data-density="comfortable"] .subject > * { flex: none; }
+  .list[data-density="comfortable"] .subject-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .list[data-density="comfortable"] .acct { order: 1; margin: 0 0 0 8px; padding: 0; background: none; color: var(--faint); font: 12px/16px var(--num); }
+  .list[data-density="comfortable"] .snippet {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-top: 2px; white-space: normal; line-height: 17px; text-wrap: pretty;
+  }
+}
 .row-tools {
-  position: absolute; right: 6px; z-index: 2; display: flex; align-items: center; gap: 1px; padding: 0 4px 0 14px;
-  background: linear-gradient(to right, transparent, var(--surface) 12px);
+  position: absolute; right: 6px; z-index: 2; display: flex; align-items: center; gap: 1px; padding: 0 4px 0 6px;
+  background: linear-gradient(var(--hover), var(--hover)) var(--surface);
 }
 .row-tools .icon-btn { width: 26px; height: 26px; border-color: transparent; background: transparent; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -537,6 +558,8 @@ kbd {
 .app[data-density="compact"] .skel-list:not(.skel-today) .skel-from { width: 70%; }
 .app[data-density="comfortable"] .skel-row, .skel-today .skel-row { grid-template: "from date" "sub sub" "snip snip" / 1fr 36px; }
 .app[data-density="comfortable"] .skel-snip, .skel-today .skel-snip { display: block; }
+/* Linha de 4 linhas: as barras caem onde o remetente, o assunto e a prévia vão aparecer. */
+.app[data-density="comfortable"] .skel-list:not(.skel-today) .skel-row { align-content: start; padding-top: 15px; }
 /* Hoje: linha de resumo, título do grupo e linhas de três andares, nos recuos de `.today`. */
 .skel-today { padding: 0 6px; }
 .skel-meta { --w: 45%; margin: 8px 10px 16px; }
@@ -1721,7 +1744,7 @@ button.scope-chip { cursor: pointer; }
 .pv-main { display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
 .pv .list { flex: none; overflow: hidden; }
 .pv .list-spacer { contain: none; }
-.pv .list-spacer > .row { position: relative; }
+.pv .list-spacer > .row { position: relative; left: 0; right: 0; margin: 0 8px; }
 .pv-reader { padding: 14px 16px 16px; border-top: 1px solid var(--line); }
 .pv-reader h4 { margin: 0; font: 500 18px/1.2 var(--serif); letter-spacing: -0.02em; color: var(--strong); }
 .pv-meta { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }

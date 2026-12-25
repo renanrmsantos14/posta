@@ -336,7 +336,9 @@ export default function App() {
   const tree = useMemo(() => (accountFilter ? fullTree.filter((f) => f.account === accountFilter) : fullTree), [fullTree, accountFilter]);
   const info = viewInfo(folder, userFolders, categories);
   // Celular: sempre remetente, hora e assunto (sem prévia), com altura boa para o dedo.
-  const density: Density = !narrow && (settings.density === "compact" || settings.density === "comfortable") ? settings.density : "medium";
+  // Padrão do desktop: a linha de 4 linhas (Confortável). Sem a prévia do texto ela não tem o que mostrar nas duas últimas e fica como a Média.
+  const density: Density = narrow || settings.density === "medium" || (settings.density !== "compact" && settings.preview === "0") ? "medium"
+    : settings.density === "compact" ? "compact" : "comfortable";
   const favorites = useMemo<View[]>(() => {
     let raw: unknown = DEFAULT_FAVORITES;
     try { if (settings.favorites) raw = JSON.parse(settings.favorites); } catch { /* valor inválido: volta ao padrão */ }

@@ -17,7 +17,7 @@ await page.reload();
 await page.waitForSelector(".list-spacer .row");
 await page.waitForTimeout(1200);
 
-const rows = () => page.$$eval(".list-spacer .row", (els) => els.map((e) => ({ id: +e.dataset.rid, from: e.querySelector(".from-name")?.textContent ?? "", subject: (e.querySelector(".subject")?.childNodes ? [...e.querySelector(".subject").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("") : ""), date: e.querySelector(".date")?.textContent ?? "", dateTitle: e.querySelector(".date")?.getAttribute("title") ?? "", pinned: !!e.querySelector(".pin-mark"), top: e.offsetTop })).sort((a, b) => a.top - b.top));
+const rows = () => page.$$eval(".list-spacer .row", (els) => els.map((e) => ({ id: +e.dataset.rid, from: e.querySelector(".from-name")?.textContent ?? "", subject: (e.querySelector(".subject-text")?.textContent ?? ""), date: e.querySelector(".date")?.textContent ?? "", dateTitle: e.querySelector(".date")?.getAttribute("title") ?? "", pinned: !!e.querySelector(".pin-mark"), top: e.offsetTop })).sort((a, b) => a.top - b.top));
 const pick = async (label) => { await page.click(".sort-btn"); await page.waitForSelector(".ctx-menu"); await page.click(`.ctx-menu >> text="${label}"`); await page.waitForTimeout(700); };
 
 const scanAll = async () => {

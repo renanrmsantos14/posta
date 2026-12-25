@@ -4,6 +4,7 @@
 import { CaretRight, FileText, PaperPlaneTilt, Star, Tray } from "@phosphor-icons/react";
 import { ROW_H, type Density } from "./MessageList";
 import { styleValue } from "./themes";
+import { useNarrow } from "./layout/narrow";
 
 export interface PreviewProps {
   /** Tema base (`data-theme`) e variáveis do tema personalizado/destaque já resolvidas. */
@@ -44,7 +45,9 @@ function Account({ email, count, open, children }: { email: string; count: numbe
 }
 
 export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
-  const density: Density = prefs.density === "compact" || prefs.density === "comfortable" ? prefs.density : "medium";
+  // Mesma regra do app: no celular a lista é sempre a Média.
+  const narrow = useNarrow();
+  const density: Density = narrow ? "medium" : prefs.density === "compact" || prefs.density === "medium" ? prefs.density : "comfortable";
   const size = ["s", "l"].includes(prefs.size ?? "") ? prefs.size : "m";
   const many = prefs.railAccounts !== "one";
   return (
@@ -73,7 +76,7 @@ export function AppearancePreview({ theme, vars, prefs }: PreviewProps) {
                 <span className="from"><span className="from-name">{m.from}</span></span>
                 <span className="date">{m.date}</span>
                 <span className="star" data-on={m.star || undefined}><Star size={15} weight={m.star ? "fill" : "bold"} /></span>
-                <span className="subject">{m.subject}</span>
+                <span className="subject"><span className="subject-text">{m.subject}</span></span>
                 <span className="snippet">{m.snippet}</span>
               </div>
             ))}

@@ -259,7 +259,7 @@ export function AppearanceSection({ settings, onSetting, onPreview, accentAdjust
 
         <h2 className="settings-h">Lista</h2>
         <Row title="Densidade da lista">
-          <Segmented label="Densidade da lista" value={settings.density} fallback="medium" onChange={(v) => onSetting("density", v)}
+          <Segmented label="Densidade da lista" value={settings.density} fallback="comfortable" onChange={(v) => onSetting("density", v)}
             options={[["compact", "Compacta"], ["medium", "Média"], ["comfortable", "Confortável"]]} />
         </Row>
         <Row title="Tamanho da fonte" sub="Lista de mensagens e texto simples; emails em HTML mantêm o estilo de origem">
