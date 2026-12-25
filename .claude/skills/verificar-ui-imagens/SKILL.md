@@ -17,3 +17,7 @@ description: Verifica o bloqueio de imagens remotas no leitor do RenanMail e a l
 4. Olhe `imagens-faixa.png` (botões lado a lado, quebram linha em tela estreita) e `imagens-config.png`.
 5. Regras: "Mostrar imagens" vale só para aquela mensagem e só nesta sessão; a liberação por remetente compara o endereço em minúsculas (`addrOf`) e persiste no setting. Remetente desconhecido continua bloqueado.
 6. Não validável no mock: persistência após reiniciar o app instalado (settings no SQLite).
+
+## Blocos do leitor
+
+Mensagem encaminhada (`extras.inner`) com imagem remota: a faixa `.fwd-banner` aparece só se a de fora não estiver na tela, e remetente confiável não libera a de dentro. Foto embutida amplia e salva: passo 7 de `verificar-ui-tipos-de-email`.

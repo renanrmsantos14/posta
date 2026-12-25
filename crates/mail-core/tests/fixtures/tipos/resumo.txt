@@ -1,0 +1,234 @@
+== 01-texto-flowed
+body_text: 982 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Olá, Renan!\r\n\r\nPassando para confirmar que a reunião de planejamento ficou marca"
+snippet: "Olá, Renan! Passando para confirmar que a reunião de planejamento ficou marcada para a próxima terça-feira às dez horas, na sala do segundo andar. Leve por favor a versão revisada do orçamento, porque"
+fresh: -
+anexos: 0
+extras: {}
+
+== 02-texto-sistema
+body_text: 865 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "AVISO AUTOMÁTICO - não responda esta mensagem\r\n\r\nExtrato de movimentações - perí"
+snippet: "AVISO AUTOMÁTICO - não responda esta mensagem Extrato de movimentações - período 01/12 a 23/12 DATA DESCRIÇÃO DOCUMENTO VALOR (R$) 02/12 Mensalidade do sistema 000184 489,90 05/12 Manutenção preventiv"
+fresh: -
+anexos: 0
+extras: {}
+
+== 03-newsletter-600
+body_text: 306 caracteres
+body_html: 1954 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Semana da OrganizaçãoOfertas válidas até domingo Olá! Separamos caixas, estantes"
+snippet: "Semana da OrganizaçãoOfertas válidas até domingo Olá! Separamos caixas, estantes e organizadores com desconto para deixar o escritório pronto para o ano novo. Estante modular R$ 349,00Kit 6 caixas R$ "
+fresh: -
+anexos: 0
+extras: {}
+
+== 04-newsletter-escuro
+body_text: 171 caracteres
+body_html: 870 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Seu relatório semanalForam 42 tarefas concluídas nesta semana, 8 a mais que na a"
+snippet: "Seu relatório semanalForam 42 tarefas concluídas nesta semana, 8 a mais que na anterior. Este modelo se adapta ao tema claro ou escuro do leitor. Abrir relatório completo"
+fresh: -
+anexos: 0
+extras: {}
+
+== 05-outlook-word
+body_text: 49 caracteres
+body_html: 6434 caracteres, 0 <img src="data:
+data: no HTML: 2
+texto: "Bom dia, Renan,\r\n\r\nAprovamos a proposta.\r\n\r\nPaulo"
+snippet: "Bom dia, Renan, Aprovamos a proposta. Paulo"
+fresh: -
+anexos: 0
+extras: {}
+
+== 06-gmail-resposta
+body_text: 261 caracteres
+body_html: 624 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Oi Renan,\r\n\r\nFechado, pode agendar para quinta às 9h. Levo os documentos origina"
+snippet: "Oi Renan, Fechado, pode agendar para quinta às 9h. Levo os documentos originais. Abraço, Bruno Em qua., 23 de dez. de 2026 às 14:05, Renan <renan@exemplo.com> escreveu: > Bruno, conseguimos marcar a e"
+fresh: 96 caracteres
+anexos: 0
+extras: {}
+
+== 07-iphone-foto-html
+body_text: 85 caracteres
+body_html: 27945 caracteres, 1 <img src="data:
+data: no HTML: 1
+texto: "Renan, olha a mancha no canto da sala:\n\nAcho que é infiltração.\nEnviado do meu i"
+snippet: "Renan, olha a mancha no canto da sala: Acho que é infiltração. Enviado do meu iPhone"
+fresh: -
+anexos: 0
+extras: {}
+
+== 08-iphone-foto-texto
+body_text: 88 caracteres
+body_html: 27906 caracteres, 1 <img src="data:
+data: no HTML: 1
+texto: "Renan, olha a mancha no canto da sala:\n\nAcho que é infiltração.\r\n\r\nEnviado do me"
+snippet: "Renan, olha a mancha no canto da sala: Acho que é infiltração. Enviado do meu iPhone"
+fresh: -
+anexos: 0
+extras: {}
+
+== 09-so-imagem
+body_text: 0 caracteres
+body_html: 40970 caracteres, 1 <img src="data:
+data: no HTML: 1
+texto: ""
+snippet: ""
+fresh: -
+anexos: 0
+extras: {}
+
+== 10-convite-google
+body_text: 90 caracteres
+body_html: 599 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Você foi convidado: Alinhamento do projeto de janeiro\r\nter., 12 de jan. de 2027,"
+snippet: "Você foi convidado: Alinhamento do projeto de janeiro ter., 12 de jan. de 2027, 10h-11h"
+fresh: -
+anexos: 1
+  index=1 part=- nome="invite.ics" mime=application/ics tamanho=474
+extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":1}}
+
+== 11-convite-outlook
+body_text: 0 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: ""
+snippet: ""
+fresh: -
+anexos: 1
+  index=0 part=- nome="convite.ics" mime=text/calendar tamanho=474
+extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":0}}
+
+== 12-encaminhado-anexo
+body_text: 24 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Renan, segue em anexo.\r\n"
+snippet: "Renan, segue em anexo."
+fresh: -
+anexos: 1
+  index=0 part=- nome="original.eml" mime=message/rfc822 tamanho=364
+extras: {"inner":[{"from_name":"Fornecedor Exemplo","from_addr":"vendas@exemplo.com.br","subject":"Cotacao 2231","date":1797944400,"body_text":"Cotação 2231Valor total: R$ 4.380,00. Prazo de entrega: 10 dias.\n","body_html":"<h2 style='color:#0a5'>Cotação 2231</h2><p>Valor total: <b>R$ 4.380,00</b>. Prazo de entrega: 10 dias.</p>","attachment":0}]}
+
+== 13-encaminhado-inline
+body_text: 0 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: ""
+snippet: "Cotação 2231Valor total: R$ 4.380,00. Prazo de entrega: 10 dias."
+fresh: -
+anexos: 1
+  index=0 part=- nome="Cotacao 2231.eml" mime=message/rfc822 tamanho=364
+extras: {"inner":[{"from_name":"Fornecedor Exemplo","from_addr":"vendas@exemplo.com.br","subject":"Cotacao 2231","date":1797944400,"body_text":"Cotação 2231Valor total: R$ 4.380,00. Prazo de entrega: 10 dias.\n","body_html":"<h2 style='color:#0a5'>Cotação 2231</h2><p>Valor total: <b>R$ 4.380,00</b>. Prazo de entrega: 10 dias.</p>","attachment":0}]}
+
+== 14-amp
+body_text: 62 caracteres
+body_html: 197 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Confirme sua presença em https://eventos.exemplo.com.br/rsvp\r\n"
+snippet: "Confirme sua presença em https://eventos.exemplo.com.br/rsvp"
+fresh: -
+anexos: 0
+extras: {}
+
+== 15-smime-assinado
+body_text: 82 caracteres
+body_html: 101 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Segue a confirmação da minuta. Esta mensagem está assinada digitalmente.\nJurídic"
+snippet: "Segue a confirmação da minuta. Esta mensagem está assinada digitalmente. Jurídico"
+fresh: -
+anexos: 0
+extras: {}
+
+== 16-devolucao
+body_text: 169 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Não foi possível entregar sua mensagem.\r\n\r\nDestinatário: inexistente@exemplo.com"
+snippet: "Não foi possível entregar sua mensagem. Destinatário: inexistente@exemplo.com.br Motivo: 550 5.1.1 usuário desconhecido. Verifique o endereço e tente novamente."
+fresh: -
+anexos: 0
+extras: {}
+
+== 17-html-longo
+body_text: 156923 caracteres
+body_html: 160511 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Atualização 1\nSegue o andamento das entregas e das pendências discutidas, com os"
+snippet: "Atualização 1 Segue o andamento das entregas e das pendências discutidas, com os responsáveis de cada item e o prazo combinado para a próxima revisão. Segue o andamento das entregas e das pendências d"
+fresh: -
+anexos: 0
+extras: {}
+
+== 18-html-vh
+body_text: 56 caracteres
+body_html: 486 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Confirme seu e-mailUse o código 482 913 para continuar.\n"
+snippet: "Confirme seu e-mailUse o código 482 913 para continuar."
+fresh: -
+anexos: 0
+extras: {}
+
+== 19-tabela-larga
+body_text: 1626 caracteres
+body_html: 3107 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Relatório de rotas do mês.\nColuna AColuna BColuna CColuna DColuna EColuna FColun"
+snippet: "Relatório de rotas do mês. Coluna AColuna BColuna CColuna DColuna EColuna FColuna GColuna HColuna IColuna JValor 0.0Valor 0.1Valor 0.2Valor 0.3Valor 0.4Valor 0.5Valor 0.6Valor 0.7Valor 0.8Valor 0.9Val"
+fresh: -
+anexos: 0
+extras: {}
+
+== 20-transacional
+body_text: 157 caracteres
+body_html: 2787 caracteres, 1 <img src="data:
+data: no HTML: 1
+texto: "Pagamento confirmadoRecebemos R$ 1.250,00 referentes ao pedido 7781.\nEste é um e"
+snippet: "Pagamento confirmadoRecebemos R$ 1.250,00 referentes ao pedido 7781. Este é um e-mail automático. Exemplo Ltda. · Av. Modelo, 1000 · CNPJ 00.000.000/0001-00"
+fresh: -
+anexos: 0
+extras: {}
+
+== 21-html-simples
+body_text: 96 caracteres
+body_html: 241 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: "Oi, Renan.\nAntes do recesso, três coisas:\nfechar o caixaenviar o relatórioavisar"
+snippet: "Oi, Renan. Antes do recesso, três coisas: fechar o caixaenviar o relatórioavisar a equipeValeu!"
+fresh: -
+anexos: 0
+extras: {}
+
+== 22-imagem-inline-grande
+body_text: 36 caracteres
+body_html: 28906 caracteres, 1 <img src="data:
+data: no HTML: 1
+texto: "Segue a arte final:\nAprovamos hoje?\n"
+snippet: "Segue a arte final: Aprovamos hoje?"
+fresh: -
+anexos: 0
+extras: {}
+
+== 23-winmail
+body_text: 0 caracteres
+body_html: 0 caracteres, 0 <img src="data:
+data: no HTML: 0
+texto: ""
+snippet: ""
+fresh: -
+anexos: 1
+  index=0 part=- nome="winmail.dat" mime=application/ms-tnef tamanho=5126
+extras: {"notice":"tnef"}
