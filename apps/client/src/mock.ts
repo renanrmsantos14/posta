@@ -799,6 +799,8 @@ export const mockApi = {
     const all = m.thread_id ? messages.filter((x) => x.account === m.account && x.thread_id === m.thread_id && x.role !== "trash" && x.role !== "junk") : [m];
     return all.sort((a, b) => a.date - b.date).map(summary);
   },
+  /** No app baixa de uma vez os corpos da conversa; aqui cada `open` já tem o seu. */
+  async loadBodies(_ids: number[]): Promise<void> {},
   async open(id: number): Promise<MessageDetail | null> {
     const m = messages.find((x) => x.id === id);
     if (!m) return null;

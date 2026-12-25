@@ -55,7 +55,7 @@ pub(crate) fn forward_new(st: &AppState, acc: &ImapAccount, cands: &[Candidate],
         if pending.is_empty() {
             continue;
         }
-        let raw = match st.hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, &mailbox, c.uid)) {
+        let raw = match st.hub.with(acc, Kind::Cmd, |l| imap_sync::fetch_raw_on(l, &mailbox, None, c.uid)) {
             Ok(Some(raw)) => raw,
             Ok(None) => continue,
             Err(e) => {

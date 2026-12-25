@@ -157,7 +157,8 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
   const applyDelta = useCallback(async (d: MailDelta) => {
     if (!role) return false;
     const f = folder;
-    deltaSeq.current++;
+    // Delta só de corpos (pré-busca) não põe nem tira linha: uma página em voo continua valendo, sem recarga.
+    if (!d.bodiesOnly) deltaSeq.current++;
     const asked = new Set([...d.inserted, ...d.changed]);
     const removed = new Set(d.removed);
     const got = asked.size ? await api.summaries([...asked]) : [];

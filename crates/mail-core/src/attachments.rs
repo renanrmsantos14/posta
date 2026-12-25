@@ -1,6 +1,6 @@
 //! Anexos: lista para a UI, extração sob demanda e imagens embutidas no HTML (`data:`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use base64::Engine;
 use mail_parser::{MessageParser, MessagePart, MessageRef, PartId};
@@ -43,7 +43,7 @@ pub struct Attachment {
     pub part: Option<u32>,
 }
 
-fn mime_of(part: &MessagePart) -> String {
+pub(crate) fn mime_of(part: &MessagePart) -> String {
     part.content_type()
         .map(|c| match c.subtype() {
             Some(s) => format!("{}/{s}", c.ctype()),
@@ -68,7 +68,10 @@ fn signed_parts(msg: MessageRef) -> HashSet<PartId> {
 
 /// Tipo da lista `DISPLAYABLE` que a parte declara.
 fn displayable_mime(part: &MessagePart) -> Option<&'static str> {
-    let mime = mime_of(part);
+    displayable(&mime_of(part))
+}
+
+pub(crate) fn displayable(mime: &str) -> Option<&'static str> {
     DISPLAYABLE.iter().copied().find(|t| mime.eq_ignore_ascii_case(t))
 }
 
@@ -98,8 +101,11 @@ fn cid_positions(lower: &str, needle: &str) -> Vec<usize> {
 
 /// Calendário (convite), pelo tipo declarado.
 pub(crate) fn is_calendar_part(part: &MessagePart) -> bool {
-    let mime = mime_of(part);
-    !part.is_multipart() && ["text/calendar", "application/ics"].iter().any(|t| mime.eq_ignore_ascii_case(t))
+    !part.is_multipart() && is_calendar_mime(&mime_of(part))
+}
+
+pub(crate) fn is_calendar_mime(mime: &str) -> bool {
+    ["text/calendar", "application/ics"].iter().any(|t| mime.eq_ignore_ascii_case(t))
 }
 
 /// Arquivo de calendário: pelo tipo, ou pelo nome `.ics`.
@@ -150,14 +156,50 @@ fn name_of(part: &MessagePart, index: usize) -> String {
     format!("anexo-{}", index + 1)
 }
 
+/// Tamanho decodificado de uma parte que não foi baixada (`skeleton`): a estimativa e o mínimo possível.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Omitted {
+    pub(crate) size: usize,
+    pub(crate) least: usize,
+}
+
+/// Uma imagem de `len` bytes ainda cabe nos limites, com `used` já embutidos?
+pub(crate) fn may_embed(used: usize, len: usize) -> bool {
+    len <= MAX_INLINE && used.saturating_add(len) <= MAX_INLINE_TOTAL
+}
+
 /// Imagens já mostradas no corpo de uma mensagem e quanto elas somam.
 #[derive(Default)]
 pub(crate) struct Embed {
     used: usize,
     pub(crate) shown: HashSet<PartId>,
+    /// Partes vazias porque não foram baixadas. Sem nenhuma, a mensagem está inteira.
+    omitted: HashMap<PartId, Omitted>,
+    /// Das omitidas, as que o corpo precisava: o resultado não vale até elas serem baixadas.
+    pub(crate) missed: HashSet<PartId>,
 }
 
 impl Embed {
+    pub(crate) fn with_omitted(omitted: HashMap<PartId, Omitted>) -> Self {
+        Self { omitted, ..Self::default() }
+    }
+
+    pub(crate) fn is_omitted(&self, part: &MessagePart) -> bool {
+        self.omitted.contains_key(&part.id())
+    }
+
+    /// O corpo vai ler o texto desta parte.
+    pub(crate) fn needs(&mut self, part: &MessagePart) {
+        if self.is_omitted(part) {
+            self.missed.insert(part.id());
+        }
+    }
+
+    /// Tamanho decodificado, ou a estimativa quando a parte não foi baixada.
+    fn size(&self, part: &MessagePart) -> usize {
+        self.omitted.get(&part.id()).map_or_else(|| part.decoded_len(), |o| o.size)
+    }
+
     /// `data:` URL da imagem, para aparecer `copies` vezes no HTML, marcando a parte como mostrada. Cada cópia
     /// conta no total. `None`: não é imagem que se desenha, ou passa de um dos limites.
     pub(crate) fn data_url(&mut self, part: &MessagePart, copies: usize) -> Option<String> {
@@ -167,12 +209,18 @@ impl Embed {
             "image/x-png" | "image/apng" => "image/png",
             mime => mime,
         };
-        let len = part.decoded_len();
+        // A que não foi baixada conta pelo mínimo: se nem assim cabe, também não caberia inteira.
+        let omitted = self.omitted.get(&part.id()).map(|o| o.least);
+        let len = omitted.unwrap_or_else(|| part.decoded_len());
         let used = self.used.saturating_add(len.saturating_mul(copies));
         if len > MAX_INLINE || used > MAX_INLINE_TOTAL {
             return None;
         }
         self.used = used;
+        if omitted.is_some() {
+            self.missed.insert(part.id());
+            return None;
+        }
         self.shown.insert(part.id());
         Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(part.decoded())))
     }
@@ -182,24 +230,24 @@ fn attachment(part: &MessagePart, index: usize, id: Option<PartId>, size: usize)
     Attachment { name: name_of(part, index), mime: mime_of(part), size: size as u64, index: index as u32, part: id }
 }
 
-/// Anexos de verdade: ficam de fora as partes técnicas, as imagens já mostradas no corpo (`shown`) e o calendário
+/// Anexos de verdade: ficam de fora as partes técnicas, as imagens já mostradas no corpo (`embed`) e o calendário
 /// sem nome quando o mesmo convite também veio num `.ics` com nome.
 /// Mídia do corpo que não foi mostrada e não está entre os anexos entra no fim, com `part`.
-pub(crate) fn list(msg: MessageRef, shown: &HashSet<PartId>) -> Vec<Attachment> {
+pub(crate) fn list(msg: MessageRef, embed: &Embed) -> Vec<Attachment> {
     let count = msg.attachments().count();
     let named_ics = msg.attachments().any(|p| given_name(&p).is_some() && is_ics(&p));
     let signed = signed_parts(msg);
     let mut out: Vec<Attachment> = msg
         .attachments()
         .enumerate()
-        .filter(|(_, p)| !shown.contains(&p.id()) && !is_technical(&mime_of(p), signed.contains(&p.id())))
+        .filter(|(_, p)| !embed.shown.contains(&p.id()) && !is_technical(&mime_of(p), signed.contains(&p.id())))
         .filter(|(_, p)| !(named_ics && given_name(p).is_none() && is_calendar_part(p)))
-        .map(|(i, p)| attachment(&p, i, None, p.decoded_len()))
+        .map(|(i, p)| attachment(&p, i, None, embed.size(&p)))
         .collect();
     out.extend(
         msg.parts()
-            .filter(|p| is_body_media(p) && !p.is_attachment() && !shown.contains(&p.id()))
-            .map(|p| attachment(&p, count + p.id() as usize, Some(p.id()), p.decoded_len())),
+            .filter(|p| is_body_media(p) && !p.is_attachment() && !embed.shown.contains(&p.id()))
+            .map(|p| attachment(&p, count + p.id() as usize, Some(p.id()), embed.size(&p))),
     );
     out
 }
@@ -231,28 +279,51 @@ pub(crate) fn inline_cids(msg: MessageRef, html: String, embed: &mut Embed) -> S
     html
 }
 
+/// Tudo o que se extrai de uma mensagem, como `(index, parte, part)`: os anexos e a mídia do corpo.
+fn extractable<'a>(root: MessageRef<'a>) -> impl Iterator<Item = (usize, MessagePart<'a>, Option<PartId>)> {
+    let count = root.attachments().count();
+    root.attachments()
+        .enumerate()
+        .map(|(i, p)| (i, p, None))
+        .chain(root.parts().filter(|p| is_body_media(p) && !p.is_attachment()).map(move |p| (count + p.id() as usize, p, Some(p.id()))))
+}
+
+fn content((index, part, id): (usize, MessagePart, Option<PartId>)) -> (Attachment, Vec<u8>) {
+    let data = part.decoded().into_owned();
+    (attachment(&part, index, id, data.len()), data)
+}
+
 /// Conteúdo do anexo `index` de uma mensagem completa.
 pub fn extract(raw: &[u8], index: u32) -> Option<(Attachment, Vec<u8>)> {
     let msg = MessageParser::default().parse(raw)?;
-    let root = msg.root();
-    let index = index as usize;
-    let (p, id) = match index.checked_sub(root.attachments().count()) {
-        None => (root.attachments().nth(index)?, None),
-        Some(id) => {
-            let p = root.parts().find(|p| p.id() as usize == id && is_body_media(p) && !p.is_attachment())?;
-            (p, Some(p.id()))
-        }
+    let found = extractable(msg.root()).find(|x| x.0 == index as usize).map(content);
+    found
+}
+
+/// Como `extract`, para um item da lista gravada, que pode ter saído só da estrutura do servidor: se na posição dele
+/// há outro nome ou tipo e um único anexo da mensagem tem os listados, é esse. Sem candidato único, vale a posição.
+pub fn extract_listed(raw: &[u8], listed: &Attachment) -> Option<(Attachment, Vec<u8>)> {
+    let msg = MessageParser::default().parse(raw)?;
+    let same = |x: &(usize, MessagePart, Option<PartId>)| {
+        name_of(&x.1, x.0) == listed.name && mime_of(&x.1).eq_ignore_ascii_case(&listed.mime)
     };
-    let data = p.decoded().into_owned();
-    let att = attachment(&p, index, id, data.len());
-    Some((att, data))
+    let at = extractable(msg.root()).find(|x| x.0 == listed.index as usize);
+    if at.as_ref().is_some_and(same) {
+        return at.map(content);
+    }
+    let mut named = extractable(msg.root()).filter(same);
+    let found = match (named.next(), named.next()) {
+        (Some(only), None) => Some(only),
+        _ => at,
+    };
+    found.map(content)
 }
 
 /// Anexos listados de uma mensagem, prontos para reenviar (encaminhar): conteúdo em base64.
 pub fn to_outgoing(raw: &[u8], listed: &[Attachment]) -> Vec<crate::send::OutAttachment> {
     listed
         .iter()
-        .filter_map(|a| extract(raw, a.index))
+        .filter_map(|a| extract_listed(raw, a))
         .map(|(a, data)| crate::send::OutAttachment {
             name: a.name,
             mime: a.mime,
@@ -293,7 +364,7 @@ Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
         let msg = MessageParser::default().parse(raw).unwrap();
         let mut embed = Embed::default();
         inline_cids(msg.root(), "<p>oi</p><img src=\"cid:logo@x\">".into(), &mut embed);
-        list(msg.root(), &embed.shown)
+        list(msg.root(), &embed)
     }
 
     #[test]
@@ -315,7 +386,7 @@ Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
 --m\r\nContent-Type: application/pkcs7-signature; name=\"contrato.pdf.p7s\"\r\nContent-Disposition: attachment; filename=\"contrato.pdf.p7s\"\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8gUERG\r\n\
 --m--\r\n";
         let msg = MessageParser::default().parse(&raw[..]).unwrap();
-        let l = list(msg.root(), &HashSet::new());
+        let l = list(msg.root(), &Embed::default());
         assert_eq!(l.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["contrato.pdf.p7s"], "{l:?}");
         assert_eq!(extract(raw, l[0].index).unwrap().1, b"Hello PDF");
 
@@ -326,7 +397,7 @@ Content-Type: multipart/signed; boundary=\"s\"; protocol=\"application/pkcs7-sig
 --s\r\nContent-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\nContent-Disposition: attachment; filename=\"smime.p7s\"\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8gUERG\r\n\
 --s--\r\n";
         let msg = MessageParser::default().parse(&raw[..]).unwrap();
-        assert!(list(msg.root(), &HashSet::new()).is_empty());
+        assert!(list(msg.root(), &Embed::default()).is_empty());
     }
 
     #[test]
@@ -345,6 +416,36 @@ Content-Type: multipart/signed; boundary=\"s\"; protocol=\"application/pkcs7-sig
         let (_, txt) = extract(RAW, l[1].index).unwrap();
         assert_eq!(txt, b"linha um");
         assert!(extract(RAW, 99).is_none());
+    }
+
+    #[test]
+    fn extract_listed_acha_o_listado_ou_fica_na_posicao() {
+        let part = |name: &str, body: &str| {
+            format!("--m\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=\"{name}\"\r\n\r\n{body}\r\n")
+        };
+        let raw = |parts: &[(&str, &str)]| {
+            let body: String = parts.iter().map(|(n, b)| part(n, b)).collect();
+            format!("From: a@b.c\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n{body}--m--\r\n").into_bytes()
+        };
+        let listed = |name: &str, index| Attachment { name: name.into(), mime: "TEXT/CSV".into(), size: 0, index, part: None };
+        let got = |raw: &[u8], a: &Attachment| extract_listed(raw, a).map(|(a, data)| (a.index, String::from_utf8(data).unwrap()));
+        let pair = raw(&[("a.csv", "um"), ("b.csv", "dois")]);
+        // Posição certa.
+        assert_eq!(got(&pair, &listed("b.csv", 1)), Some((1, "dois".into())));
+        // A mensagem tem os anexos em outra ordem que a lista: acha pelo nome, mesmo com a posição fora do alcance.
+        assert_eq!(got(&pair, &listed("b.csv", 0)), Some((1, "dois".into())));
+        assert_eq!(got(&pair, &listed("a.csv", 7)), Some((0, "um".into())));
+        // Nome que não existe (lista provisória) e tipo que não bate: fica a posição.
+        assert_eq!(got(&pair, &listed("anexo-1", 1)), Some((1, "dois".into())));
+        assert_eq!(got(&pair, &Attachment { mime: "application/pdf".into(), ..listed("b.csv", 0) }), Some((0, "um".into())));
+        assert_eq!(got(&pair, &listed("anexo-9", 8)), None);
+        // Dois com o mesmo nome: cada um na sua posição, e sem candidato único fica a posição.
+        let twins = raw(&[("a.csv", "um"), ("a.csv", "dois"), ("c.csv", "tres")]);
+        assert_eq!(got(&twins, &listed("a.csv", 1)), Some((1, "dois".into())));
+        assert_eq!(got(&twins, &listed("a.csv", 2)), Some((2, "tres".into())));
+        // Encaminhar usa a mesma regra.
+        let out = to_outgoing(&pair, &[listed("b.csv", 0)]);
+        assert_eq!((out[0].name.as_str(), out[0].data.as_str()), ("b.csv", "ZG9pcw=="));
     }
 
     #[test]

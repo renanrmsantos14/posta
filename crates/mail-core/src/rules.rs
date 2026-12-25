@@ -399,7 +399,7 @@ impl Store {
                     reply_addr: r.get(8)?,
                     date: r.get(9)?,
                     has_attachment: r.get(10)?,
-                    size: r.get::<_, i64>(11)?.max(0) as u64,
+                    size: r.get::<_, Option<i64>>(11)?.unwrap_or(0).max(0) as u64,
                     importance: r.get(12)?,
                     body_loaded: r.get(13)?,
                     body: r.get(14)?,
@@ -757,7 +757,7 @@ mod tests {
     fn candidata_traz_tamanho_importancia_e_so_carrega_o_corpo_se_pedido() {
         let mut s = Store::open_in_memory().unwrap();
         let mut a = new_msg(1, vec![]);
-        a.size = 7_340_032;
+        a.size = Some(7_340_032);
         a.importance = 1;
         a.body_text = "Segue o boleto".into();
         let mut b = new_msg(2, vec![]);
