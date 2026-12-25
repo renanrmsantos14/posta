@@ -44,3 +44,5 @@ ndk-context = "0.1"
 # Nome e ícone do app nas notificações do Windows (chave AppUserModelId no HKCU).
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+# Ditado do sistema: injeta Win+H com SendInput (src/dictation.rs).
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }

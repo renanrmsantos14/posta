@@ -11,6 +11,7 @@ use open_target::OpenTarget;
 
 mod default_mail;
 mod diag;
+mod dictation;
 #[cfg(windows)]
 mod notification_identity;
 mod oauth_app;
@@ -2140,7 +2141,8 @@ pub fn run() {
             update_splash_cancel,
             windows::open_message_window,
             windows::open_compose_window,
-            windows::take_compose_handoff
+            windows::take_compose_handoff,
+            dictation::start_dictation
         ]))
         .build(context)
         .expect("erro ao iniciar o RenanMail")

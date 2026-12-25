@@ -45,6 +45,10 @@ A chave de assinatura fica em `~/.tauri/posta.key` (senha em `~/.tauri/posta.key
 
 `j`/`k` ou setas navegam, `/` busca, `r` responde, `a` responde a todos (remetente em Para, os demais em Cc, sem você), `f` encaminha (leva os anexos da original), `c` escreve, `e` arquiva, `#` exclui, `s` marca com estrela, `u` marca como não lida, `Esc` limpa a busca, a seleção ou volta à lista. Com mensagens marcadas (caixa de seleção; Shift marca um intervalo), `e`, `#`, `s` e `u` valem para todas. Atalhos por teclado não têm animação. "Com estrela" é uma visão local (exclui Lixeira e Spam); lida e estrela sincronizam com o servidor (`\Seen`, `\Flagged`). No painel de escrita, `Ctrl`/`⌘` + `Enter` envia.
 
+## Ditar
+
+O botão de microfone da barra de formatação (ou `Ctrl`+`Shift`+`D`) usa o ditado do próprio sistema; o app não grava nem envia áudio. No **Windows** ele põe o foco e o cursor no corpo da mensagem, onde estavam, e aciona o ditado por voz do Windows (injeta `Win`+`H` com `SendInput`, sem janela de console); texto selecionado é substituído pelo que for falado, e dois toques seguidos em menos de 1 s contam como um (a barra do Windows abre e fecha com o mesmo atalho). Se nada abrir, o ditado do Windows está desligado ou sem idioma de fala: ligue em Configurações › Acessibilidade › Teclado. No **Android** o botão foca o corpo e abre o teclado; o ditado é o microfone do teclado. No Linux e no navegador o botão não aparece. O texto ditado entra como texto digitado, inclusive no rascunho automático. Código: `src/dictation.ts` e `src-tauri/src/dictation.rs`.
+
 ## Rascunhos, assinatura e contas
 
 O painel de escrita salva sozinho (1,5 s após parar de digitar; Cc e Bcc entram no rascunho, anexos não) no banco local; a pasta **Rascunhos** da barra lateral lista e reabre. Fechar com Esc ou X guarda o rascunho; a lixeira descarta (pergunta se há texto); enviar remove o rascunho quando o envio dá certo. Os rascunhos ficam só neste aparelho (não são sincronizados com a pasta Drafts do IMAP).
