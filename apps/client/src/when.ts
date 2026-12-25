@@ -66,8 +66,10 @@ export function fromLocalInput(v: string, tz = TZ): number {
   return m ? zonedToUnix(+m[1], +m[2], +m[3], +m[4], +m[5], tz) : NaN;
 }
 
-const fmtWhen = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const whenLabel = (unix: number) => fmtWhen.format(new Date(unix * 1000));
+// Criado no primeiro uso (construir o formatador custa alguns ms na abertura do app).
+let fmtWhen: Intl.DateTimeFormat | undefined;
+export const whenLabel = (unix: number) =>
+  (fmtWhen ??= new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })).format(new Date(unix * 1000));
 
 /** A hora já passou (ou é agora): adiar ou agendar para ela não faz sentido. */
 export const isPast = (unix: number, now = Math.floor(Date.now() / 1000)) => !(unix > now);

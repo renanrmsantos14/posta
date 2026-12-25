@@ -1,22 +1,40 @@
 // Datas da lista e da leitura (fuso America/Sao_Paulo) e os grupos "Hoje", "Ontem"... dos cabeçalhos.
 const TZ = "America/Sao_Paulo";
-const fmtTime = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const fmtDay = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "numeric", month: "short" });
-const fmtFull = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit" });
-export const fmtLong = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
-const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
-const monthName = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, month: "long", year: "numeric" });
+/** Formatador criado no primeiro uso: construir cada um custa alguns ms, e a abertura do app só precisa de parte deles. */
+export function lazyFmt(locale: string, opts: Intl.DateTimeFormatOptions) {
+  let f: Intl.DateTimeFormat | undefined;
+  return { format: (d: Date) => (f ??= new Intl.DateTimeFormat(locale, { timeZone: TZ, ...opts })).format(d) };
+}
+const fmtTime = lazyFmt("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const fmtDay = lazyFmt("pt-BR", { day: "numeric", month: "short" });
+const fmtFull = lazyFmt("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+export const fmtLong = lazyFmt("pt-BR", { dateStyle: "full", timeStyle: "short" });
+const dayKey = lazyFmt("en-CA", {});
+const monthName = lazyFmt("pt-BR", { month: "long", year: "numeric" });
+
+/** Número do dia (no fuso de SP), para comparar dias inteiros. */
+const dayNumber = (d: Date) => Math.floor(Date.parse(dayKey.format(d) + "T00:00:00Z") / 86_400_000);
+
+/** Número do dia por hora cheia (o fuso de SP tem deslocamento em horas inteiras): a lista pede um por linha. */
+const dayByHour = new Map<number, number>();
+function dayOf(unix: number): number {
+  const hour = Math.floor(unix / 3600);
+  let n = dayByHour.get(hour);
+  if (n === undefined) {
+    if (dayByHour.size > 20_000) dayByHour.clear();
+    n = dayNumber(new Date(unix * 1000));
+    dayByHour.set(hour, n);
+  }
+  return n;
+}
 
 export function shortDate(unix: number) {
   const d = new Date(unix * 1000);
   const now = new Date();
-  if (dayKey.format(d) === dayKey.format(now)) return fmtTime.format(d);
+  if (dayOf(unix) === dayOf(now.getTime() / 1000)) return fmtTime.format(d);
   if (d.getFullYear() === now.getFullYear()) return fmtDay.format(d).replace(".", "");
   return fmtFull.format(d);
 }
-
-/** Número do dia (no fuso de SP), para comparar dias inteiros. */
-const dayNumber = (d: Date) => Math.floor(Date.parse(dayKey.format(d) + "T00:00:00Z") / 86_400_000);
 /** Segunda-feira da semana que contém o dia `n` (1970-01-01 foi quinta). */
 const weekStart = (n: number) => n - ((n + 3) % 7);
 
@@ -39,7 +57,7 @@ export function dateGroup(unix: number, nowMs = Date.now()): string {
 }
 
 function groupLabel(unix: number, today: number): string {
-  const n = dayNumber(new Date(unix * 1000));
+  const n = dayOf(unix);
   if (n >= today) return "Hoje";
   if (n === today - 1) return "Ontem";
   const ws = weekStart(today);

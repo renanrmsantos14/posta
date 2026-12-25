@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::attachments::Attachment;
+use crate::extras::Extras;
 use crate::folders::{Folder, Role};
 use crate::quotes;
 use crate::threads;
@@ -179,7 +180,7 @@ const FTS_CREATE: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING 
 
 /// Revisão das colunas/índices/tabelas adicionadas sem recriar o banco (guardada em `application_id`).
 /// Banco já na revisão pula todo o esquema ao abrir.
-const SCHEMA_REV: i32 = 0x5054_0007;
+const SCHEMA_REV: i32 = 0x5054_0008;
 
 /// Mensagem já interpretada, pronta para gravar.
 #[derive(Debug, Clone, Default)]
@@ -202,6 +203,8 @@ pub struct NewMessage {
     /// Para quem a resposta vai: Reply-To, ou o remetente.
     pub reply_addr: String,
     pub attachments: Vec<Attachment>,
+    /// Convite, mensagens internas e aviso de formato (`extras.rs`).
+    pub extras: Extras,
     /// Endereços de To e Cc, separados por vírgula (para "Responder a todos").
     pub to_addrs: String,
     pub cc_addrs: String,
@@ -276,6 +279,9 @@ pub struct MessageDetail {
     pub body_html: String,
     pub reply_addr: String,
     pub attachments: Vec<Attachment>,
+    /// Ausente no JSON quando não há nada a mostrar.
+    #[serde(skip_serializing_if = "Extras::is_empty")]
+    pub extras: Extras,
     pub to_addrs: String,
     pub cc_addrs: String,
     /// `false`: só há a prévia; o corpo completo ainda não foi baixado do servidor.
@@ -472,6 +478,19 @@ fn snippet(body: &str) -> String {
         .chars()
         .take(200)
         .collect()
+}
+
+/// Prévia da lista. Mensagem que só carrega outra dentro mostra o começo da interna, para não ficar em branco.
+fn preview(m: &NewMessage) -> String {
+    let own = snippet(&m.body_text);
+    match m.extras.inner.first() {
+        Some(inner) if own.is_empty() => snippet(&inner.body_text),
+        _ => own,
+    }
+}
+
+fn extras_json(extras: &Extras) -> String {
+    serde_json::to_string(extras).unwrap_or_else(|_| "{}".into())
 }
 
 /// Converte o texto digitado em consulta FTS5 segura: cada palavra vira prefixo entre aspas.
@@ -699,6 +718,14 @@ impl Store {
         // Corte de citação calculado ao abrir (NULL = nada a cortar); `fresh_rev` diferente de `quotes::CUT_REV` recalcula.
         self.add_column("messages", "fresh", "TEXT")?;
         self.add_column("messages", "fresh_rev", "INTEGER NOT NULL DEFAULT 0")?;
+        // NULL = gravada antes dos extras; todo corpo completo gravado desde então tem ao menos `{}`.
+        self.add_column("messages", "extras", "TEXT")?;
+        // As antigas que abriam em branco são baixadas de novo, pelo parser novo; as legíveis ficam como estão, para
+        // quem está sem conexão. A prévia vazia já diz que o texto é só espaço, sem ler o corpo de todas as outras.
+        self.conn.execute(
+            "UPDATE messages SET body_loaded = 0 WHERE snippet = '' AND body_loaded = 1 AND extras IS NULL AND body_html = ''",
+            [],
+        )?;
         self.add_column("mailbox_state", "highest_modseq", "INTEGER NOT NULL DEFAULT 0")?;
         self.add_column("mailbox_state", "uid_next", "INTEGER NOT NULL DEFAULT 0")?;
         // 1 = a cópia local já tem todas as mensagens da pasta (sync incremental vale); 0 = falta histórico.
@@ -941,8 +968,8 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR IGNORE INTO messages
                  (account, mailbox, uid, from_name, from_addr, subject, date, snippet, body_text, body_html, seen,
-                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                  message_id, refs, reply_addr, attachments, flagged, to_addrs, cc_addrs, subject_key, subject_re, body_loaded, importance, unsub, extras)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             )?;
             let mut refs = tx.prepare_cached("INSERT OR IGNORE INTO msg_refs (id, account, ref) VALUES (?1, ?2, ?3)")?;
             for m in msgs {
@@ -955,7 +982,7 @@ impl Store {
                     m.from_addr,
                     m.subject,
                     m.date,
-                    snippet(&m.body_text),
+                    preview(m),
                     m.body_text,
                     m.body_html,
                     m.seen,
@@ -970,7 +997,8 @@ impl Store {
                     re,
                     !m.header_only,
                     m.importance,
-                    m.unsub
+                    m.unsub,
+                    (!m.header_only).then(|| extras_json(&m.extras))
                 ])?;
                 if n == 0 {
                     continue;
@@ -1022,14 +1050,15 @@ impl Store {
         let Some(id) = id else { return Ok(None) };
         self.conn.execute(
             "UPDATE messages SET body_text = ?2, body_html = ?3, snippet = ?4, attachments = ?5, body_loaded = 1,
-             unsub = COALESCE(unsub, ?6), fresh = NULL, fresh_rev = 0 WHERE id = ?1",
+             unsub = COALESCE(unsub, ?6), extras = ?7, fresh = NULL, fresh_rev = 0 WHERE id = ?1",
             params![
                 id,
                 m.body_text,
                 m.body_html,
-                snippet(&m.body_text),
+                preview(m),
                 serde_json::to_string(&m.attachments).unwrap_or_else(|_| "[]".into()),
-                m.unsub
+                m.unsub,
+                extras_json(&m.extras)
             ],
         )?;
         Ok(Some(id))
@@ -1320,7 +1349,7 @@ impl Store {
         let row = self
             .conn
             .query_row(
-                &format!("SELECT {SUMMARY_COLS}, m.body_text, m.body_html, m.reply_addr, m.attachments, m.to_addrs, m.cc_addrs, m.body_loaded, m.fresh, m.fresh_rev FROM messages m WHERE m.id = ?1"),
+                &format!("SELECT {SUMMARY_COLS}, m.body_text, m.body_html, m.reply_addr, m.attachments, m.to_addrs, m.cc_addrs, m.body_loaded, m.fresh, m.fresh_rev, m.extras FROM messages m WHERE m.id = ?1"),
                 params![id],
                 |r| {
                     let d = MessageDetail {
@@ -1333,6 +1362,7 @@ impl Store {
                         cc_addrs: r.get(21)?,
                         body_loaded: r.get(22)?,
                         fresh: r.get(23)?,
+                        extras: r.get::<_, Option<String>>(25)?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
                     };
                     Ok((d, r.get::<_, i64>(24)?))
                 },
@@ -1784,6 +1814,7 @@ impl Store {
             "DELETE FROM scheduled WHERE account = ?1",
             "DELETE FROM vacation_replied WHERE account = ?1",
             "DELETE FROM settings WHERE key = 'signature:' || ?1",
+            "DELETE FROM settings WHERE key = 'sigdef:' || ?1",
         ] {
             tx.execute(sql, params![account])?;
         }
@@ -1841,6 +1872,65 @@ mod tests {
         s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
         let s = Store::init(s.conn).unwrap();
         assert!(s.summaries(&ids).unwrap().iter().all(|m| m.importance == 0));
+    }
+
+    /// Reabre como a versão nova abre um banco de revisão anterior.
+    fn reopen(s: Store) -> Store {
+        s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
+        Store::init(s.conn).unwrap()
+    }
+
+    #[test]
+    fn so_a_mensagem_antiga_em_branco_e_baixada_de_novo() {
+        let mut s = Store::open_in_memory().unwrap();
+        let blank = msg(1, "antiga em branco", "  \r\n\u{a0} ", 100);
+        let read = msg(2, "antiga com texto", "ola", 200);
+        let empty = msg(3, "nova em branco", "", 300);
+        let mut only_html = msg(4, "antiga só com imagem", "", 400);
+        only_html.body_html = "<img src=\"data:image/png;base64,AA==\">".into();
+        let ids = s.insert_messages("a", "INBOX", &[blank, read, empty, only_html]).unwrap();
+        // Como a versão anterior gravava: sem extras.
+        s.conn.execute("UPDATE messages SET extras = NULL WHERE id <> ?1", params![ids[2]]).unwrap();
+        let loaded = |s: &Store| ids.iter().map(|&id| s.get(id).unwrap().unwrap().body_loaded).collect::<Vec<_>>();
+        let s = reopen(s);
+        assert_eq!(loaded(&s), [false, true, true, true]);
+        let mut s = reopen(s);
+        assert_eq!(loaded(&s), [false, true, true, true]);
+        // Baixada de novo, mesmo continuando em branco, não é mais rebaixada.
+        s.set_body("a", "INBOX", 1, &crate::imap_sync::parse(1, b"Subject: x\r\n\r\n", false, false, 0, "")).unwrap();
+        assert_eq!(loaded(&reopen(s)), [true, true, true, true]);
+    }
+
+    #[test]
+    fn banco_sem_a_coluna_extras_ganha_a_coluna() {
+        let mut s = Store::open_in_memory().unwrap();
+        let ids = s.insert_messages("a", "INBOX", &[msg(1, "branca", "", 100), msg(2, "lida", "ola", 200)]).unwrap();
+        s.conn.execute_batch("ALTER TABLE messages DROP COLUMN extras").unwrap();
+        let s = reopen(s);
+        assert!(s.has_column("messages", "extras").unwrap());
+        assert_eq!(s.body_missing(ids[0]).unwrap().map(|m| m.2), Some(1));
+        assert_eq!(s.body_missing(ids[1]).unwrap(), None);
+        assert!(s.get(ids[1]).unwrap().unwrap().extras.is_empty());
+        let version: i32 = s.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn so_cabecalho_nao_grava_extras_e_previa_de_interna_nao_fica_em_branco() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut partial = msg(1, "cortada", "inicio", 100);
+        partial.header_only = true;
+        let full = msg(2, "inteira", "", 200);
+        let mut forward = msg(3, "encaminhada", " ", 300);
+        forward.extras.inner.push(crate::extras::Inner { body_text: "Cotação\n 2231".into(), ..Default::default() });
+        let ids = s.insert_messages("a", "INBOX", &[partial, full, forward]).unwrap();
+        let stored = |id: i64| s.conn.query_row("SELECT extras FROM messages WHERE id = ?1", params![id], |r| r.get::<_, Option<String>>(0)).unwrap();
+        assert_eq!(stored(ids[0]), None);
+        assert_eq!(stored(ids[1]).as_deref(), Some("{}"));
+        let detail = s.get(ids[2]).unwrap().unwrap();
+        assert_eq!(detail.summary.snippet, "Cotação 2231");
+        assert!(serde_json::to_value(&detail).unwrap()["extras"]["inner"][0].is_object());
+        assert!(serde_json::to_value(s.get(ids[1]).unwrap().unwrap()).unwrap().get("extras").is_none());
     }
 
     #[test]

@@ -1,0 +1,24 @@
+From: Juliana Reis <juliana@exemplo.com>
+To: renan@exemplo.com
+Subject: =?UTF-8?B?RndkOiBDb3Rhw6fDo28gMjIzMSAoc2VtIHRleHRvKQ==?=
+Date: Thu, 24 Dec 2026 16:44:00 -0300
+Message-ID: <13-encaminhado-inline@exemplo.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_limite_9_mixed"
+
+--=_limite_9_mixed
+Content-Type: message/rfc822
+Content-Transfer-Encoding: 7bit
+Content-Disposition: inline
+
+From: Fornecedor Exemplo <vendas@exemplo.com.br>
+To: compras@exemplo.com
+Subject: Cotacao 2231
+Date: Tue, 22 Dec 2026 10:00:00 -0300
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<h2 style=3D'color:#0a5'>Cota=C3=A7=C3=A3o 2231</h2><p>Valor total: <b>R$ 4=
+.380,00</b>. Prazo de entrega: 10 dias.</p>
+--=_limite_9_mixed--

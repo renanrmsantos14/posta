@@ -1,9 +1,17 @@
 //! "Encaminhar como anexo": ida e volta do `.eml` pela montagem MIME (send.rs) e pelo parser (mail_parser).
-use mail_core::attachments::{extract, list};
+use mail_core::attachments::extract;
 use mail_core::eml_attach;
 use mail_core::send::{build, Outgoing};
-use mail_core::{AuthMode, ImapAccount, Security};
+use mail_core::{imap_sync, Attachment, AuthMode, ImapAccount, Security, Store};
 use mail_parser::MessageParser;
+
+/// Anexos listados como o app os mostra (pelo parse e pelo store), sem depender de API interna.
+fn list(raw: &[u8]) -> Vec<Attachment> {
+    let mut store = Store::open_in_memory().unwrap();
+    let message = imap_sync::parse(1, raw, false, false, 0, "eu@exemplo.com");
+    let id = store.insert_messages("a", "INBOX", &[message]).unwrap()[0];
+    store.get(id).unwrap().unwrap().attachments
+}
 
 fn acc() -> ImapAccount {
     ImapAccount {
@@ -73,7 +81,7 @@ fn ida_e_volta_ascii_preserva_remetente_data_corpo_e_anexos() {
 
     let outer = MessageParser::default().parse(&raw).unwrap();
     assert_eq!(outer.subject(), Some("Enc: Orçamento 2026"));
-    let l = list(&outer, "");
+    let l = list(&raw);
     assert_eq!(l.len(), 1, "{l:?}");
     assert_eq!(l[0].name, "Orçamento 2026.eml");
     assert_eq!(l[0].mime, "message/rfc822");
@@ -88,7 +96,7 @@ fn ida_e_volta_ascii_preserva_remetente_data_corpo_e_anexos() {
     assert_eq!(inner.date().map(|d| d.to_timestamp()), outer_date(&orig));
     assert_eq!(inner.body_text(0).unwrap().trim(), "Segue o orcamento.");
     assert!(inner.body_html(0).unwrap().contains("<b>orcamento</b>"));
-    let atts = list(&inner, "");
+    let atts = list(&data);
     let nomes: Vec<_> = atts.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(nomes, ["o.pdf", "interna.eml"], "anexos originais (inclusive o .eml dentro) devem sobreviver");
     let (_, pdf) = extract(&data, 0).unwrap();
@@ -115,7 +123,7 @@ fn ida_e_volta_com_8bit_cai_para_octet_stream_com_o_mesmo_eml() {
 fn tres_mensagens_com_mesmo_assunto_viram_tres_anexos_distintos() {
     let raw = forward(vec![("Oi".into(), original_ascii()), ("Oi".into(), original_8bit()), ("Oi".into(), original_ascii())]);
     let outer = MessageParser::default().parse(&raw).unwrap();
-    let l = list(&outer, "");
+    let l = list(&raw);
     let nomes: Vec<_> = l.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(nomes, ["Oi.eml", "Oi (2).eml", "Oi (3).eml"]);
 }

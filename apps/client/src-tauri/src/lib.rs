@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
+mod default_mail;
 mod diag;
 mod forward_eml;
 #[cfg(windows)]
@@ -44,6 +45,8 @@ struct AppState {
     prefetching: Mutex<HashSet<String>>,
     /// Destino do último clique numa notificação, até a UI buscar (`take_pending_open`).
     pending_open: Mutex<Option<OpenTarget>>,
+    /// Link `mailto:` recebido do sistema, até a UI buscar (`take_pending_mailto`).
+    pending_mailto: Mutex<Option<String>>,
     /// Mensagens enviadas por mim cujo destinatário já foi buscado no servidor nesta execução (no máximo uma vez cada).
     own_to_fetched: Mutex<HashSet<i64>>,
     /// Contas sem Enviados que já tentaram descobrir as pastas de novo nesta execução.
@@ -103,6 +106,7 @@ impl AppState {
             hub: Hub::new(),
             prefetching: Mutex::new(HashSet::new()),
             pending_open: Mutex::new(None),
+            pending_mailto: Mutex::new(None),
             own_to_fetched: Mutex::new(HashSet::new()),
             rediscovered: Mutex::new(HashSet::new()),
         }
@@ -786,15 +790,27 @@ async fn open_message_inner(app: &AppHandle, id: i64, downloaded: &mut bool) -> 
     let Some((loc, was_seen)) = loc else { return Ok(Some(detail)) };
     let (account, mailbox, uid) = (loc.account, loc.mailbox, loc.uid);
     let handle = app.clone();
-    let acc = st.account_with_password(&account);
     // Mensagem enviada por mim, baixada antes da correção: busca o destinatário real.
-    let own = acc.as_ref().ok().filter(|a| detail.reply_addr.eq_ignore_ascii_case(&a.username)).cloned();
+    // Aqui basta o endereço da conta. A senha (cofre do sistema, ou token OAuth que pode ir à rede) só é lida
+    // na tarefa em segundo plano: abrir a mensagem não espera por ela.
+    let mine = st
+        .accounts()
+        .is_ok_and(|all| all.iter().any(|a| a.id == account && detail.reply_addr.eq_ignore_ascii_case(&a.username)));
     // O detalhe volta na hora; o destinatário vem em segundo plano, uma vez por mensagem por execução,
     // para não ocupar a sessão Read a cada abertura (a próxima abertura já o encontra gravado).
-    if let Some(own) = own.filter(|_| st.own_to_fetched.lk().insert(id)) {
-        let (mailbox, loader) = (mailbox.clone(), app.clone());
+    if mine && st.own_to_fetched.lk().insert(id) {
+        let (account, mailbox, loader) = (account.clone(), mailbox.clone(), app.clone());
         tauri::async_runtime::spawn_blocking(move || {
             let st = loader.state::<AppState>();
+            let own = match st.account_with_password(&account) {
+                Ok(a) => a,
+                Err(e) => {
+                    // Sem credencial agora (cofre fechado, token vencido): a próxima abertura tenta de novo.
+                    st.own_to_fetched.lk().remove(&id);
+                    eprintln!("buscar destinatário falhou ({account}/{uid}): {e}");
+                    return;
+                }
+            };
             match st.hub.with(&own, Kind::Read, |l| imap_sync::fetch_to_on(l, &mailbox, uid)) {
                 Ok(Some(to)) => {
                     if let Err(e) = st.store.lk().set_reply_addr(id, &to) {
@@ -873,6 +889,58 @@ async fn save_attachment(app: AppHandle, id: i64, index: u32, open: bool) -> Cmd
     }
     #[cfg(not(desktop))]
     let _ = open;
+    Ok(path.display().to_string())
+}
+
+/// Extensão pelo conteúdo: só imagem vai para o disco por este caminho, e o nome que veio do e-mail não escolhe o tipo.
+fn image_ext(data: &[u8]) -> Option<&'static str> {
+    match data {
+        [0x89, b'P', b'N', b'G', ..] => Some("png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("jpg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("webp"),
+        [b'B', b'M', ..] => Some("bmp"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's', ..] => Some("avif"),
+        [0, 0, 1, 0, ..] => Some("ico"),
+        _ => None,
+    }
+}
+
+/// Nome do arquivo de uma imagem do corpo: a base vem do e-mail, a extensão só do conteúdo. `None`: não é imagem.
+fn image_file_name(name: &str, data: &[u8]) -> Option<String> {
+    let ext = image_ext(data)?;
+    let name = mail_core::attachments::safe_name(name);
+    // Só a extensão de imagem sai do nome: "foto.exe" vira "foto.exe.png".
+    let stem = match name.rsplit_once('.') {
+        Some((stem, e)) if ["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "ico"].contains(&e.to_ascii_lowercase().as_str()) => stem,
+        _ => name.as_str(),
+    };
+    let mut stem: String = if stem == "anexo" { "imagem".into() } else { stem.chars().take(80).collect() };
+    // ext4 e Android limitam o nome a 255 bytes: 80 emojis passam disso.
+    while stem.len() > 200 {
+        stem.pop();
+    }
+    Some(format!("{stem}.{ext}"))
+}
+
+/// A foto embutida no corpo tem até 2 MB; acima disto não veio do leitor.
+const SAVE_IMAGE_MAX: usize = 8 * 1024 * 1024;
+
+/// Grava em Downloads uma imagem que já está no corpo da mensagem aberta (foto embutida não é anexo). Devolve o caminho.
+#[tauri::command]
+async fn save_image(app: AppHandle, name: String, data: Vec<u8>) -> CmdResult<String> {
+    if data.len() > SAVE_IMAGE_MAX {
+        return Err("imagem grande demais".to_string());
+    }
+    let dir = download_dir(&app)?;
+    let path = blocking(app, move |_| {
+        let file = image_file_name(&name, &data).ok_or_else(|| "o conteúdo não é uma imagem".to_string())?;
+        fs::create_dir_all(&dir).map_err(err)?;
+        let path = free_path(&dir, &file);
+        fs::write(&path, data).map_err(err)?;
+        Ok(path)
+    })
+    .await?;
     Ok(path.display().to_string())
 }
 
@@ -1845,7 +1913,12 @@ pub fn run() {
     let builder = tauri::Builder::default();
     // Precisa ser o primeiro plugin: uma segunda abertura só mostra a janela da instância que já roda.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        tray::show_main(app);
+        if let Some(url) = default_mail::from_args(args) {
+            default_mail::request(app, url);
+        }
+    }));
     builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
@@ -1874,6 +1947,12 @@ pub fn run() {
             #[cfg(desktop)]
             tray::init(app.handle());
             open_target::init(app.handle());
+            #[cfg(windows)]
+            default_mail::register();
+            // App fechado: o link clicado vem nos argumentos deste processo.
+            if let Some(url) = default_mail::from_args(std::env::args()) {
+                default_mail::request(app.handle(), url);
+            }
             oauth_app::install_refresher(app.handle());
             let st = app.state::<AppState>();
             for acc in st.accounts().unwrap_or_default() {
@@ -1937,6 +2016,7 @@ pub fn run() {
             forward_attachments,
             forward_eml::forward_as_eml,
             save_eml,
+            save_image,
             unsubscribe_info,
             cancel_subscription,
             send_message,
@@ -1967,6 +2047,8 @@ pub fn run() {
             set_setting,
             set_focused,
             open_target::take_pending_open,
+            default_mail::take_pending_mailto,
+            default_mail::open_default_mail_settings,
             queue_status,
             flush_queue,
             list_outbox,
@@ -1997,4 +2079,22 @@ pub fn run() {
             tauri::RunEvent::Exit => diag::log("saída: encerrando"),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_file_name;
+
+    #[test]
+    fn imagem_do_corpo_ganha_extensao_do_conteudo() {
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A];
+        assert_eq!(image_file_name("foto.exe", &png).as_deref(), Some("foto.exe.png"));
+        assert_eq!(image_file_name("..\\..\\foto.JPG", &png).as_deref(), Some("foto.png"));
+        assert_eq!(image_file_name("", &png).as_deref(), Some("imagem.png"));
+        assert_eq!(image_file_name("a", b"\0\0\0\x1cftypavif").as_deref(), Some("a.avif"));
+        assert_eq!(image_file_name("a", &[0, 0, 1, 0, 1]).as_deref(), Some("a.ico"));
+        assert!(image_file_name(&"😀".repeat(100), &png).unwrap().len() <= 204);
+        assert_eq!(image_file_name("x.png", b"<svg onload=1>"), None);
+        assert_eq!(image_file_name("x.png", b"MZ\x90\0"), None);
+    }
 }

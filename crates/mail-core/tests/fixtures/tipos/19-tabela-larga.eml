@@ -1,0 +1,52 @@
+From: =?UTF-8?B?T3BlcmHDp8O1ZXM=?= <relatorios@exemplo.com.br>
+To: renan@exemplo.com
+Subject: =?UTF-8?B?UmVsYXTDs3JpbyBtZW5zYWwgZGUgcm90YXM=?=
+Date: Thu, 24 Dec 2026 16:14:00 -0300
+Message-ID: <19-tabela-larga@exemplo.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<div style=3D'font-family:Arial;font-size:13px'><p>Relat=C3=B3rio de rotas =
+do m=C3=AAs.</p><table width=3D'1100' border=3D'1' cellpadding=3D'6' style=
+=3D'width:1100px;border-collapse:collapse'><tr bgcolor=3D'#dde6f0'><th>Colu=
+na A</th><th>Coluna B</th><th>Coluna C</th><th>Coluna D</th><th>Coluna E</t=
+h><th>Coluna F</th><th>Coluna G</th><th>Coluna H</th><th>Coluna I</th><th>C=
+oluna J</th></tr><tr><td>Valor 0.0</td><td>Valor 0.1</td><td>Valor 0.2</td>=
+<td>Valor 0.3</td><td>Valor 0.4</td><td>Valor 0.5</td><td>Valor 0.6</td><td=
+>Valor 0.7</td><td>Valor 0.8</td><td>Valor 0.9</td></tr><tr><td>Valor 1.0</=
+td><td>Valor 1.1</td><td>Valor 1.2</td><td>Valor 1.3</td><td>Valor 1.4</td>=
+<td>Valor 1.5</td><td>Valor 1.6</td><td>Valor 1.7</td><td>Valor 1.8</td><td=
+>Valor 1.9</td></tr><tr><td>Valor 2.0</td><td>Valor 2.1</td><td>Valor 2.2</=
+td><td>Valor 2.3</td><td>Valor 2.4</td><td>Valor 2.5</td><td>Valor 2.6</td>=
+<td>Valor 2.7</td><td>Valor 2.8</td><td>Valor 2.9</td></tr><tr><td>Valor 3.=
+0</td><td>Valor 3.1</td><td>Valor 3.2</td><td>Valor 3.3</td><td>Valor 3.4</=
+td><td>Valor 3.5</td><td>Valor 3.6</td><td>Valor 3.7</td><td>Valor 3.8</td>=
+<td>Valor 3.9</td></tr><tr><td>Valor 4.0</td><td>Valor 4.1</td><td>Valor 4.=
+2</td><td>Valor 4.3</td><td>Valor 4.4</td><td>Valor 4.5</td><td>Valor 4.6</=
+td><td>Valor 4.7</td><td>Valor 4.8</td><td>Valor 4.9</td></tr><tr><td>Valor=
+ 5.0</td><td>Valor 5.1</td><td>Valor 5.2</td><td>Valor 5.3</td><td>Valor 5.=
+4</td><td>Valor 5.5</td><td>Valor 5.6</td><td>Valor 5.7</td><td>Valor 5.8</=
+td><td>Valor 5.9</td></tr><tr><td>Valor 6.0</td><td>Valor 6.1</td><td>Valor=
+ 6.2</td><td>Valor 6.3</td><td>Valor 6.4</td><td>Valor 6.5</td><td>Valor 6.=
+6</td><td>Valor 6.7</td><td>Valor 6.8</td><td>Valor 6.9</td></tr><tr><td>Va=
+lor 7.0</td><td>Valor 7.1</td><td>Valor 7.2</td><td>Valor 7.3</td><td>Valor=
+ 7.4</td><td>Valor 7.5</td><td>Valor 7.6</td><td>Valor 7.7</td><td>Valor 7.=
+8</td><td>Valor 7.9</td></tr><tr><td>Valor 8.0</td><td>Valor 8.1</td><td>Va=
+lor 8.2</td><td>Valor 8.3</td><td>Valor 8.4</td><td>Valor 8.5</td><td>Valor=
+ 8.6</td><td>Valor 8.7</td><td>Valor 8.8</td><td>Valor 8.9</td></tr><tr><td=
+>Valor 9.0</td><td>Valor 9.1</td><td>Valor 9.2</td><td>Valor 9.3</td><td>Va=
+lor 9.4</td><td>Valor 9.5</td><td>Valor 9.6</td><td>Valor 9.7</td><td>Valor=
+ 9.8</td><td>Valor 9.9</td></tr><tr><td>Valor 10.0</td><td>Valor 10.1</td><=
+td>Valor 10.2</td><td>Valor 10.3</td><td>Valor 10.4</td><td>Valor 10.5</td>=
+<td>Valor 10.6</td><td>Valor 10.7</td><td>Valor 10.8</td><td>Valor 10.9</td=
+></tr><tr><td>Valor 11.0</td><td>Valor 11.1</td><td>Valor 11.2</td><td>Valo=
+r 11.3</td><td>Valor 11.4</td><td>Valor 11.5</td><td>Valor 11.6</td><td>Val=
+or 11.7</td><td>Valor 11.8</td><td>Valor 11.9</td></tr></table><p>Log:</p><=
+pre>2026-12-24T12:00:00Z INFO rota=3Daeroporto-centro status=3Dok duracao=
+=3D42min; rota=3Daeroporto-centro status=3Dok duracao=3D42min; rota=3Daerop=
+orto-centro status=3Dok duracao=3D42min; rota=3Daeroporto-centro status=3Do=
+k duracao=3D42min; rota=3Daeroporto-centro status=3Dok duracao=3D42min; rot=
+a=3Daeroporto-centro status=3Dok duracao=3D42min; rota=3Daeroporto-centro s=
+tatus=3Dok duracao=3D42min; rota=3Daeroporto-centro status=3Dok duracao=3D4=
+2min; FIM-DA-LINHA</pre></div>

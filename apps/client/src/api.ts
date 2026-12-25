@@ -1,6 +1,5 @@
 // Contrato com o núcleo Rust. No navegador (sem Tauri) usa dados de exemplo para desenvolver a UI.
 import { invoke } from "@tauri-apps/api/core";
-import { mockApi } from "./mock";
 import { parseBox, parseCat } from "./views";
 import type { Rule, ScheduledItem } from "./productivity";
 import type { Digest } from "./digest";
@@ -100,6 +99,44 @@ export interface Attachment {
   index: number;
 }
 
+/** Convite de reunião (primeiro `VEVENT`). `start`/`end` são hora de parede `AAAA-MM-DDTHH:MM:SS`; quem converte o fuso é a tela. */
+export interface Invite {
+  summary: string;
+  start: string;
+  end: string | null;
+  all_day: boolean;
+  /** "UTC", o TZID do `.ics` (nome IANA ou do Windows) ou null (hora local). */
+  tzid: string | null;
+  location: string;
+  organizer_name: string;
+  organizer_addr: string;
+  attendees: number;
+  method: string;
+  /** `Attachment.index` do `.ics`. */
+  attachment: number | null;
+}
+
+/** E-mail que veio dentro do outro (`message/rfc822`). */
+export interface InnerMessage {
+  from_name: string;
+  from_addr: string;
+  subject: string;
+  /** Unix, em segundos; 0 = sem data. */
+  date: number;
+  body_text: string;
+  /** Vazio = usar `body_text`. */
+  body_html: string;
+  /** `Attachment.index` do `.eml`. */
+  attachment: number | null;
+}
+
+/** O que o leitor mostra além do corpo; chave ausente = nada a mostrar. */
+export interface Extras {
+  invite?: Invite;
+  inner?: InnerMessage[];
+  notice?: "tnef";
+}
+
 /** Arquivo anexado ao rascunho; `data` é o conteúdo em base64. */
 export interface OutAttachment {
   name: string;
@@ -126,6 +163,7 @@ export interface MessageDetail extends MessageSummary {
   cc_addrs: string;
   /** Só o texto novo, sem a citação (corte do núcleo); null/ausente = nada a recolher. */
   fresh?: string | null;
+  extras?: Extras;
 }
 
 export interface Draft {
@@ -171,7 +209,7 @@ export interface Contact {
   count: number;
 }
 
-/** Configurações: `signature:<id da conta>`, `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
+/** Configurações: `signatures` e `sigdef:<id da conta>` (assinaturas, ver signatures.ts), `signature:<id da conta>` (assinatura antiga, texto simples), `composeFont` (fonte padrão de escrita, JSON), `aliases:<id da conta>` (um remetente por linha), `offlineN` (corpos baixados para leitura offline, padrão 200),
  * `notify` ("0" desliga as notificações), `group` ("0" desliga o agrupamento por conversa), `closeToTray` ("0" faz fechar a janela encerrar o app)
  * e `swipeRight`/`swipeLeft` (archive, trash, read, none). */
 export type Settings = Record<string, string>;
@@ -366,10 +404,13 @@ export const api = isTauri
       saveAttachment: (id: number, index: number, open: boolean) =>
         invoke<string>("save_attachment", { id, index, open }),
       saveEml: (id: number) => invoke<string>("save_eml", { id }),
+      saveImage: (name: string, data: Uint8Array) => invoke<string>("save_image", { name, data: Array.from(data) }),
       unsubscribeInfo: (id: number) => invoke<Unsubscribe | null>("unsubscribe_info", { id }),
       cancelSubscription: (id: number, method: "one-click" | "mailto") => invoke<void>("cancel_subscription", { id, method }),
       getAutostart: () => invoke<boolean>("get_autostart"),
       setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
+      takePendingMailto: () => invoke<string | null>("take_pending_mailto"),
+      openDefaultMailSettings: () => invoke<void>("open_default_mail_settings"),
       forwardAttachments: (id: number) => invoke<OutAttachment[]>("forward_attachments", { id }),
       forwardAsEml: (ids: number[]) => invoke<OutAttachment[]>("forward_as_eml", { ids }),
       send: (draft: Draft) => invoke<SendReport>("send_message", { draft }),
@@ -388,6 +429,7 @@ export const api = isTauri
       discardOutbox: (id: number) => invoke<void>("discard_outbox", { id }),
       retryOutbox: (id: number) => invoke<FlushReport>("retry_outbox", { id }),
     }
-  : mockApi;
+  // Dados de exemplo só no navegador (`pnpm dev`): no app eles ficam fora do pacote inicial.
+  : (await import("./mock")).mockApi;
 
-export type Api = typeof mockApi;
+export type Api = typeof import("./mock").mockApi;
