@@ -12,6 +12,7 @@ use open_target::OpenTarget;
 mod default_mail;
 mod diag;
 mod dictation;
+mod forward_eml;
 #[cfg(windows)]
 mod notification_identity;
 mod notify_actions;
@@ -2067,6 +2068,7 @@ pub fn run() {
             load_bodies,
             save_attachment,
             forward_attachments,
+            forward_eml::forward_as_eml,
             save_eml,
             save_image,
             unsubscribe_info,
