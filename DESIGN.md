@@ -8,6 +8,14 @@ Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/the
 - Cor só por token (`--bg --surface --rail --text --strong --muted --faint --line --hover --selected --blue --blue-bg`). Cor literal fora de `themes.css` não entra.
 - Cantos `--r6`, `--r8` e `--r12`. Sombra só no que flutua (Escrever, diálogo, menu).
 
+## Casca (desktop)
+- Três colunas de altura inteira (lateral, lista, leitor), cada uma com o seu cabeçalho de `--head` (52 px) na mesma linha. Os cabeçalhos são uma linha da grade `.route`, não filhos das colunas: o painel de leitura ao lado, embaixo, desligado ou em tela cheia só troca as áreas da grade, e o cabeçalho nunca rola nem some. Até 720 px de largura (celular) a casca é a de antes.
+- Cabeçalho do leitor (`.reader-head`): ações à esquerda, busca à direita, fio de baixo em `--line-soft`. Na janela separada da mensagem fica só a barra.
+- Barra de ações: só ícones (peso regular; ligado vira preenchido, a estrela em `--star`), botão de 32 px com canto `--r8`, três grupos separados por um fio: arquivar, excluir, adiar · responder, responder a todos, encaminhar · estrela, fixar, mover. Todo ícone tem `aria-label` e `title` com o nome e o atalho. Sem seleção os ícones ficam desligados, não somem.
+- "Mais": o que não cabe na largura sai da barra pelo fim (a ordem da barra é a ordem de importância) e aparece no "Mais", que nunca some. Moram sempre lá: lida/não lida, categorias, imprimir, salvar .eml, abrir em nova janela e relatar phishing. Comando desligado em Configurações sai da barra e do "Mais".
+- Busca: campo de 220 px em `--field`, sem borda em repouso; com o foco alarga para 340 px por cima da barra, sem empurrar os ícones. O funil dentro do campo abre escopo e filtros; "Salvar pesquisa" aparece ao lado quando há consulta.
+- Tokens da casca, derivados por `color-mix` (valem nos 18 temas e no personalizado): `--line-soft` (fio entre partes da mesma superfície), `--field` (fundo de campo e de segmentado), `--accent-soft` (seleção em tom do destaque).
+
 ## Esperas
 - Nenhuma espera fica sem retorno e nenhuma é texto solto ("Carregando…"): o lugar do conteúdo ganha fantasmas com a forma dele (`Skeletons.tsx`).
 - O fantasma só aparece depois de ~150 ms: carga rápida não pisca. Pulso lento e único (1,4 s), sem brilho correndo.

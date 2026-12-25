@@ -38,7 +38,7 @@ import { UpdateDialog } from "./UpdateDialog";
 import { autoCheck, checkUpdate, CHECK_EVERY_MS, skip, skipped, type Update } from "./updater";
 import { addFilter, hasFilters, isPast, newRule, parseRules, parseTemplates, whenLabel, whenPresets, type ScheduledItem } from "./productivity";
 import { AppShell, RouteLayout, PageLayout } from "./layout/primitives";
-import { TopBar, type SearchScope } from "./TopBar";
+import { SearchBox, TopBar, type SearchScope } from "./TopBar";
 import { CommandBar } from "./CommandBar";
 import { buildCommands, hiddenTools } from "./commands";
 import { Rail } from "./Rail";
@@ -2049,21 +2049,21 @@ export default function App() {
     ready: accounts !== null, full, selectedId, detail, compose, select, openComposer, send,
     refresh: () => { reload(listLen.current).catch(() => {}); refreshCounts(); refreshDrafts(); },
   });
+  const searchBox = (
+    <SearchBox query={query} onQuery={setQuery} searchRef={searchRef} folderLabel={info.label} scope={scope} compact={!narrow}
+      canScopeAll={(accounts?.length ?? 0) > 1} onScope={setScope} onFilter={(token) => setQuery(addFilter(query, token))}
+      onSaveSearch={() => setSearchDialog({ mode: "create", query, name: suggestName(query) })} />
+  );
   const pull = usePullToRefresh(syncing, narrow && accounts?.length ? () => void sync(true) : undefined);
 
   return (
     <AppShell shellRef={appRef} data-reader={readerOpen || undefined} data-pane={pane === "right" ? undefined : pane}
       data-full={full || undefined} data-page={settingsOpen ? "settings" : undefined} data-ready={prefsReady || undefined}
       data-density={density} data-preview={settings.preview === "0" ? "0" : undefined} style={layoutVars}>
-      <TopBar query={query} onQuery={setQuery} searchRef={searchRef} folderLabel={info.label} scope={scope}
-        canScopeAll={(accounts?.length ?? 0) > 1} onScope={setScope} onFilter={(token) => setQuery(addFilter(query, token))}
-        onSaveSearch={() => setSearchDialog({ mode: "create", query, name: suggestName(query) })}
+      <TopBar search={narrow && searchBox}
         net={net} syncing={syncing} canSync={!!accounts?.length} onSync={() => void sync(true)}
         onMenu={drawer.show} menuRef={menuRef} menuOpen={drawer.open}
         onAddAccount={() => setDialog(true)} onSettings={() => setSettingsOpen(true)} />
-      <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)}
-        size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"}
-        labels={settings.toolbarLabels === "always" || settings.toolbarLabels === "icons" ? settings.toolbarLabels : "auto"} />
 
       <RouteLayout>
         {rail()}
@@ -2141,6 +2141,14 @@ export default function App() {
                 onChange={(v) => previewSetting("h:list", String(v))} onCommit={(v) => changeSetting("h:list", String(v))}
                 onReset={() => changeSetting("h:list", "")} />
             )}
+          </div>
+        )}
+
+        {!narrow && (
+          <div className="reader-head" role="region" aria-label="Ações e busca">
+            <CommandBar cmds={cmds} hidden={hiddenTools(settings.toolbarHidden)} labels={settings.toolbarLabels === "always"}
+              size={settings.toolbar === "s" || settings.toolbar === "l" ? settings.toolbar : "m"} />
+            {!solo && searchBox}
           </div>
         )}
 

@@ -17,6 +17,14 @@
   color-scheme: light;
 }
 
+/* Derivados do núcleo: valem para todo preset e para o tema personalizado sem tocar em cada um. `[data-theme]` refaz a
+   conta nas miniaturas, que trocam o núcleo num elemento de dentro. */
+:root, [data-theme] {
+  --line-soft: color-mix(in srgb, var(--line) 70%, var(--surface));
+  --field: color-mix(in srgb, var(--text) 6%, var(--surface));
+  --accent-soft: color-mix(in srgb, var(--blue) 8%, var(--surface));
+}
+
 /* Família escura: tokens semânticos comuns. */
 [data-theme="dark"],
 [data-theme="graphite"],

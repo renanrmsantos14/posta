@@ -270,9 +270,9 @@ export function AppearanceSection({ settings, onSetting, onPreview, accentAdjust
           <Segmented label="Tamanho da barra de ferramentas" value={settings.toolbar} fallback="m" onChange={(v) => onSetting("toolbar", v)}
             options={[["s", "Compacta"], ["m", "Média"], ["l", "Grande"]]} />
         </Row>
-        <Row title="Rótulos da barra" sub="Automático mostra os nomes conforme a largura da janela">
-          <Segmented label="Rótulos da barra" value={settings.toolbarLabels} fallback="auto" onChange={(v) => onSetting("toolbarLabels", v)}
-            options={[["auto", "Automático"], ["always", "Sempre"], ["icons", "Só ícones"]]} />
+        <Row title="Rótulos da barra" sub="O que não cabe na largura do leitor vai para o menu Mais">
+          <Segmented label="Rótulos da barra" value={settings.toolbarLabels} fallback="icons" onChange={(v) => onSetting("toolbarLabels", v)}
+            options={[["icons", "Só ícones"], ["always", "Com rótulos"]]} />
         </Row>
         <div className="settings-col">
           <div className="settings-strong">Botões da barra</div>

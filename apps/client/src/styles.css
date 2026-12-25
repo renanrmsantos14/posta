@@ -74,20 +74,20 @@ kbd {
   color: var(--muted);
 }
 
-/* ---------- Macroestrutura: AppShell (top / cmd / route / status) -> RouteLayout (rail / list / reader) ---------- */
+/* ---------- Macroestrutura: AppShell (top / route / status) -> RouteLayout (rail / list / reader, com os cabeçalhos numa linha própria) ---------- */
 .app {
   --rail-w: var(--rail-pref, 232px);
   --list-w: var(--list-pref, 360px);
   --list-h: var(--list-h-pref, 320px);
+  --head: 52px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  grid-template-areas: "top" "cmd" "route" "status";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "route" "status";
   height: 100%;
 }
 .topbar { grid-area: top; }
-.cmdbar-host { grid-area: cmd; }
 .route {
   grid-area: route; position: relative; min-width: 0; min-height: 0;
   display: grid;
@@ -100,6 +100,7 @@ kbd {
 .rail { grid-area: rail; }
 .list-pane { grid-area: list; }
 .reader { grid-area: reader; }
+.reader-head { grid-area: rhead; }
 
 /* Primitivas de layout. */
 .stack { display: flex; flex-direction: column; gap: var(--gap, 8px); }
@@ -782,7 +783,7 @@ kbd {
 .composer-cmd > .imp-select { flex: 0 1 150px; min-width: 44px; text-overflow: ellipsis; }
 .composer-cmd > .draft-saved { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer-cmd .btn.primary { padding-inline: 16px; }
-.cmd-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.cmd-sep { width: 1px; height: 14px; margin: 0 5px; background: var(--line); }
 .cc-toggles { display: inline-flex; gap: 2px; }
 .composer { transition: transform 240ms var(--ease-out), opacity 240ms var(--ease-out), width 180ms var(--ease-out), height 180ms var(--ease-out); }
 .composer[data-max] { right: 50%; bottom: 50%; transform: translate(50%, 50%); width: min(980px, calc(100vw - 48px)); height: calc(100vh - 48px); border-bottom: 1px solid var(--line); border-radius: var(--r12); }
@@ -904,23 +905,26 @@ kbd {
 .resizer[data-axis="x"]::after { inset: 0 4px; }
 .resizer[data-axis="x"][data-edge="rail"] { left: var(--rail-w); }
 .resizer[data-axis="x"][data-edge="list"] { left: calc(var(--rail-w) + var(--list-w)); }
-.resizer[data-axis="y"] { left: var(--rail-w); right: 0; top: var(--list-h); height: 9px; margin-top: -4px; cursor: row-resize; }
+.resizer[data-axis="y"] { left: var(--rail-w); right: 0; top: calc(var(--head) + var(--list-h)); height: 9px; margin-top: -4px; cursor: row-resize; }
 .resizer[data-axis="y"]::after { inset: 4px 0; }
 .expand-btn { margin-left: 8px; width: 28px; height: 28px; border-color: transparent; color: var(--muted); }
 @media (hover: hover) and (pointer: fine) { .expand-btn:hover { background: var(--hover); color: var(--strong); } }
 
 @media (min-width: 721px) {
   .resizer { display: block; }
+  /* O cabeçalho do leitor (ações e busca) é uma linha da grade, não um filho do leitor: fica sempre no topo da coluna da
+     direita, com o painel ao lado, embaixo, desligado ou em tela cheia, e o leitor rola inteiro embaixo dele. */
+  .route { grid-template-rows: var(--head) minmax(0, 1fr); grid-template-areas: "rail list rhead" "rail list reader"; }
   .app[data-pane="bottom"] .route {
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-rows: var(--list-h) minmax(0, 1fr);
-    grid-template-areas: "rail list" "rail reader";
+    grid-template-rows: var(--head) var(--list-h) minmax(0, 1fr);
+    grid-template-areas: "rail rhead" "rail list" "rail reader";
   }
   .app[data-pane="bottom"] .list-pane { border-right: 0; border-bottom: 1px solid var(--line); }
-  .app[data-pane="off"] .route { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-areas: "rail list"; }
+  .app[data-pane="off"] .route { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-areas: "rail rhead" "rail list"; }
   .app[data-pane="off"] .list-pane { border-right: 0; }
   .app[data-pane="off"] .reader { display: none; }
-  .app[data-full] .route { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "reader"; }
+  .app[data-full] .route { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--head) minmax(0, 1fr); grid-template-areas: "rhead" "reader"; }
   .app[data-full] .rail, .app[data-full] .list-pane, .app[data-full] .resizer { display: none; }
   .app[data-full] .reader { display: block; }
   .app[data-full] .message { max-width: 1100px; }
@@ -950,7 +954,7 @@ kbd {
 /* Celular: uma coluna; a leitura desliza por cima como uma folha. */
 @media (max-width: 720px) {
   .route { grid-template-columns: minmax(0, 1fr); grid-template-areas: "list"; }
-  .rail, .cmdbar-host { display: none; }
+  .rail { display: none; }
   .statusbar { height: 0; }
   .topbar .brand, .scope-chip { display: none; }
   .list-pane { border-right: 0; }
@@ -1090,7 +1094,7 @@ kbd {
 .seg button:active { transform: scale(0.97); }
 .seg button[aria-checked="true"] { background: var(--surface); color: var(--strong); box-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.12 * var(--sh))); }
 .keys { display: inline-flex; gap: 4px; flex-shrink: 0; }
-.app[data-page] .topbar, .app[data-page] .cmdbar-host, .app[data-page] .route { display: none; }
+.app[data-page] .topbar, .app[data-page] .route { display: none; }
 .app[data-page] .settings-page { grid-area: route; }
 @media (max-width: 720px) {
   .settings-page { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: var(--sa-top) 0 var(--sa-bottom); }
@@ -1306,13 +1310,13 @@ kbd {
   .text-cols { white-space: pre-wrap; }
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
   .app, .route { display: block !important; height: auto !important; visibility: visible !important; }
-  .topbar, .cmdbar-host, .statusbar, .ctx-root, .contact-card, .rail, .list-pane, .resizer, .fab, .actions, .back, .expand-btn, .zoom, .img-banner, .unsub, .thread-fold, .toaster, .composer, .confirm, .settings-page { display: none !important; }
+  .topbar, .reader-head, .statusbar, .ctx-root, .contact-card, .rail, .list-pane, .resizer, .fab, .actions, .back, .expand-btn, .zoom, .img-banner, .unsub, .thread-fold, .toaster, .composer, .confirm, .settings-page { display: none !important; }
   .reader { display: block !important; position: static !important; overflow: visible !important; height: auto !important; transform: none !important; background: #fff !important; }
   .message { max-width: none !important; margin: 0 !important; padding: 0 !important; color: #000 !important; }
   .html-body { border: 0 !important; }
 }
 
-/* ---------- Barra superior: marca, busca central, ações globais ---------- */
+/* ---------- Barra superior: marca e ações globais; no celular, também a busca ---------- */
 .topbar {
   position: relative; z-index: 15;
   display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) minmax(120px, 1fr); align-items: center; gap: 12px;
@@ -1331,7 +1335,7 @@ kbd {
   border: 1px solid var(--line); border-radius: 9999px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500;
 }
 button.scope-chip { cursor: pointer; }
-.top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.top-actions { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .topbar .icon-btn { border-color: transparent; background: transparent; }
 .top-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 25;
@@ -1344,49 +1348,56 @@ button.scope-chip { cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 7px 10px; border: 0; border-radius: var(--r6);
   background: transparent; color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer;
 }
+.top-menu-label { padding: 6px 10px 2px; font-size: 12px; color: var(--muted); }
 .top-menu button small { font: 11px/1 var(--num); color: var(--muted); }
 .top-menu button:hover, .top-menu button:focus-visible { background: var(--selected); outline: 0; }
 
-/* ---------- Faixa de comandos: uma linha só; rótulos e depois itens somem pela largura da própria faixa ---------- */
-.cmdbar-host { container: cmd / inline-size; background: var(--surface); border-bottom: 1px solid var(--line); }
-.cmdbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; height: var(--cmd-bar); padding: 0 8px; overflow: hidden; }
-.cmdbar-host { --cmd-bar: 40px; --cmd-h: 32px; --cmd-fs: 14px; --cmd-px: 10px; }
-.cmdbar-host[data-size="s"] { --cmd-bar: 30px; --cmd-h: 26px; --cmd-fs: 13px; --cmd-px: 7px; }
-.cmdbar-host[data-size="l"] { --cmd-bar: 50px; --cmd-h: 40px; --cmd-fs: 15px; --cmd-px: 12px; }
+/* ---------- Cabeçalho do leitor: ações só em ícones à esquerda, busca à direita ---------- */
+.reader-head {
+  container-type: inline-size;
+  display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 40px 0 33px;
+  background: var(--surface); border-bottom: 1px solid var(--line-soft);
+}
+/* A largura é a que sobra no cabeçalho, nunca a do conteúdo: quem não cabe é contado pelo CommandBar e vai para o "Mais". */
+.cmdbar { flex: 1 1 0; min-width: 118px; display: flex; align-items: center; gap: 2px; overflow: hidden; --cmd-h: 32px; --cmd-fs: 13.5px; }
+.cmdbar[data-size="s"] { --cmd-h: 26px; --cmd-fs: 13px; }
+.cmdbar[data-size="l"] { --cmd-h: 40px; --cmd-fs: 15px; }
 .cmd-slot { display: inline-flex; flex: none; align-items: center; }
-.cmd-sep { width: 1px; height: 14px; margin: 0 5px; background: var(--line); }
+.cmd-slot[data-over] { order: 1; visibility: hidden; }
+.cmdbar .cmd-sep { height: calc(var(--cmd-h) / 2); margin: 0 8px; }
 .cmd {
-  display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--cmd-h); padding: 0 var(--cmd-px); border: 0; border-radius: var(--r6);
-  background: transparent; color: var(--text); font-size: var(--cmd-fs); font-weight: 500; white-space: nowrap; cursor: pointer;
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: var(--cmd-h); height: var(--cmd-h); padding: 0;
+  border: 0; border-radius: var(--r8); background: transparent; color: var(--text); font-size: var(--cmd-fs); font-weight: 500; white-space: nowrap; cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
+.cmdbar[data-labels] .cmd { padding: 0 10px; }
 .cmd:active:not(:disabled) { transform: scale(0.97); }
 .cmd:disabled { opacity: 0.45; cursor: default; }
-.cmd[aria-pressed="true"] { background: var(--selected); color: var(--strong); }
+.cmd[aria-pressed="true"] { color: var(--strong); }
+[data-cmd="flag"] .cmd[aria-pressed="true"] { color: var(--star); }
 .cmd[data-primary] { background: var(--btn); color: var(--btn-text); }
-.cmd-label { display: none; }
-.cmd-slot[data-pri="1"] .cmd-label { display: inline; }
 @media (hover: hover) and (pointer: fine) {
   .cmd:hover:not(:disabled):not([data-primary]) { background: var(--hover); color: var(--strong); }
+  [data-cmd="flag"] .cmd[aria-pressed="true"]:hover { color: var(--star); }
   .cmd[data-primary]:hover:not(:disabled) { background: var(--btn-hover); }
 }
 .cmd:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-@container cmd (min-width: 1240px) { .cmd-slot:is([data-pri="2"], [data-pri="3"], [data-pri="4"], [data-pri="5"], [data-pri="6"]) .cmd-label { display: inline; } }
-@container cmd (min-width: 1380px) { .cmd-slot:is([data-pri="7"], [data-pri="8"]) .cmd-label { display: inline; } }
-@container cmd (min-width: 1800px) { .cmd-label { display: inline; } }
-.cmdbar-host[data-labels="always"] .cmd-label { display: inline; }
-.cmdbar-host[data-labels="always"] .cmdbar { overflow-x: auto; scrollbar-width: none; }
-/* Com rolagem escondida, o mouse não alcança o que passou da borda: o "…" fica preso à direita e lista o que está cortado. */
-.cmdbar-host[data-labels="always"] .cmd-more { display: inline-flex; position: sticky; right: 0; background: var(--surface); }
-.cmdbar-host[data-labels="always"] .cmd-more:hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
-.cmdbar-host[data-labels="icons"] .cmd:not([data-primary]) .cmd-label { display: none; }
-@container cmd (max-width: 883px) { .cmd-slot:is([data-pri="13"], [data-pri="14"]) { display: none; } }
-@container cmd (max-width: 779px) { .cmd-slot:is([data-pri="11"], [data-pri="12"]) { display: none; } }
-@container cmd (max-width: 675px) { .cmd-slot:is([data-pri="9"], [data-pri="10"]) { display: none; } }
-@container cmd (max-width: 597px) { .cmd-slot:is([data-pri="7"], [data-pri="8"]) { display: none; } }
-@container cmd (max-width: 480px) { .cmd-slot:is([data-pri="5"], [data-pri="6"]) { display: none; } }
-@container cmd (max-width: 389px) { .cmd-slot:is([data-pri="3"], [data-pri="4"]) { display: none; } }
-@container cmd (min-width: 885px) { .cmd-more { display: none; } }
+/* Busca do cabeçalho: campo curto em repouso; com o foco dentro alarga por cima da barra, sem empurrar os ícones. */
+.reader-head .searchbox { flex: 0 1 220px; min-width: 120px; height: 32px; }
+.reader-head .search {
+  position: absolute; inset: 0 0 0 auto; z-index: 1; width: 100%; padding: 0 34px 0 10px;
+  border-color: transparent; border-radius: var(--r8); background: var(--field); color: var(--muted); font-size: 13.5px;
+}
+/* Alto contraste: o tom do campo quase some no fundo, então a borda marca o campo. */
+[data-theme^="hc-"] .reader-head .search { border-color: var(--line); }
+.reader-head .search input::placeholder { color: var(--muted); opacity: 1; }
+.reader-head .searchbox:has(.save-search-btn) .search { padding-right: 62px; }
+.reader-head .searchbox:focus-within .search { width: min(340px, 100cqw - 73px); border-color: var(--muted); background: var(--surface); }
+.reader-head .filter-btn { position: absolute; top: 3px; right: 3px; z-index: 2; width: 26px; height: 26px; border-color: transparent; background: transparent; }
+.reader-head .save-search-btn { right: 31px; }
+@media (hover: hover) and (pointer: fine) { .reader-head .filter-btn:hover { background: var(--hover); } }
+@container (max-width: 420px) { .reader-head .search kbd { display: none; } }
+@media (max-width: 1080px) { .reader-head { padding: 0 32px 0 25px; } }
 
 /* ---------- Menu de contexto ---------- */
 .ctx-root { position: fixed; z-index: 60; }

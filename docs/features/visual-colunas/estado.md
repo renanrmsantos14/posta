@@ -5,12 +5,12 @@
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 1 (leitor com cabeçalho próprio) · sozinho
+- Próximo passo: tarefa 2 (lateral com marca e rodapé; Novo email no cabeçalho da lista) · sozinho
 - Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
 - Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 12:07
+- Atualizado: 25/12/2026 (tarefa 1 feita)
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -27,13 +27,18 @@
 | 25/12/2026 | A tela nova substitui a atual para todos; não vira opção em Aparência | um visual só para manter; a opção dobraria o CSS da casca e os testes | Renan (card do Go) |
 | 25/12/2026 | Um PR só, com as 7 tarefas em commits que se provam sozinhos; nada vai para a `master` em partes | cada merge na `master` publica release, e redesenho pela metade não deve chegar a quem usa. Passa de 600 linhas por isso | Claude (dito no card do Go) |
 | 25/12/2026 | O `mapa.md` (arquivo e linha) é da v0.1.57: a tarefa 1 começa refazendo o mapa das áreas que tocar | os números de linha mudaram com a mescla | Claude |
+| 25/12/2026 | Tarefa 1: com o painel Embaixo ou Desligado o cabeçalho do leitor fica no topo da coluna da direita, acima da lista | a barra age sobre a seleção e a busca filtra a lista; no meio da tela (entre lista e leitor) ela ficaria longe das duas | Claude |
+| 25/12/2026 | Tarefa 1: o que cabe na barra é contado no navegador (largura real), não por limiar de largura no CSS; sai pelo fim, na ordem do desenho | os limiares antigos ignoravam o tamanho da barra (Compacta, Grande) e a largura da coluna muda com os redimensionadores | Claude |
+| 25/12/2026 | Tarefa 1: "Rótulos da barra" passa a ter duas opções (Só ícones, Com rótulos); "Automático" some e quem o tinha fica em Só ícones | a barra do desenho é só de ícones; "Automático" mostrava nomes conforme a largura da janela, que não existe mais numa coluna | Claude (assumido) |
+| 25/12/2026 | Tarefa 1: no desktop o escopo da busca entra no menu do funil (seção "Buscar em") e o campo alarga de 220 para 340 px com o foco, por cima da barra | a etiqueta de escopo ao lado tirava até 170 px da barra; no celular nada muda | Claude (assumido) |
+| 25/12/2026 | Tarefa 1: "Novo email" continua na barra (quadrado escuro, só ícone) até a tarefa 2 levá-lo ao cabeçalho da lista | sem ele o desktop ficaria sem botão de escrever neste commit | Claude |
 
 ## Tarefas e provas
 Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arquivos). Tamanhos são estimativa do mapa.
 
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
-| 1 | Leitor com cabeçalho próprio (tela: emil-design-eng): barra só de ícones e busca no cabeçalho da coluna do leitor; some a faixa de comandos; cabeçalhos como linha nova da grade `.route`; tokens `--head`, `--field`, `--line-soft`, `--accent-soft`; seção "Casca" no `DESIGN.md` (que já existe); a janela separada da mensagem herda o cabeçalho novo. ~400 linhas. Prova: prints a 1440/1280/1024, nos três modos do painel e na janela separada; atalhos; "Mais" | PR de movimento | V5, V6, V8, V9, V17 | Fable | |
+| 1 | Leitor com cabeçalho próprio (tela: emil-design-eng): barra só de ícones e busca no cabeçalho da coluna do leitor; some a faixa de comandos; cabeçalhos como linha nova da grade `.route`; tokens `--head`, `--field`, `--line-soft`, `--accent-soft`; seção "Casca" no `DESIGN.md` (que já existe); a janela separada da mensagem herda o cabeçalho novo. ~400 linhas. Prova: prints a 1440/1280/1024, nos três modos do painel e na janela separada; atalhos; "Mais" | PR de movimento | V5, V6, V8, V9, V17 | Fable | 25/12/2026 |
 | 2 | Lateral com marca e rodapé; Novo email no cabeçalho da lista (tela: emil-design-eng): somem a faixa de cima e o rodapé no desktop; "Sincronizado às HH:MM" no cliente; `TopBar` fica só para o celular. ~350 linhas. Prova: prints desktop e celular; Configurações abrindo e voltando | 1 | V1, V2, V11, V12 | Fable | |
 | 3 | Lateral nova e tema Claro neutro (tela: emil-design-eng): item de 30 px, rótulos, contadores, contas, trilho de 64 px; neutros do protótipo no tema Claro; miniaturas e prévia de Aparência. ~250 linhas. Prova: prints em 4 temas; script de contraste | 2 | V2, V10 | Fable | |
 | 4 | Cabeçalho da lista e segmentado (tela: emil-design-eng): "N não lidas · escopo", Filtro e Triagem em ícone, Foco/Outros segmentado com a marcação que desliza. ~200 linhas. Prova: prints e câmera lenta da troca de aba | 2 | V3, V13 | Fable | |
