@@ -481,7 +481,7 @@ Content-Type: multipart/signed; boundary=\"s\"; protocol=\"application/pkcs7-sig
     fn previa_devolve_o_conteudo_e_recusa_o_inexistente() {
         let l = {
             let m = MessageParser::default().parse(RAW).unwrap();
-            list(m.root(), &HashSet::new())
+            list(m.root(), &Embed::default())
         };
         let pdf = l.iter().find(|a| a.name.ends_with(".pdf")).expect("anexo pdf");
         let data = extract_for_preview(RAW, pdf.index).unwrap();

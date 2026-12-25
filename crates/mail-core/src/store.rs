@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS messages (
   thread_id INTEGER NOT NULL DEFAULT 0,
   importance INTEGER NOT NULL DEFAULT 0,
   unsub TEXT,
-  size INTEGER,
+  size INTEGER NOT NULL DEFAULT 0,
   UNIQUE (account, mailbox, uid)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages (date DESC);
@@ -2059,7 +2059,7 @@ mod tests {
         let sizes = |s: &Store| s.inbox_after("a", 0).unwrap().iter().map(|c| c.size).collect::<Vec<_>>();
         assert_eq!(sizes(&s), [6_000_000, 0]);
         // Banco criado antes da coluna: ela é adicionada e as mensagens antigas ficam sem tamanho (0 nas regras).
-        s.conn.execute_batch("ALTER TABLE messages DROP COLUMN size").unwrap();
+        s.conn.execute_batch("DROP INDEX IF EXISTS messages_nosize; ALTER TABLE messages DROP COLUMN size").unwrap();
         s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
         let s = Store::init(s.conn).unwrap();
         assert_eq!(sizes(&s), [0, 0]);
