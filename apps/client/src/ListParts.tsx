@@ -1,4 +1,4 @@
-import { Archive, Cards, Clock, EnvelopeSimple, EnvelopeSimpleOpen, PushPin, Star, Trash, X } from "@phosphor-icons/react";
+import { Archive, Cards, Clock, EnvelopeSimple, EnvelopeSimpleOpen, NotePencil, PushPin, Star, Trash, X } from "@phosphor-icons/react";
 import type { Category, MessageSummary } from "./api";
 import { CategoryPicker } from "./Categories";
 import { WhenMenu } from "./WhenMenu";
@@ -6,12 +6,13 @@ import type { ListRow } from "./MessageList";
 
 type Tab = "focused" | "other";
 
-/** Título da lista e abas Foco/Outros (setas esquerda/direita trocam de aba). */
+/** Cabeçalho da lista (título, Triagem e Novo email) e, embaixo dele, as abas Foco/Outros (setas esquerda/direita trocam de aba). */
 export function ListHead(p: {
   title: string; /** Conta/escopo antes do título: `Apelido › Pasta`. */ scope?: { label: string; color?: string };
   tabsOn: boolean; tab: Tab; unread: { focused: number; other: number }; onTab: (t: Tab) => void;
   /** Indicador do puxar para sincronizar, preso à borda de baixo do título. */ children?: React.ReactNode;
   /** Abre a triagem em cartões (só na Entrada com mensagens). */ onTriage?: () => void;
+  /** Desktop: botão "Novo email". No celular quem escreve é o botão flutuante. */ onNew?: () => void;
 }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -21,20 +22,27 @@ export function ListHead(p: {
   };
   return (
     <div className="list-head">
-      <h2 className="list-title" data-acct-color={p.scope?.color}>
-        {p.scope && (
-          <span className="list-scope">
-            {p.scope.color && <span className="acct-dot" aria-hidden />}
-            {p.scope.label}<span className="sr-only"> › </span>
-          </span>
+      <div className="list-bar">
+        <h2 className="list-title" data-acct-color={p.scope?.color}>
+          {p.scope && (
+            <span className="list-scope">
+              {p.scope.color && <span className="acct-dot" aria-hidden />}
+              {p.scope.label}<span className="sr-only"> › </span>
+            </span>
+          )}
+          {p.title}
+        </h2>
+        {p.onTriage && (
+          <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
+            <Cards size={15} weight="duotone" aria-hidden />Triagem
+          </button>
         )}
-        {p.title}
-      </h2>
-      {p.onTriage && (
-        <button type="button" className="btn small triage-open" onClick={p.onTriage} title="Triagem em cartões (T)">
-          <Cards size={15} weight="duotone" aria-hidden />Triagem
-        </button>
-      )}
+        {p.onNew && (
+          <button type="button" className="btn primary list-new" aria-label="Novo email" title="Novo email (Ctrl+N)" onClick={p.onNew}>
+            <NotePencil size={17} aria-hidden />
+          </button>
+        )}
+      </div>
       {p.tabsOn && (
         <div className="focus-tabs" role="tablist" aria-label="Foco e Outros" onKeyDown={onKey}>
           <button type="button" role="tab" id="tab-focused" aria-selected={p.tab === "focused"} tabIndex={p.tab === "focused" ? 0 : -1} onClick={() => p.onTab("focused")}>

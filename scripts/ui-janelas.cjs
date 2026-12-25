@@ -19,7 +19,7 @@ const out = process.argv[2];
   await pop.setViewportSize({ width: 900, height: 760 });
   await pop.waitForSelector('.app[data-full]', { timeout: 8000 });
   await pop.waitForTimeout(900);
-  console.log('mensagem url', pop.url(), 'titulo', await pop.title(), 'topbar visivel', await pop.locator('.topbar').isVisible(), 'lista visivel', await pop.locator('.list-pane').isVisible());
+  console.log('mensagem url', pop.url(), 'titulo', await pop.title(), 'lateral visivel', await pop.locator('.rail').isVisible(), 'lista visivel', await pop.locator('.list-pane').isVisible());
   await pop.screenshot({ path: out + '/janela-mensagem.png' });
   // Responder na janela da mensagem
   await pop.keyboard.press('Control+r'); await pop.waitForSelector('.composer'); await pop.waitForTimeout(400);

@@ -66,3 +66,10 @@ function groupLabel(unix: number, today: number): string {
   const label = monthName.format(new Date(unix * 1000));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/** Rodapé da lateral: "Sincronizado às 20:14" (hoje) ou "Sincronizado em 24 de dez., 20:14". Vazio sem sincronização. */
+export function syncedLabel(ms: number, nowMs = Date.now()): string {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return dayNumber(d) === dayNumber(new Date(nowMs)) ? `Sincronizado às ${fmtTime.format(d)}` : `Sincronizado em ${fmtDay.format(d)}, ${fmtTime.format(d)}`;
+}

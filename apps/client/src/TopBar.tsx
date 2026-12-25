@@ -1,7 +1,7 @@
-// Barra superior: marca e ações globais (sincronizar, conta, configurações); no celular, também a busca.
-// A busca (com escopo e filtros) é uma peça só: no desktop mora no cabeçalho do leitor.
+// Barra superior do celular: gaveta, busca e ações globais. No desktop ela não existe: a busca (uma peça só, com escopo e
+// filtros) mora no cabeçalho do leitor, e sincronizar e configurações no rodapé da lateral.
 import { useRef, useState } from "react";
-import { ArrowsClockwise, BookmarkSimple, Check, FunnelSimple, GearSix, List, MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Check, FunnelSimple, GearSix, List, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { OfflineBadge } from "./Offline";
 import type { QueueStatus } from "./api";
 import { SEARCH_FILTERS } from "./productivity";
@@ -26,14 +26,12 @@ interface SearchProps {
 }
 
 interface Props {
-  /** Celular: a busca mora aqui. No desktop ela fica no cabeçalho do leitor. */
   search: React.ReactNode;
   net: QueueStatus;
   syncing: boolean;
   canSync: boolean;
   onSync: () => void;
-  onAddAccount: () => void;
-  /** Celular: abre a gaveta de pastas e contas. */
+  /** Abre a gaveta de pastas e contas. */
   onMenu: () => void;
   menuRef: React.RefObject<HTMLButtonElement | null>;
   menuOpen: boolean;
@@ -102,15 +100,11 @@ export function TopBar(p: Props) {
         aria-haspopup="dialog" aria-expanded={p.menuOpen} onClick={p.onMenu}>
         <List size={18} weight="bold" />
       </button>
-      <div className="brand">RenanMail</div>
       {p.search}
       <div className="top-actions">
         <OfflineBadge status={p.net} />
         <button type="button" className="icon-btn sync-btn" onClick={p.onSync} aria-label="Sincronizar" title="Sincronizar" data-busy={p.syncing || undefined} disabled={!p.canSync}>
           <ArrowsClockwise size={16} weight="bold" className="sync-icon" />
-        </button>
-        <button type="button" className="icon-btn add-account" onClick={p.onAddAccount} aria-label="Adicionar conta" title="Adicionar conta">
-          <Plus size={16} weight="bold" />
         </button>
         <button type="button" className="icon-btn" onClick={p.onSettings} aria-label="Configurações" title="Configurações">
           <GearSix size={16} weight="bold" />

@@ -60,7 +60,6 @@ import { fmtLong } from "./dates";
 import { isFocused, repliedThreads } from "./focus";
 import { dropUndo, popUndo, pushUndo } from "./undo";
 import { isTyping, ownsKeys, shortcutOf, type ShortcutAction } from "./shortcuts";
-import build from "./version.json";
 import { canPopout, handOffSend, openMessageWindow, popOutCompose, solo } from "./popout";
 import { usePopout } from "./usePopout";
 
@@ -87,6 +86,8 @@ const OPEN_TIMEOUT_MS = 25_000;
 /** Espera pelo banco local antes de mostrar o estado intermediário (pasta vazia, leitor "abrindo"): quase sempre ele chega antes. */
 const FOLDER_GRACE_MS = 60;
 const OPEN_GRACE_MS = 40;
+/** Hora (ms) da última sincronização que deu certo: o rodapé da lateral mostra, e vale entre uma abertura e outra. */
+const SYNCED_KEY = "posta.lastSync";
 /** Larguras padrão e limites das colunas (px); o resto da janela fica com a leitura. */
 const RAIL = { def: 232, min: 180, max: 360 };
 const LIST = { def: 360, min: 280, max: 720 };
@@ -146,6 +147,7 @@ export default function App() {
   /** Mensagens cujas imagens remotas o usuário liberou (só nesta sessão). */
   const [imagesOk, setImagesOk] = useState<Set<number>>(new Set());
   const [syncing, setSyncing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState(() => Number(localStorage.getItem(SYNCED_KEY)) || 0);
   const [dialog, setDialog] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
   const [compose, setCompose] = useState<ComposeInit | null>(null);
@@ -378,13 +380,21 @@ export default function App() {
     });
   };
 
+  /** Uma ida ao servidor que deu certo (a sincronização geral ou a de uma pasta) vira a hora do rodapé da lateral. */
+  const markSynced = useCallback(() => {
+    const now = Date.now();
+    localStorage.setItem(SYNCED_KEY, String(now));
+    setSyncedAt(now);
+  }, []);
+
   const syncFolder = useCallback(async (view: View, window: number) => {
     const r = await api.syncFolder(view, window);
     r.errors.forEach((e) => toast(e, "error"));
+    if (!r.skipped && !r.offline && !r.errors.length) markSynced();
     // Outra sincronização em andamento: não há total confiável (0 esconderia "carregar mais").
     if (!r.skipped && folderRef.current === view) setServerTotal(r.total);
     return !r.skipped;
-  }, []);
+  }, [markSynced]);
 
   const sync = useCallback(async (manual: boolean) => {
     setSyncing(true);
@@ -410,12 +420,13 @@ export default function App() {
       } else if (manual && !r.errors.length) {
         toast("Caixa em dia", "info");
       }
+      if (!r.errors.length) markSynced();
     } catch (e) {
       toast(`Falha ao sincronizar: ${e}`, "error");
     } finally {
       setSyncing(false);
     }
-  }, [reload, syncFolder, folder, remote, keep, messages.length]);
+  }, [reload, syncFolder, markSynced, folder, remote, keep, messages.length]);
 
   // Rede e fila offline: ao voltar a conexão, a fila é reaplicada e as listas recarregam.
   const { status: net, refresh: refreshNet } = useQueue(() => { refreshCounts(); reload(messages.length).catch(() => {}); });
@@ -1998,7 +2009,7 @@ export default function App() {
 
   const targets = checkedList.length ? checkedList : current ? withThread([current]) : [];
   const cmds = buildCommands({
-    targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen,
+    targets, current, hasCategories: categories.length > 0, canArchive, canTrash, archiveTo, act, remove, archive, markSeen,
     toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml, reportPhishing, canReport,
     openWindow: canPopout && !solo ? openWindow : undefined,
   });
@@ -2032,7 +2043,8 @@ export default function App() {
       openDrafts={inAll(openDrafts)} openScheduled={inAll(openScheduled)} openToday={inAll(openToday)} openOutbox={inAll(openOutbox)}
       onNewFolder={(parent, account) => setFolderDialog({ mode: "create", account: parent?.account ?? account ?? accountFilter ?? undefined, parent: parent?.name })}
       onRenameFolder={(node) => setFolderDialog({ mode: "rename", node })} onDeleteFolder={askDeleteFolder}
-      onAddAccount={() => setDialog(true)} />
+      onAddAccount={() => setDialog(true)}
+      net={net} syncing={syncing} canSync={!!accounts?.length} syncedAt={syncedAt} onSync={() => void sync(true)} onSettings={() => setSettingsOpen(true)} />
   );
   /** Antes do título da lista: `Apelido ›` ou `Todas as contas ›` (só com várias contas). */
   const listScopeId = showDrafts || showScheduled || showToday ? accountFilter : scopeAccount;
@@ -2060,10 +2072,10 @@ export default function App() {
     <AppShell shellRef={appRef} data-reader={readerOpen || undefined} data-pane={pane === "right" ? undefined : pane}
       data-full={full || undefined} data-page={settingsOpen ? "settings" : undefined} data-ready={prefsReady || undefined}
       data-density={density} data-preview={settings.preview === "0" ? "0" : undefined} style={layoutVars}>
-      <TopBar search={narrow && searchBox}
-        net={net} syncing={syncing} canSync={!!accounts?.length} onSync={() => void sync(true)}
-        onMenu={drawer.show} menuRef={menuRef} menuOpen={drawer.open}
-        onAddAccount={() => setDialog(true)} onSettings={() => setSettingsOpen(true)} />
+      {narrow && (
+        <TopBar search={searchBox} net={net} syncing={syncing} canSync={!!accounts?.length} onSync={() => void sync(true)}
+          onMenu={drawer.show} menuRef={menuRef} menuOpen={drawer.open} onSettings={() => setSettingsOpen(true)} />
+      )}
 
       <RouteLayout>
         {rail()}
@@ -2072,7 +2084,8 @@ export default function App() {
           {syncing && <div className="wire sync-wire" aria-hidden />}
           <ListHead scope={listScope} title={showToday ? "Hoje" : showScheduled ? "Agendados" : showOutbox ? "Caixa de saída" : showDrafts ? "Rascunhos" : info.label}
             tabsOn={tabsOn && inList} tab={tab} unread={tabUnread} onTab={pickTab}
-            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}>{pull.indicator}</ListHead>
+            onTriage={folder === "inbox" && inList && !showOutbox && !results && rows.length > 0 ? openTriage : undefined}
+            onNew={narrow ? undefined : () => writeNew()}>{pull.indicator}</ListHead>
           {checkedList.length > 0 && (
             <BulkBar rows={rows} checkedRows={checkedRows} checked={checkedList} categories={categories}
               canArchive={canArchive} canTrash={canTrash} onClear={() => setChecked(new Set())}
@@ -2247,7 +2260,6 @@ export default function App() {
       )}
       {ghost && <DragGhost elRef={ghostEl} pos={ghostPos} count={ghost.count} copy={ghost.copy} label={ghost.label} />}
       <Toaster />
-      <footer className="statusbar"><div className="version" aria-hidden>v{build.version} · {build.builtAt}</div></footer>
     </AppShell>
   );
 }

@@ -5,7 +5,7 @@
 - Fora do escopo: função nova, dado novo do núcleo (clipe de anexo na linha), redesenho do celular, de Configurações, Escrever e Triagem, release.
 - Nível: 2 (várias telas; mexe na casca do app)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 2 (lateral com marca e rodapé; Novo email no cabeçalho da lista) · sozinho
+- Próximo passo: tarefa 3 · sozinho
 - Branch e PR: `claude/visual-colunas`, criada da branch de movimento (`claude/bold-mendel-np91g0`, PR #105) · PR sobre ela no primeiro push com tela
 - Protótipo: "2 Colunas" (`prints/prototipo-colunas.png`), escolhido em 24/12/2026 entre três prints do e-mail comum. Fonte das medidas em `prototipo/` (HTML e CSS estáticos, sem as fontes nem os ícones; sai do repositório no PR do visual)
 - Go: 25/12/2026 11:57 por Renan (clique em "Go, nesta sessão" no card; branch nova autorizada no mesmo card)
@@ -32,6 +32,11 @@
 | 25/12/2026 | Tarefa 1: "Rótulos da barra" passa a ter duas opções (Só ícones, Com rótulos); "Automático" some e quem o tinha fica em Só ícones | a barra do desenho é só de ícones; "Automático" mostrava nomes conforme a largura da janela, que não existe mais numa coluna | Claude (assumido) |
 | 25/12/2026 | Tarefa 1: no desktop o escopo da busca entra no menu do funil (seção "Buscar em") e o campo alarga de 220 para 340 px com o foco, por cima da barra | a etiqueta de escopo ao lado tirava até 170 px da barra; no celular nada muda | Claude (assumido) |
 | 25/12/2026 | Tarefa 1: "Novo email" continua na barra (quadrado escuro, só ícone) até a tarefa 2 levá-lo ao cabeçalho da lista | sem ele o desktop ficaria sem botão de escrever neste commit | Claude |
+| 25/12/2026 | Tarefa 2: "Novo email" deixa de ser item desligável da barra; o botão do cabeçalho da lista aparece sempre e quem o tinha desligado volta a vê-lo (o valor guardado é ignorado) | é a única entrada de escrever com o ponteiro no desktop; escondê-la deixaria só o Ctrl+N | Claude |
+| 25/12/2026 | Tarefa 2: o rodapé global some também no celular; a versão fica no rodapé da gaveta e em Configurações › Atualizações | a versão solta no canto ficava por cima do rodapé novo da gaveta | Claude |
+| 25/12/2026 | Tarefa 2: "Sincronizado às HH:MM" é a hora da última ida ao servidor sem erro (geral ou de uma pasta), guardada em `localStorage` (`posta.lastSync`); de outro dia mostra a data | o `mail-core` não muda e a hora tem de valer entre uma abertura e outra | Claude |
+| 25/12/2026 | Tarefa 2: no trilho de 64 px a marca vira "R", o rodapé fica só com os dois ícones (a hora vai para a dica do Sincronizar) e o selo Offline vira ícone | não cabe texto em 64 px | Claude |
+| 25/12/2026 | Tarefa 2: com o painel Embaixo ou Desligado o cabeçalho da lista fica logo abaixo do cabeçalho do leitor (segunda linha), não na mesma linha da marca | a lista ocupa a coluna da direita inteira, abaixo da barra de ações (decisão da tarefa 1) | Claude |
 
 ## Tarefas e provas
 Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arquivos). Tamanhos são estimativa do mapa.
@@ -39,7 +44,7 @@ Cada fatia é um commit que se prova sozinho no mock; saem em cadeia (mesmos arq
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
 | 1 | Leitor com cabeçalho próprio (tela: emil-design-eng): barra só de ícones e busca no cabeçalho da coluna do leitor; some a faixa de comandos; cabeçalhos como linha nova da grade `.route`; tokens `--head`, `--field`, `--line-soft`, `--accent-soft`; seção "Casca" no `DESIGN.md` (que já existe); a janela separada da mensagem herda o cabeçalho novo. ~400 linhas. Prova: prints a 1440/1280/1024, nos três modos do painel e na janela separada; atalhos; "Mais" | PR de movimento | V5, V6, V8, V9, V17 | Fable | 25/12/2026 |
-| 2 | Lateral com marca e rodapé; Novo email no cabeçalho da lista (tela: emil-design-eng): somem a faixa de cima e o rodapé no desktop; "Sincronizado às HH:MM" no cliente; `TopBar` fica só para o celular. ~350 linhas. Prova: prints desktop e celular; Configurações abrindo e voltando | 1 | V1, V2, V11, V12 | Fable | |
+| 2 | Lateral com marca e rodapé; Novo email no cabeçalho da lista (tela: emil-design-eng): somem a faixa de cima e o rodapé no desktop; "Sincronizado às HH:MM" no cliente; `TopBar` fica só para o celular. ~350 linhas. Prova: prints desktop e celular; Configurações abrindo e voltando | 1 | V1, V2, V11, V12 | Fable | 25/12/2026 |
 | 3 | Lateral nova e tema Claro neutro (tela: emil-design-eng): item de 30 px, rótulos, contadores, contas, trilho de 64 px; neutros do protótipo no tema Claro; miniaturas e prévia de Aparência. ~250 linhas. Prova: prints em 4 temas; script de contraste | 2 | V2, V10 | Fable | |
 | 4 | Cabeçalho da lista e segmentado (tela: emil-design-eng): "N não lidas · escopo", Filtro e Triagem em ícone, Foco/Outros segmentado com a marcação que desliza. ~200 linhas. Prova: prints e câmera lenta da troca de aba | 2 | V3, V13 | Fable | |
 | 5 | Linha de 4 linhas (tela: emil-design-eng): grade nova da linha em Confortável, seleção arredondada, conta em texto, grupos por data, esqueletos na altura nova; Hoje e Rascunhos sem regressão. ~350 linhas. Prova: prints nas três densidades; `ui-bench` (rolagem de 50 mil) | 4 | V4, V12, V14 | Fable | |

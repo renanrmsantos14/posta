@@ -88,7 +88,7 @@ async function pickTheme(page) {
   check(has(r, "waapi") && has(r, "::before"), "ponteiro: o sublinhado de Foco/Outros desliza");
   await page.locator(".focus-tabs [role=tab]").nth(1).click();
   check(!has(await take(page), "row-in row"), "clique na aba que já está aberta não repete a cascata");
-  await page.locator(".cmd[data-primary]").first().click(); await page.waitForSelector(".composer");
+  await page.locator(".list-new").click(); await page.waitForSelector(".composer");
   r = await take(page);
   check(has(r, "waapi composer") && r.vt === 0, "ponteiro: Escrever nasce do clique, sem View Transition");
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);

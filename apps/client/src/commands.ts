@@ -1,5 +1,5 @@
 // Comandos da barra do leitor (CommandBar), na ordem em que aparecem: o que cada botão faz sobre a seleção atual. Puro: tudo que depende do estado entra por `c`.
-import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, ArrowSquareOut, Clock, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, FolderOpen, NotePencil, Printer, PushPin, ShieldWarning, Star, Tag, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowBendDoubleUpLeft, ArrowBendUpLeft, ArrowBendUpRight, ArrowSquareOut, Clock, EnvelopeSimple, EnvelopeSimpleOpen, FloppyDisk, FolderOpen, Printer, PushPin, ShieldWarning, Star, Tag, Trash } from "@phosphor-icons/react";
 import type { Cmd } from "./CommandBar";
 import type { MenuItem } from "./ContextMenu";
 import type { MessageDetail, MessageSummary, Role } from "./api";
@@ -14,7 +14,6 @@ export interface CommandContext {
   canArchive: (m: MessageSummary) => boolean;
   canTrash: (m: MessageSummary) => boolean;
   archiveTo: (m: MessageSummary) => Role;
-  writeNew: () => void;
   act: (kind: "reply" | "replyAll" | "forward") => Promise<unknown> | void;
   remove: (ms: MessageSummary[]) => void;
   archive: (ms: MessageSummary[]) => void;
@@ -33,17 +32,16 @@ export interface CommandContext {
 
 /** Botões que o usuário pode esconder da barra e do "Mais" (Configurações > Aparência). */
 export const TOOLBAR_ITEMS: [string, string][] = [
-  ["new", "Novo email"], ["archive", "Arquivar"], ["delete", "Excluir"], ["snooze", "Adiar"], ["reply", "Responder"], ["replyAll", "Responder a todos"],
+  ["archive", "Arquivar"], ["delete", "Excluir"], ["snooze", "Adiar"], ["reply", "Responder"], ["replyAll", "Responder a todos"],
   ["forward", "Encaminhar"], ["flag", "Sinalizar"], ["pin", "Fixar"], ["move", "Mover"], ["read", "Marcar lida/não lida"], ["cats", "Categorias"],
   ...(!ANDROID ? [["print", "Imprimir"] as [string, string]] : []), ["eml", "Salvar .eml"], ["popout", "Abrir em nova janela"], ["phish", "Relatar phishing"],
 ];
 export const hiddenTools = (v: string | undefined) => new Set((v ?? "").split(",").filter(Boolean));
 
 export function buildCommands(c: CommandContext): Cmd[] {
-  const { targets, current, canArchive, canTrash, archiveTo, writeNew, act, remove, archive, markSeen, toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml } = c;
+  const { targets, current, canArchive, canTrash, archiveTo, act, remove, archive, markSeen, toggleStar, togglePin, moveItems, snoozeItems, categoryItems, saveEml } = c;
   const none = targets.length === 0;
   return [
-    { id: "new", label: "Novo email", icon: NotePencil, group: 0, kbd: "Ctrl+N", primary: true, run: () => writeNew() },
     { id: "archive", label: targets.length && targets.some(canArchive) && archiveTo(targets.find(canArchive)!) === "inbox" ? "Mover para a entrada" : "Arquivar", icon: Archive, group: 1, kbd: "E", disabled: !targets.some(canArchive), run: () => archive(targets) },
     { id: "delete", label: targets.length && targets.every((m) => m.role === "trash") ? "Excluir de vez" : "Excluir", icon: Trash, group: 1, kbd: "Delete", disabled: !targets.some(canTrash), run: () => remove(targets) },
     { id: "snooze", label: "Adiar", icon: Clock, group: 1, disabled: none, menu: () => snoozeItems(targets) },

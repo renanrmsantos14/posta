@@ -65,7 +65,7 @@ const inMore = async () => {
 const before = await bar();
 check(before.size === "m" && before.h === 32 && before.headH === 52, `padrão Média: botões de 32 px num cabeçalho de 52 px (${JSON.stringify({ size: before.size, h: before.h, head: before.headH })})`);
 check(!before.strip && before.visibleLabels === 0 && before.untitled === 0, `barra só de ícones no cabeçalho do leitor, cada um com title; a faixa de comandos não existe (${before.visibleLabels} rótulos)`);
-check(before.ids.join() === "Novo email,Arquivar,Excluir,Adiar,Responder,Responder a todos,Encaminhar,Sinalizar,Fixar,Mover,Mais ações", `ordem da barra a 1440 px (${before.ids.join(", ")})`);
+check(before.ids.join() === "Arquivar,Excluir,Adiar,Responder,Responder a todos,Encaminhar,Sinalizar,Fixar,Mover,Mais ações", `ordem da barra a 1440 px (${before.ids.join(", ")})`);
 const extras = await inMore();
 check(["Marcar não lida", "Categorias", "Imprimir", "Salvar .eml", "Abrir em nova janela", "Relatar phishing"].every((t) => extras.includes(t)), `"Mais" traz os comandos sem lugar na barra (${extras.join(", ")})`);
 await page.getByRole("button", { name: /Configura/ }).first().click(); await page.waitForTimeout(400);
@@ -84,7 +84,7 @@ check(after.size === "l" && !after.ids.includes("Encaminhar"), "preferências da
 await page.screenshot({ path: `${OUT}/posta-barra-grande.png` });
 
 // Janela estreita: o que não cabe sai da barra pelo fim e aparece no "Mais"; nada fica cortado nem some.
-const all = ["Novo email", "Arquivar", "Excluir", "Adiar", "Responder", "Responder a todos", "Sinalizar", "Fixar", "Mover"];
+const all = ["Arquivar", "Excluir", "Adiar", "Responder", "Responder a todos", "Sinalizar", "Fixar", "Mover"];
 const narrow = async (label) => {
   for (const w of [1280, 1024, 900, 760]) {
     await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(300);

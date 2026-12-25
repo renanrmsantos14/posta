@@ -12,7 +12,6 @@ export interface Cmd {
   /** Grupos vizinhos são separados por uma linha fina. */
   group: number;
   kbd?: string;
-  primary?: boolean;
   pressed?: boolean;
   disabled?: boolean;
   /** Mora sempre no "Mais". */
@@ -71,7 +70,7 @@ export function CommandBar({ cmds: all, size = "m", labels = false, hidden }: { 
         {shown.map((c, i) => (
           <span key={c.id} className="cmd-slot" data-cmd={c.id} data-over={i >= fit || undefined}>
             {i > 0 && shown[i - 1].group !== c.group && <span className="cmd-sep" aria-hidden />}
-            <button type="button" className="cmd" data-primary={c.primary || undefined} aria-label={c.label} title={c.kbd ? `${c.label} (${c.kbd})` : c.label}
+            <button type="button" className="cmd" aria-label={c.label} title={c.kbd ? `${c.label} (${c.kbd})` : c.label}
               aria-pressed={c.pressed} aria-haspopup={c.menu ? "menu" : undefined} disabled={c.disabled}
               onClick={(e) => (c.menu ? open(c.menu(), c.label, e.currentTarget) : c.run?.())}>
               <c.icon size={ICON[size]} weight={c.pressed ? "fill" : "regular"} aria-hidden />
