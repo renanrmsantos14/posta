@@ -6,6 +6,7 @@ pub mod digest;
 pub mod eml_attach;
 pub mod extras;
 pub mod folders;
+pub mod forward;
 pub mod imap_sync;
 pub mod later;
 pub(crate) mod net;

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS messages (
   thread_id INTEGER NOT NULL DEFAULT 0,
   importance INTEGER NOT NULL DEFAULT 0,
   unsub TEXT,
+  size INTEGER,
   UNIQUE (account, mailbox, uid)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages (date DESC);
@@ -1978,6 +1979,21 @@ mod tests {
         assert_eq!(detail.summary.snippet, "Cotação 2231");
         assert!(serde_json::to_value(&detail).unwrap()["extras"]["inner"][0].is_object());
         assert!(serde_json::to_value(s.get(ids[1]).unwrap().unwrap()).unwrap().get("extras").is_none());
+    }
+
+    #[test]
+    fn tamanho_e_gravado_e_desconhecido_vira_zero_nas_regras() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut big = msg(1, "Grande", "x", 100);
+        big.size = Some(6_000_000);
+        s.insert_messages("a", "INBOX", &[big, msg(2, "Sem tamanho", "x", 200)]).unwrap();
+        let sizes = |s: &Store| s.inbox_after("a", 0).unwrap().iter().map(|c| c.size).collect::<Vec<_>>();
+        assert_eq!(sizes(&s), [6_000_000, 0]);
+        // Banco criado antes da coluna: ela é adicionada e as mensagens antigas ficam sem tamanho (0 nas regras).
+        s.conn.execute_batch("ALTER TABLE messages DROP COLUMN size").unwrap();
+        s.conn.pragma_update(None, "application_id", SCHEMA_REV - 1).unwrap();
+        let s = Store::init(s.conn).unwrap();
+        assert_eq!(sizes(&s), [0, 0]);
     }
 
     #[test]
