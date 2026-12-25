@@ -1,0 +1,16 @@
+/* Bases das animações que o motion.ts cria. O que é só CSS (cascata da lista, entrada do conteúdo do leitor, pressão dos
+   botões, marcação do item ativo) fica no styles.css, junto de cada componente. */
+
+/* Abrir e-mail: a cópia do título que voa da linha até o lugar. A tipografia vem da regra do `.message h1` (styles.css).
+   Camada 18: por cima da folha do leitor no celular (16) e por baixo da janela de escrever e dos diálogos (20). */
+.title-fly { position: fixed; z-index: 18; margin: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+/* Durante o voo, o título de verdade guarda o lugar sem aparecer. */
+.reader[data-flying] .message h1 { visibility: hidden; }
+
+/* Trocar de tema: só o recorte em círculo anima (motion.ts), sem o esmaecer padrão entre a tela antiga e a nova. */
+:root[data-reveal]::view-transition-group(root),
+:root[data-reveal]::view-transition-old(root),
+:root[data-reveal]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+/* O círculo revela o tema novo já pronto. O !important é para vencer a transição de cor de cada componente e o esmaecer da
+   troca de tema (`data-theme-swap`, no styles.css), que mostrariam as cores antigas esmaecendo dentro do círculo. */
+:root[data-reveal], :root[data-reveal] *, :root[data-reveal] *::before, :root[data-reveal] *::after { transition: none !important; }

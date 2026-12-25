@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RenanMail · Caixa de entrada</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="style.css">
+<script src="../kit/icons.js"></script>
+</head>
+<body>
+
+<!-- Coluna 1: lateral -->
+<aside class="side">
+  <header class="head side-head">
+    <span class="brand">RenanMail</span>
+  </header>
+
+  <nav class="nav" aria-label="Pastas">
+    <section class="group">
+      <h2 class="label">Favoritos</h2>
+      <ul>
+        <li class="item"><svg class="i"><use href="#i-Tray"/></svg><span class="name truncate">Caixa de entrada</span><span class="count num">23</span></li>
+        <li class="item"><svg class="i"><use href="#i-Star"/></svg><span class="name truncate">Com estrela</span></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2 class="label">Todas as contas</h2>
+      <ul>
+        <li class="item on" aria-current="page"><svg class="i"><use href="#i-Tray-fill"/></svg><span class="name truncate">Caixa de entrada</span><span class="count num">23</span></li>
+        <li class="item"><svg class="i"><use href="#i-Star"/></svg><span class="name truncate">Com estrela</span></li>
+        <li class="item"><svg class="i"><use href="#i-PaperPlaneTilt"/></svg><span class="name truncate">Enviados</span></li>
+        <li class="item"><svg class="i"><use href="#i-SunHorizon"/></svg><span class="name truncate">Hoje</span></li>
+        <li class="item"><svg class="i"><use href="#i-FileText"/></svg><span class="name truncate">Rascunhos</span><span class="count num">2</span></li>
+        <li class="item"><svg class="i"><use href="#i-Clock"/></svg><span class="name truncate">Agendados</span></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2 class="label account"><span class="truncate">renan@exemplo.com</span><svg class="i caret"><use href="#i-CaretDown-bold"/></svg></h2>
+      <ul>
+        <li class="item"><svg class="i"><use href="#i-Tray"/></svg><span class="name truncate">Caixa de entrada</span><span class="count num">21</span></li>
+        <li class="item"><svg class="i"><use href="#i-FileText"/></svg><span class="name truncate">Rascunhos</span></li>
+        <li class="item"><svg class="i"><use href="#i-PaperPlaneTilt"/></svg><span class="name truncate">Enviados</span></li>
+        <li class="item"><svg class="i"><use href="#i-Clock"/></svg><span class="name truncate">Agendados</span></li>
+        <li class="item"><svg class="i"><use href="#i-Folder"/></svg><span class="name truncate">Clientes</span></li>
+        <li class="item"><svg class="i"><use href="#i-Folder"/></svg><span class="name truncate">Financeiro</span></li>
+        <li class="item"><svg class="i"><use href="#i-Folder"/></svg><span class="name truncate">Viagens</span></li>
+      </ul>
+    </section>
+
+    <section class="group closed">
+      <h2 class="label account"><span class="truncate">contato@betinhos.com.br</span><svg class="i caret"><use href="#i-CaretRight-bold"/></svg><span class="count num">2</span></h2>
+    </section>
+
+    <section class="group">
+      <h2 class="label">Categorias</h2>
+      <ul>
+        <li class="item"><span class="swatch" style="--c: var(--cat-trabalho)"></span><span class="name truncate">Trabalho</span></li>
+        <li class="item"><span class="swatch" style="--c: var(--cat-pessoal)"></span><span class="name truncate">Pessoal</span></li>
+        <li class="item"><span class="swatch" style="--c: var(--cat-importante)"></span><span class="name truncate">Importante</span></li>
+      </ul>
+    </section>
+  </nav>
+
+  <footer class="base">
+    <div class="state">
+      <span class="sync">Sincronizado às <span class="num">20:14</span></span>
+      <span class="version num">v0.1.57</span>
+    </div>
+    <button class="ib" aria-label="Sincronizar"><svg class="i"><use href="#i-ArrowsClockwise"/></svg></button>
+    <button class="ib" aria-label="Configurações"><svg class="i"><use href="#i-GearSix"/></svg></button>
+  </footer>
+</aside>
+
+<!-- Coluna 2: lista -->
+<section class="list" aria-label="Mensagens">
+  <header class="head list-head">
+    <div class="title">
+      <h1>Caixa de entrada</h1>
+      <p><span class="num">20</span> não lidas · Todas as contas</p>
+    </div>
+    <div class="tools">
+      <button class="ib" aria-label="Filtrar"><svg class="i"><use href="#i-FunnelSimple"/></svg></button>
+      <button class="ib" aria-label="Triagem"><svg class="i"><use href="#i-Cards"/></svg></button>
+      <button class="ib primary" aria-label="Novo email"><svg class="i"><use href="#i-NotePencil"/></svg></button>
+    </div>
+  </header>
+
+  <div class="seg" role="tablist" aria-label="Abas">
+    <button class="on" role="tab" aria-selected="true">Foco <span class="num">20</span></button>
+    <button role="tab" aria-selected="false">Outros <span class="num">3</span></button>
+  </div>
+
+  <div class="scroll" data-pode-cortar>
+    <h2 class="day">Hoje</h2>
+    <ul class="rows">
+      <li class="row unread">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Marina Duarte</span><time class="num">20:13</time></div>
+        <div class="l2"><span class="subj truncate">Orçamento aprovado</span><span class="acct">renan</span></div>
+        <p class="prev">Tudo certo com o orçamento. Podemos assinar na segunda?</p>
+      </li>
+      <li class="row unread before-sel">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Banco Aurora</span><time class="num">20:07</time></div>
+        <div class="l2"><span class="subj truncate">Atualize seu cadastro hoje</span><span class="acct">renan</span></div>
+        <p class="prev">Detectamos uma pendência no seu cadastro. Confirme seus dados em…</p>
+      </li>
+      <li class="row sel" aria-selected="true">
+        <div class="l1"><span class="from truncate">Marina Duarte</span><span class="n num">4</span>
+          <span class="marks">
+            <svg class="i"><use href="#i-Paperclip"/></svg>
+            <svg class="i pin"><use href="#i-PushPin-fill"/></svg>
+            <svg class="i star"><use href="#i-Star-fill"/></svg>
+          </span>
+          <time class="num">20:01</time></div>
+        <div class="l2"><span class="subj truncate">Planta e orçamento da sala de reunião</span><span class="acct">renan</span></div>
+        <p class="prev">Oi, Renan! Seguem a planta revisada e o orçamento em anexo. Marina</p>
+      </li>
+      <li class="row unread">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Café Origem</span><time class="num">19:01</time></div>
+        <div class="l2"><span class="subj truncate">Seu pedido #4821 saiu para entrega</span><span class="acct">renan</span></div>
+        <p class="prev">Olá, Renan! Seu pedido #4821 saiu para entrega e chega amanhã entre 9h e 12h.</p>
+      </li>
+      <li class="row unread">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Helena Bastos</span><span class="n num">3</span><time class="num">17:13</time></div>
+        <div class="l2"><span class="subj truncate">RES: Transfer aeroporto: sexta às 18h</span><span class="acct">contato</span></div>
+        <p class="prev">Perfeito. Pode incluir também a volta no domingo, às 16h?</p>
+      </li>
+      <li class="row unread">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Rafael Lima</span>
+          <span class="marks"><svg class="i star"><use href="#i-Star-fill"/></svg></span>
+          <time class="num">15:13</time></div>
+        <div class="l2"><span class="subj truncate">Churrasco no sábado?</span><span class="acct">renan</span></div>
+        <p class="prev">Fala! Vamos marcar lá em casa às 13h. Leva só a bebida.</p>
+      </li>
+      <li class="row unread">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Porto Seguro</span><time class="num">12:13</time></div>
+        <div class="l2"><span class="subj truncate">Renovação do seguro frota</span><span class="acct">contato</span></div>
+        <p class="prev">Sua apólice vence em 15 dias. Veja as condições de renovação.</p>
+      </li>
+      <li class="row unread last">
+        <span class="dot"></span>
+        <div class="l1"><span class="from truncate">Rafael Prado</span><span class="n num">4</span><time class="num">12:13</time></div>
+        <div class="l2"><span class="subj truncate">Re: Vistoria do apartamento 52</span><span class="acct">renan</span></div>
+        <p class="prev">Consegui horário na terça, às 10h. Confirma?</p>
+      </li>
+    </ul>
+
+    <h2 class="day">Esta semana</h2>
+    <ul class="rows">
+      <li class="row">
+        <div class="l1"><span class="from truncate">Pedro Antunes</span><time class="num">22 de dez</time></div>
+        <div class="l2"><span class="subj truncate">Re: revisão do schema</span><span class="acct">renan</span></div>
+        <p class="prev">Ajustei as colunas que você comentou. Pode olhar de novo?</p>
+      </li>
+      <li class="row last">
+        <div class="l1"><span class="from truncate">Posto Ipiranga</span><time class="num">22 de dez</time></div>
+        <div class="l2"><span class="subj truncate">Nota fiscal de combustível</span><span class="acct">contato</span></div>
+        <p class="prev">Segue a nota fiscal do abastecimento de 21/12.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- Coluna 3: leitor -->
+<main class="reader">
+  <header class="head read-head">
+    <div class="bar" role="toolbar" aria-label="Ações da mensagem">
+      <div class="grp">
+        <button class="ib" aria-label="Arquivar"><svg class="i"><use href="#i-Archive"/></svg></button>
+        <button class="ib" aria-label="Excluir"><svg class="i"><use href="#i-Trash"/></svg></button>
+        <button class="ib" aria-label="Adiar"><svg class="i"><use href="#i-Clock"/></svg></button>
+      </div>
+      <div class="grp">
+        <button class="ib" aria-label="Responder"><svg class="i"><use href="#i-ArrowBendUpLeft"/></svg></button>
+        <button class="ib" aria-label="Responder a todos"><svg class="i"><use href="#i-ArrowBendDoubleUpLeft"/></svg></button>
+        <button class="ib" aria-label="Encaminhar"><svg class="i"><use href="#i-ArrowBendUpRight"/></svg></button>
+      </div>
+      <div class="grp">
+        <button class="ib is-star" aria-label="Sinalizar" aria-pressed="true"><svg class="i"><use href="#i-Star-fill"/></svg></button>
+        <button class="ib is-on" aria-label="Fixar" aria-pressed="true"><svg class="i"><use href="#i-PushPin-fill"/></svg></button>
+        <button class="ib" aria-label="Mover para pasta"><svg class="i"><use href="#i-FolderOpen"/></svg></button>
+        <button class="ib" aria-label="Mais"><svg class="i"><use href="#i-DotsThree-bold"/></svg></button>
+      </div>
+    </div>
+    <div class="search" role="search">
+      <svg class="i"><use href="#i-MagnifyingGlass"/></svg>
+      <span class="ph">Buscar</span>
+      <span class="kbd">Ctrl+E</span>
+    </div>
+  </header>
+
+  <article class="page">
+    <header class="subject">
+      <h1>Planta e orçamento da sala de reunião</h1>
+      <div class="meta">
+        <span><span class="num">4</span> mensagens</span>
+        <span class="cat"><span class="swatch" style="--c: var(--cat-trabalho)"></span>Trabalho</span>
+        <button class="quiet"><svg class="i"><use href="#i-ChatsCircle"/></svg>Só o texto novo</button>
+      </div>
+    </header>
+
+    <ol class="thread">
+      <li class="msg closed">
+        <span class="av">MD</span>
+        <span class="who truncate">Marina Duarte</span>
+        <span class="snip truncate">Oi, Renan! Posso te mandar a planta da sala de reunião ainda hoje? Preciso só fechar a iluminação.</span>
+        <time class="num">23 de dez</time>
+      </li>
+      <li class="msg closed">
+        <span class="av">R</span>
+        <span class="who truncate">Renan</span>
+        <span class="snip truncate">Pode mandar sim. O orçamento fecha se o prazo de entrega for até o dia 16.</span>
+        <time class="num">23 de dez</time>
+      </li>
+      <li class="msg closed">
+        <span class="av">MD</span>
+        <span class="who truncate">Marina Duarte</span>
+        <span class="snip truncate">Fechado, o prazo é dia 16. Estou revisando a iluminação e já te envio a versão final.</span>
+        <time class="num">14:13</time>
+      </li>
+
+      <li class="msg open">
+        <header class="from">
+          <span class="av">MD</span>
+          <div class="l1">
+            <span class="who">Marina Duarte</span>
+            <span class="addr truncate">marina@lumenarquitetura.com.br</span>
+            <time class="num">quinta-feira, 24 de dezembro de 2026 às 20:01</time>
+          </div>
+          <div class="l2 truncate"><span class="k">Para</span> contato@exemplo.com <span class="mid">·</span> <span class="k">Cc</span> carla.mendes@outlook.com, pedro@antunes.dev</div>
+        </header>
+
+        <div class="body">
+          <p>Oi, Renan! Seguem a <strong>planta revisada</strong> e o orçamento em anexo.</p>
+          <p>Marina</p>
+        </div>
+
+        <section class="files" aria-label="Anexos">
+          <h2><span class="num">3</span> anexos</h2>
+          <ul>
+            <li class="file">
+              <span class="kind"><svg class="i"><use href="#i-FilePdf"/></svg></span>
+              <span class="fname truncate">planta-sala-reuniao-v3.pdf</span>
+              <span class="fmeta num">PDF · 2,4 MB</span>
+            </li>
+            <li class="file">
+              <span class="kind"><svg class="i"><use href="#i-FileXls"/></svg></span>
+              <span class="fname truncate">orçamento.xlsx</span>
+              <span class="fmeta num">Planilha · 47 KB</span>
+            </li>
+            <li class="file">
+              <span class="kind"><svg class="i"><use href="#i-Image"/></svg></span>
+              <span class="fname truncate">foto-obra.jpg</span>
+              <span class="fmeta num">Imagem · 854 KB</span>
+            </li>
+          </ul>
+        </section>
+      </li>
+    </ol>
+  </article>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,48 @@
+# Spec · Visual Colunas
+
+- Projeto: feature avulsa (segunda fatia de "Posta mais moderno"; a primeira é `movimento-e-esperas`)
+- Objetivo: a tela principal do Posta no desktop com a composição "Colunas" do protótipo escolhido (`prints/prototipo-colunas.png`): três colunas de altura inteira, cada uma com o seu cabeçalho, sem as faixas de cima, de comandos e de rodapé.
+- Fora do escopo: função nova; dado novo do núcleo (clipe de anexo na linha da lista pede campo no `mail-core`); redesenho do celular, de Configurações, Escrever e Triagem (só não podem regredir); release.
+
+## Cenários de aceite
+Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai vira `retirado`.
+Prova no mock do navegador (`pnpm dev`, porta 36480), comparando com `prints/prototipo-colunas.png`.
+
+| ID | Cenário (ação → resultado) | Estado | Prova |
+|---|---|---|---|
+| V1 | Abrir o app a 1440×900 no tema Claro → três colunas de altura inteira (lateral, lista, leitor), cada uma com cabeçalho de 52 px na mesma linha; não existem a faixa de cima, a faixa de comandos nem o rodapé | pendente | — |
+| V2 | Olhar a lateral → marca no topo; Favoritos, Todas as contas, contas, Categorias e Pesquisas com item de 30 px e contador em texto; na base, "Sincronizado às HH:MM", versão, Sincronizar e Configurações | pendente | — |
+| V3 | Olhar o cabeçalho da lista → nome da pasta, "N não lidas · escopo", ícones Filtro, Triagem e Novo email; Foco/Outros em segmentado | pendente | — |
+| V4 | Lista em densidade Confortável → linha de 4 linhas (remetente, marcas e hora; assunto e conta; prévia em duas linhas), ponto de não lida na margem, selecionada com fundo arredondado; Compacta e Média continuam existindo | pendente | — |
+| V5 | Abrir um e-mail → barra só de ícones no cabeçalho do leitor (arquivar, excluir, adiar · responder, responder a todos, encaminhar · estrela, fixar, mover, Mais) com os atalhos, estados e preferências de hoje; o que não cabe vai para "Mais" | pendente | — |
+| V6 | Ctrl+E → foca a busca no cabeçalho do leitor; escopo, filtros e salvar pesquisa continuam acessíveis; o resultado aparece na lista | pendente | — |
+| V7 | Ler uma conversa → coluna de leitura de ~720 px; título em serifa; "N mensagens · categoria" e "Só o texto novo"; anteriores recolhidas em linha; mensagem aberta com avatar, Para/Cc e data; anexos no fim em fichas com tipo e tamanho; zoom e tela cheia continuam | pendente | — |
+| V8 | Trocar o painel de leitura para Embaixo, Desligado e tela cheia → cabeçalhos, barra e busca continuam visíveis e funcionando | pendente | — |
+| V9 | Janela a 1280 e a 1024 px (lateral em trilho) → nada cortado; ação que não cabe vai para "Mais" | pendente | — |
+| V10 | Tema Escuro e dois temas extras → mesma estrutura, contraste AA no script de contraste | pendente | — |
+| V11 | Celular (390×844) → estrutura de hoje (gaveta, busca no topo, botão flutuante, leitor em tela cheia), sem regressão; a gaveta ganha a marca e o rodapé novos | pendente | — |
+| V12 | Abrir Configurações, Escrever, Triagem, Hoje, Rascunhos, uma busca e uma pasta vazia → sem regressão contra os prints do antes | pendente | — |
+| V13 | Repetir os cenários de movimento (assunto que voa, marcação que desliza, Escrever nascendo do clique, tema em círculo) → continuam valendo no desenho novo | pendente | — |
+| V14 | `scripts/ui-bench.mjs` contra a base, na mesma sessão → nenhuma medida piora mais de ~10% (inclui a rolagem de 50 mil com a linha nova) | pendente | — |
+| V15 | Rodar as skills de verificação que citam o que mudou (layout, leitor-barra, acoes, pastas, multiconta, conversas, anexos, temas, movimento, tipos-de-email, janelas) → atualizadas e passando | pendente | — |
+| V16 | App instalado (Windows, Linux) e Android → mesmos cenários | não provado | só na máquina e no aparelho do Renan |
+| V17 | Abrir uma mensagem em janela separada e destacar o Escrever (`?janela=mensagem`, `?janela=escrita` no mock) → a janela mostra só o leitor com o cabeçalho e a barra de ícones novos (ou só o Escrever), sem lateral nem lista; fechar, responder e arquivar continuam valendo | pendente | — |
+| V18 | Abrir cada tipo de e-mail da galeria (texto puro, newsletter, convite, encaminhado como anexo, `winmail.dat`, foto no corpo, tabela larga) → cabe na coluna de ~720 px sem rolagem lateral da página e mantém as decisões A2 a E1 do `DESIGN.md` | pendente | — |
+
+Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou` · `não provado` · `retirado`.
+`passou` só com prova na superfície que ele usa (link do print, vídeo, PR ou saída). Código pronto sem essa prova é `em andamento`.
+
+## Dados e schema
+Nenhum. Só interface (`apps/client`). A hora da última sincronização fica guardada no cliente; o `mail-core` não muda.
+
+## Quem depende do que muda
+Mapa completo em `mapa.md` (arquivo, linha e seletor de cada área).
+- Casca: `.app` e `.route` (`styles.css`), `layout/primitives.tsx`, `App.tsx`, `TopBar.tsx`, `CommandBar.tsx`, `commands.ts`. Dependem dela: Configurações (mesma área da grade), painel Embaixo/Desligado/tela cheia, impressão e as janelas separadas (`popout.ts`, `popout.css`, `usePopout.ts`: escondem lateral e lista por `html[data-janela]`). Cenários V1, V5, V6, V8, V12, V17.
+- Lista: `MessageList.tsx` (`ROW_H`), `ListParts.tsx`, `Skeletons.tsx`, `AppearancePreview.tsx`. Dependem: Hoje, Rascunhos, Agendados (mesma `.row`), virtualização. V3, V4, V12, V14.
+- Leitor: `ReaderPane.tsx`, `Attachments.tsx`. Dependem: bolhas e Escrever (mesmo `.chip`), voo do título, a espera com a forma da conversa e os blocos de corpo que entraram na v0.1.60 (`TextBody.tsx`, `MessageExtras.tsx`, `HtmlBody.tsx`, `emailTheme.ts`). V7, V13, V18.
+- Temas: `themes.css` (18 temas e o personalizado), miniaturas e prévia de Aparência, `contraste.mjs`. V10.
+- Celular: mesmos componentes com outro CSS; `MobileActions.tsx` é à parte. V11.
+- Medidor e scripts das skills leem seletores (`.row`, `.list-title`, `.nav-item[title]`, `input[type="search"]`, `aria-label="Configurações"`, `.cmdbar-host .cmd`, `.rail .acct-head`): mantêm o nome ou o script muda junto. V14, V15.
+
+## Irreversível
+Nada. O merge na `master` publica release para todos: só com o ok do Renan.

@@ -33,7 +33,8 @@ ok((await theme()) === "light", "sem escolha, 'Seguir o sistema' resolve para cl
 for (const id of ["dark", "nord", "paper", "hc-dark", "hc-light"]) {
   const before = await bg();
   await page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`).click();
-  ok((await theme()) === id, `clique aplica ${id}`);
+  // Pelo ponteiro o tema entra dentro de uma View Transition (círculo), um ou dois quadros depois do clique.
+  ok(await page.waitForFunction((id) => document.documentElement.dataset.theme === id, id, { timeout: 1000 }).then(() => true, () => false), `clique aplica ${id}`);
   await page.waitForTimeout(300);
   if (id !== "dark") ok((await bg()) !== before, `fundo mudou em ${id}`);
 }
@@ -103,6 +104,13 @@ ok((await open()) === 2, "Várias abertas: as duas contas abertas");
 
 const cardsBefore = await page.locator(".theme-card").count();
 await page.getByRole("button", { name: "Personalizar" }).click();
+// O rascunho nasce com as cores do tema de base. No build de produção o CSS vem com `#fff`: sem tratar, a superfície abria preta.
+const draftOff = await page.evaluate(() => {
+  const cs = getComputedStyle(document.documentElement);
+  const full = (v) => { const c = v.trim().toLowerCase(); return /^#[0-9a-f]{3}$/.test(c) ? "#" + [...c.slice(1)].map((d) => d + d).join("") : c; };
+  return [...document.querySelectorAll("input[data-token]")].filter((i) => i.value !== full(cs.getPropertyValue(i.dataset.token))).map((i) => `${i.dataset.token}=${i.value}`);
+});
+ok(draftOff.length === 0, `Personalizar: o rascunho nasce com as cores do tema de base${draftOff.length ? " (diferentes: " + draftOff.join(", ") + ")" : ""}`);
 await page.getByLabel("Nome do tema").fill("Teste verde");
 await page.locator('input[data-token="--bg"]').fill("#e8f5e9");
 ok((await page.evaluate(() => getComputedStyle(document.querySelector(".pv")).getPropertyValue("--bg").trim())) === "#e8f5e9", "preview reflete a cor editada antes de salvar");

@@ -5,6 +5,7 @@ import { CaretDown, CaretRight, SunHorizon } from "@phosphor-icons/react";
 import type { MessageSummary } from "./api";
 import { shortDate } from "./dates";
 import { DIGEST_GROUPS, digestTotal, type Digest, type DigestKey } from "./digest";
+import { TodaySkeleton } from "./Skeletons";
 
 interface Props {
   digest: Digest | null;
@@ -25,7 +26,7 @@ export function TodayPane({ digest, error, selectedId, onOpen, onRetry }: Props)
       </div>
     );
   }
-  if (!digest) return <div className="empty quiet"><p>Carregando…</p></div>;
+  if (!digest) return <TodaySkeleton />;
   if (digestTotal(digest) === 0) {
     return (
       <div className="empty quiet">
@@ -53,7 +54,7 @@ export function TodayPane({ digest, error, selectedId, onOpen, onRetry }: Props)
               <ul id={`today-${key}`} className="plain-list today-list" aria-label={label}>
                 {items.length === 0 && <li className="today-none">Nada por aqui.</li>}
                 {items.map((m) => (
-                  <li key={m.id} className="row plain-row draft-row" tabIndex={0} aria-selected={m.id === selectedId} data-unread={!m.seen || undefined}
+                  <li key={m.id} data-rid={m.id} className="row plain-row draft-row" tabIndex={0} aria-selected={m.id === selectedId} data-unread={!m.seen || undefined}
                     onClick={() => onOpen(m)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(m); }}>
                     <span className="dot" aria-hidden />
                     <span className="from from-name">{m.from_name || m.from_addr}</span>

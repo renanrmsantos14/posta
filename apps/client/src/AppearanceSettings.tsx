@@ -9,6 +9,7 @@ import {
   themePref, themeStyle, type Colors, type CustomTheme, type TokenKey,
 } from "./themes";
 import { TOOLBAR_ITEMS, hiddenTools } from "./commands";
+import { revealTheme } from "./motion";
 import { toast } from "./toast";
 
 interface Props {
@@ -55,7 +56,7 @@ export function AppearanceSection({ settings, onSetting, onPreview, accentAdjust
 
   function pick(id: string, name: string) {
     if (id === pref) return;
-    onSetting("theme", id);
+    revealTheme(() => onSetting("theme", id));
     toast(id === "system" ? "Tema segue o sistema" : `Tema ${name} aplicado`, "success");
   }
 

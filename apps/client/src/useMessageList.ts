@@ -108,6 +108,8 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
   /** Sobe a cada delta aplicado: uma página que estava em voo durante um delta pode ter vindo com dados anteriores a ele. */
   const deltaSeq = useRef(0);
   const moreRef = useRef(seed?.more ?? true);
+  /** A lista desta pasta já chegou? Enquanto não, lista vazia é espera e não "pasta vazia": a recarga atropelada por outra não entrega nada. */
+  const [loaded, setLoaded] = useState(!!seed);
   const setMore = (v: boolean) => { moreRef.current = v; setHasMore(v); };
 
   const flash = (ids: number[]) => {
@@ -119,8 +121,10 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
   /** Recarrega as primeiras `count` linhas e aplica só a diferença. */
   const reload = useCallback(async (count = PAGE) => {
     const g = ++gen.current;
-    const first = await firstPage(folder, Math.max(count, PAGE), sortParam(sortRef.current));
-    if (gen.current !== g || folderRef.current !== folder) return;
+    const current = () => gen.current === g && folderRef.current === folder;
+    // Vale também para a recarga que falhou: quem chamou avisa o erro, e a lista não fica em espera para sempre.
+    const first = await firstPage(folder, Math.max(count, PAGE), sortParam(sortRef.current)).finally(() => { if (current()) setLoaded(true); });
+    if (!current()) return;
     cursor.current = first.next;
     const list = first.items.filter((m) => !pending.current.has(m.id));
     if (known.current) {
@@ -215,7 +219,8 @@ export function useMessageList(folder: View, pending: React.MutableRefObject<Set
     setMessages(first ? first.items.filter((m) => !pending.current.has(m.id)) : []);
     setLoadedSort(sortRef.current);
     setMore(first?.more ?? true);
+    setLoaded(!!first);
   }, [pending]);
 
-  return { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loadedSort };
+  return { messages, setMessages, results, setResults, hasMore, freshIds, reload, loadPage, applyDelta, resetKnown, replace, loadedSort, loaded };
 }

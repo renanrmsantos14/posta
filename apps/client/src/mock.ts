@@ -261,7 +261,8 @@ try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)
 let userFolders: UserFolder[] = ["Clientes", "Clientes/Lumen", "Clientes/Lumen/Obras", "Projetos"].map((name) => ({ account: accounts[0].id, name, delimiter: "/" }));
 
 /** `?contas=5` no endereço acrescenta 3 contas (com mensagens e pastas) e `?contas=1` deixa só a primeira, para testar a navegação; o padrão segue com 2. */
-const mockContas = typeof location !== "undefined" ? new URLSearchParams(location.search).get("contas") : null;
+const param = (name: string) => (typeof location !== "undefined" ? new URLSearchParams(location.search).get(name) : null);
+const mockContas = param("contas");
 if (mockContas === "1") {
   accounts = accounts.slice(0, 1);
   messages = messages.filter((m) => m.account === accounts[0].id);
@@ -469,6 +470,9 @@ setInterval(() => {
 }, 2000);
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Verificação das esperas: `?lento=<ms>` na URL atrasa a lista, a abertura do e-mail e o "Hoje" (ex.: `/?lento=1200`).
+const SLOW = Number(param("lento")) || 0;
+const lag = () => (SLOW ? wait(SLOW) : Promise.resolve());
 
 // Rede simulada: no console do navegador, `__mockOffline(true)` liga o modo offline (ações entram na fila).
 let offline = false;
@@ -745,13 +749,16 @@ export const mockApi = {
     return { fetched: 1, total: messages.length, errors: [], skipped: false, offline: false };
   },
   async list(view: View, limit: number, offset: number, sort?: string): Promise<MessageSummary[]> {
+    await lag();
     calls.list++;
     wake();
     const spec = parseSort(sort);
     const rows = messages.filter((m) => inView(m, view));
     return orderBy(rows, spec).list.slice(offset, offset + limit).map(summary);
   },
+  /** Cursor opaco como o do backend: `fixada:chave:id` da última linha entregue. */
   async listPage(folder: Role, cursor: string | null, limit: number, sort?: string): Promise<MessagePage> {
+    await lag();
     calls.listPage++;
     wake();
     const spec = parseSort(sort);
@@ -838,6 +845,7 @@ export const mockApi = {
     scheduled = [...scheduled.filter((s) => s.item.id !== id), { item, draft }];
   },
   async dailyDigest(): Promise<Digest> {
+    await lag();
     await wait(120);
     wake();
     const until = Math.floor(Date.now() / 1000);
@@ -871,6 +879,7 @@ export const mockApi = {
   /** No app baixa de uma vez os corpos da conversa; aqui cada `open` já tem o seu. */
   async loadBodies(_ids: number[]): Promise<void> {},
   async open(id: number): Promise<MessageDetail | null> {
+    await lag();
     const m = messages.find((x) => x.id === id);
     if (!m) return null;
     if (m.noBody) {

@@ -3,7 +3,7 @@ import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react
 import { isTauri } from "./api";
 import { fixViewportUnits, isNearWhite, keepsOwnColors, readableColor, usesViewportHeight } from "./emailTheme";
 import { bodyImage, ImageViewer, type BodyImage } from "./ImageViewer";
-import { contrastRatio, HEX, minContrast } from "./themes";
+import { contrastRatio, cssHex, minContrast } from "./themes";
 import { toast } from "./toast";
 
 // Sem scripts, sem formulários, sem fontes externas; imagens só data:/cid: até o usuário liberar a rede.
@@ -40,16 +40,10 @@ a{color:${p.blue}}@layer tema{@media screen{[data-themed]{color:var(--themed)!im
 
 /** Cores do tema aplicado no <html> (themes.ts). Muda junto com `data-theme` e as variáveis do tema personalizado. */
 interface Palette { key: string; surface: string; text: string; blue: string; line: string; dark: boolean; min: number }
-/** `#rrggbb` de uma cor do tema. O build minifica `#ffffff` para `#fff`, e o cálculo de contraste quer os 6 dígitos. */
-const hex = (v: string) => {
-  const c = v.trim().toLowerCase();
-  if (/^#[0-9a-f]{3}$/.test(c)) return `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}`;
-  return HEX.test(c) ? c : "";
-};
 function readPalette(): Palette | null {
   const root = document.documentElement;
   const cs = getComputedStyle(root);
-  const [surface, text, blue] = ["--surface", "--text", "--blue"].map((v) => hex(cs.getPropertyValue(v)));
+  const [surface, text, blue] = ["--surface", "--text", "--blue"].map((v) => cssHex(cs.getPropertyValue(v)));
   // O filete só pinta borda: aceita qualquer cor do tema (inclusive `rgba`).
   const line = cs.getPropertyValue("--line").trim().toLowerCase();
   if (!surface || !text || !blue) return null;

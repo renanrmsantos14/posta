@@ -1,8 +1,36 @@
-# Design do leitor
+# Design do Posta (RenanMail)
+
+Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/themes.css`. Componentes: `apps/client/src/styles.css`.
+
+## Tom
+- Consolidado e minimalista, sem ser seco: superfície chapada, fio de 1 px e um destaque só (`--blue`). Sem degradê decorativo, sem vidro (`backdrop-filter`), sem brilho.
+- Tipos: Geist no texto, Geist Mono em atalhos e números, Newsreader (serifa) nos títulos (e-mail, página, diálogo) e na marca.
+- Cor só por token (`--bg --surface --rail --text --strong --muted --faint --line --hover --selected --blue --blue-bg`). Cor literal fora de `themes.css` não entra.
+- Cantos `--r6`, `--r8` e `--r12`. Sombra só no que flutua (Escrever, diálogo, menu).
+
+## Esperas
+- Nenhuma espera fica sem retorno e nenhuma é texto solto ("Carregando…"): o lugar do conteúdo ganha fantasmas com a forma dele (`Skeletons.tsx`).
+- O fantasma só aparece depois de ~150 ms: carga rápida não pisca. Pulso lento e único (1,4 s), sem brilho correndo.
+- O que já se sabe aparece na hora: ao abrir um e-mail, assunto e remetente vêm da linha e só o corpo espera.
+- A espera já tem a forma final: numa conversa os outros cartões do fio entram junto, e nada muda de lugar quando o corpo chega.
+- Trabalho sem fim conhecido (sincronizar, abrir): fio de 2 px em `--blue`.
+- Lista vazia só se afirma com a resposta em mãos; durante a carga é espera.
+
+## Movimento
+- Serve para mostrar de onde a coisa veio, nunca de enfeite. Só `transform`, `opacity` e `clip-path` animam.
+- Só anima o que veio de um toque do ponteiro. Teclado entra seco; "reduzir movimento" no sistema deixa só a opacidade.
+- Durações: pressão 160 ms (`scale(0.97)`), voo do assunto até o título 220 ms, Escrever e conteúdo do leitor 240 ms, marcação do item ativo que desliza 360 ms (mola sem quique), cascata da lista 360 ms com 18 ms entre linhas, tema em círculo 520 ms.
+- Curvas: `--ease-out` para entrar e sair, `--ease-drawer` nas folhas do celular. Nunca `ease-in`, nunca `transition: all`.
+- View Transition só na troca de tema. No caminho quente (abrir e-mail, trocar de pasta) ela segura a tela nova: abrir e-mail ficou 2,3× mais lento no medidor.
+- Toque: quem tem estado pressionado próprio (`:active`) desliga o retângulo azul do sistema; controle novo sem `:active` fica com o retângulo até ganhar o seu.
+- Movimento nunca engole clique: durante o círculo do tema a página não recebe toque, então o clique encerra o círculo e segue para o que está embaixo.
+- Mudou movimento ou espera: skill `verificar-ui-movimento` e `scripts/ui-bench.mjs` (nada piora mais de ~10%).
+
+## Leitor (corpo da mensagem)
 
 Vale para o corpo da mensagem (`ReaderPane`, `Bubbles`). Como provar: skill `verificar-ui-tipos-de-email`.
 
-## Decisões
+### Decisões
 
 - **A2, texto puro:** links clicáveis; citação `>` atrás de "Mostrar citação"; trecho alinhado por espaços em monoespaçado com rolagem lateral própria; assinatura `-- ` discreta.
 - **B2, foto no corpo:** fica no corpo, sem repetir como anexo; clique amplia; "Salvar imagem" no visualizador e no menu de contexto.
@@ -10,11 +38,11 @@ Vale para o corpo da mensagem (`ReaderPane`, `Bubbles`). Como provar: skill `ver
 - **D1, encaminhado como anexo:** a mensagem de dentro vem sempre aberta; o `.eml` segue nos anexos.
 - **E1, `winmail.dat`:** faixa de aviso acima do corpo, com ou sem texto.
 
-## Tokens
+### Tokens
 
 Só variáveis de `themes.css`: `--text`, `--strong`, `--muted`, `--line`, `--surface`, `--blue`, `--blue-bg`, `--red`, `--yellow-bg`; `--sa-*` para a área segura. Monoespaçada: `--mono`.
 
-## Regras para o próximo bloco
+### Regras para o próximo bloco
 
 - Texto do e-mail vira nós do React, nunca `innerHTML`. Link só `http`, `https` e `mailto`, por `openLink`.
 - Nada do e-mail entra em `style` ou atributo sem validação. Botão que salva e abre arquivo confere a extensão: o nome vem do remetente.

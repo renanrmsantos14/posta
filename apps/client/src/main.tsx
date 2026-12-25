@@ -7,7 +7,9 @@ import "@fontsource-variable/geist-mono";
 import "@fontsource-variable/newsreader";
 import "./themes.css";
 import "./styles.css";
+import "./motion.css";
 import "./safeArea";
+import { startMotion } from "./motion";
 import App from "./App";
 
 declare global {
@@ -18,6 +20,7 @@ declare global {
 }
 
 window.renanmailBootLog?.("ui: bundle iniciou");
+startMotion();
 
 const root = createRoot(document.getElementById("root")!);
 // A janela fica invisível até as preferências chegarem (`data-ready`): a espera troca a casca vazia pela primeira tela já completa.
