@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowsIn, ArrowsOut, CaretUp, ChatsCircle, ShieldWarning, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { HtmlBody, ZoomControls, hasRemoteImages, openLink, type BodyContext } from "./HtmlBody";
-import { ExtrasTop, InnerMessages } from "./MessageExtras";
+import { ExtrasTop, InnerMessages, InviteMail } from "./MessageExtras";
+import { repeatsInvite } from "./invite";
 import { TextBody } from "./TextBody";
 import { PageLayout } from "./layout/primitives";
 import { parseContact } from "./ContactCard";
@@ -189,6 +190,26 @@ function MessageBody({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
   const bannerAbove = !remote && !!d.body_html && hasRemoteImages(d.body_html);
   const suspicious = d.role === "junk" ? null : suspiciousSender(d.from_name, d.from_addr, d.reply_addr);
   const tr = useTranslation(d);
+  const html = d.body_html && (
+    <>
+      {bannerAbove && (
+        <div className="img-banner" role="status">
+          <span>Imagens remotas bloqueadas para proteger sua privacidade.</span>
+          <span className="img-banner-actions">
+            <button type="button" className="btn" onClick={() => p.onShowImages(d.id)}>
+              Mostrar imagens
+            </button>
+            {fromAddr && (
+              <button type="button" className="btn" onClick={() => p.onTrustSender(fromAddr)}>
+                Sempre mostrar de {fromAddr}
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+      <HtmlBody html={tr.translated?.html ?? d.body_html} remote={remote} onContext={p.onReaderContext} />
+    </>
+  );
   return (
     <>
       <Recipients label="Para" v={d.to_addrs} onContact={p.onContact} />
@@ -209,24 +230,8 @@ function MessageBody({ d, fold, p }: { d: MessageDetail; fold: boolean; p: Reade
       )}
       <TranslateBar t={tr} />
       {d.body_html ? (
-        <>
-          {bannerAbove && (
-            <div className="img-banner" role="status">
-              <span>Imagens remotas bloqueadas para proteger sua privacidade.</span>
-              <span className="img-banner-actions">
-                <button type="button" className="btn" onClick={() => p.onShowImages(d.id)}>
-                  Mostrar imagens
-                </button>
-                {fromAddr && (
-                  <button type="button" className="btn" onClick={() => p.onTrustSender(fromAddr)}>
-                    Sempre mostrar de {fromAddr}
-                  </button>
-                )}
-              </span>
-            </div>
-          )}
-          <HtmlBody html={tr.translated?.html ?? d.body_html} remote={remote} onContext={p.onReaderContext} />
-        </>
+        // Traduzido fica à vista: recolhido, o clique em "Traduzir" pareceria não fazer nada.
+        repeatsInvite(d) && !tr.translated ? <InviteMail key={d.id}>{html}</InviteMail> : html
       ) : (
         <TextBody key={d.id} text={tr.translated?.text ?? d.body_text} fresh={tr.translated ? null : d.fresh} />
       )}

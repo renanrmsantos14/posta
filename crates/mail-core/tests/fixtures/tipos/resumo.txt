@@ -90,14 +90,14 @@ extras: {}
 
 == 10-convite-google
 body_text: 90 caracteres
-body_html: 599 caracteres, 0 <img src="data:
+body_html: 764 caracteres, 0 <img src="data:
 data: no HTML: 0
 texto: "Você foi convidado: Alinhamento do projeto de janeiro\r\nter., 12 de jan. de 2027,"
 snippet: "Você foi convidado: Alinhamento do projeto de janeiro ter., 12 de jan. de 2027, 10h-11h"
 fresh: -
 anexos: 1
   index=1 part=- nome="invite.ics" mime=application/ics tamanho=474
-extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":1}}
+extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":1,"simple":true}}
 
 == 11-convite-outlook
 body_text: 0 caracteres
@@ -108,7 +108,7 @@ snippet: ""
 fresh: -
 anexos: 1
   index=0 part=- nome="convite.ics" mime=text/calendar tamanho=474
-extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":0}}
+extras: {"invite":{"summary":"Alinhamento do projeto de janeiro","start":"2027-01-12T13:00:00","end":"2027-01-12T14:00:00","all_day":false,"tzid":"UTC","location":"Sala 2 - Rua das Flores, 100","organizer_name":"Camila Prado","organizer_addr":"camila@exemplo.com","attendees":1,"method":"REQUEST","attachment":0,"simple":true}}
 
 == 12-encaminhado-anexo
 body_text: 24 caracteres

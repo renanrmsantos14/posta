@@ -431,6 +431,8 @@ kbd {
 .text-fold-btn svg { transition: transform 150ms var(--ease-out); }
 .text-fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .text-fold-body { margin-top: 8px; }
+.invite-mail { margin-top: 8px; }
+.invite-mail:not([data-open]) { height: 0; margin: 0; overflow: hidden; visibility: hidden; }
 /* Cartão de convite. */
 .invite { display: flex; gap: 16px; margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r12); font-size: 13px; }
 .invite-date { flex: none; align-self: flex-start; display: grid; justify-items: center; width: 56px; padding: 8px 0; border-radius: var(--r8); background: var(--blue-bg); color: var(--blue); }
@@ -1314,6 +1316,7 @@ kbd {
 @media print {
   /* Impressão leva a citação recolhida junto e quebra as colunas em vez de cortar. */
   .text-fold-body[hidden] { display: block !important; }
+  .invite-mail { height: auto !important; overflow: visible !important; visibility: visible !important; }
   .text-fold-btn, .invite-add, .viewer { display: none !important; }
   .text-cols { white-space: pre-wrap; }
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
