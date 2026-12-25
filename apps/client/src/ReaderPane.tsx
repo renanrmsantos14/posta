@@ -18,7 +18,7 @@ import { toast } from "./toast";
 export const splitAddrs = (v: string) => v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
 
 export interface ReaderPaneProps {
-  /** Mensagem aberta (já filtrada pela seleção); null mostra o painel vazio. */
+  /** Mensagem aberta (já filtrada pela seleção); null: nada aberto (vazio, erro ou, com `opening`, o artigo em espera). */
   detail: MessageDetail | null;
   /** Motivo de a mensagem selecionada não ter aberto; mostra um estado vazio com "Tentar de novo". */
   error: string | null;

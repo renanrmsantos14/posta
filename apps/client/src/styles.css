@@ -447,8 +447,9 @@ kbd {
 @keyframes skel-pulse { 50% { opacity: 0.45; } }
 /* Lista: os mesmos recuos da linha real em cada densidade; some aos poucos perto do fim do painel. */
 .skel-list { flex: 1; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+/* 14 + 10 da barra + 6 = os 30 px do cabeçalho de data da lista real (`HEAD_H`, MessageList.tsx). */
 .skel-group { --w: 15%; margin: 14px 14px 6px; }
-/* A altura da linha da lista vem do `ROW_H` (Skeletons.tsx); aqui fica só o desenho de cada densidade. */
+/* A altura da linha da lista vem do `ROW_H` (MessageList.tsx), aplicado no Skeletons.tsx; aqui fica só o desenho de cada densidade. */
 .skel-row { display: grid; grid-template: "from date" "sub sub" / 1fr 36px; align-content: center; gap: 8px; padding: 0 38px 0 36px; }
 .skel-from { grid-area: from; }
 .skel-date { grid-area: date; }
@@ -474,7 +475,9 @@ kbd {
 /* O vaivém é o mesmo da barra de atualização sem total (`slide`, mais abaixo). */
 .wire::before { content: ""; display: block; height: 100%; border-radius: 2px; background: var(--blue); }
 /* Cobre a linha de baixo do cabeçalho: sobe os 28 px de margem e o 1 px de borda do `.meta`. */
-.skel-reader .wire { margin: -29px 0 27px; animation: fade-in 240ms var(--ease-out) 150ms both; }
+.skel-reader .wire { margin: -29px 0 27px; }
+/* O que não pulsa com o corpo espera os mesmos ~150 ms para aparecer. */
+.skel-title, .skel-avatar, .skel-sender, .skel-reader .wire { animation: fade-in 240ms var(--ease-out) 150ms both; }
 /* No fluxo, sem ocupar altura: a lista não desce 2 px a cada sincronização. */
 .sync-wire { position: relative; z-index: 1; flex: none; margin-bottom: -2px; }
 
@@ -1009,10 +1012,10 @@ kbd {
 .settings-back { margin-bottom: 16px; }
 .settings-back kbd { margin-left: auto; }
 .settings-main { overflow-y: auto; }
-@keyframes reader-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes settings-in { from { opacity: 0; transform: translateY(4px); } }
 .settings-body {
   max-width: 640px; margin: 0 auto; padding: 48px 40px 96px;
-  animation: reader-in 200ms var(--ease-out);
+  animation: settings-in 200ms var(--ease-out);
 }
 .settings-body h1 { margin: 0 0 20px; font: 500 28px/1.15 var(--serif); letter-spacing: -0.02em; color: var(--strong); }
 .settings-body .settings-group > .settings-row:first-child { border-top: 0; }
@@ -1574,7 +1577,7 @@ button.scope-chip { cursor: pointer; }
 .sig-item-sub { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .sig-badge { grid-column: 2; grid-row: 1 / span 2; padding: 2px 6px; border-radius: var(--r4); background: var(--blue-bg); color: var(--blue); font-size: 11px; font-weight: 600; }
 .sig-add { align-self: flex-start; }
-.sig-detail { grid-area: detail; display: flex; flex-direction: column; gap: 10px; min-width: 0; animation: reader-in 180ms var(--ease-out); }
+.sig-detail { grid-area: detail; display: flex; flex-direction: column; gap: 10px; min-width: 0; animation: settings-in 180ms var(--ease-out); }
 .sig-head { display: flex; align-items: center; gap: 6px; }
 .sig-name { flex: 1; min-width: 0; font-weight: 500; }
 .sig-account { flex: 0 1 220px; min-width: 0; }

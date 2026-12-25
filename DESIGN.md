@@ -21,4 +21,5 @@ Decisões visuais que valem para toda tela. Tokens e temas: `apps/client/src/the
 - Durações: pressão 160 ms (`scale(0.97)`), voo do assunto até o título 220 ms, Escrever e conteúdo do leitor 240 ms, marcação do item ativo que desliza 360 ms (mola sem quique), cascata da lista 360 ms com 18 ms entre linhas, tema em círculo 520 ms.
 - Curvas: `--ease-out` para entrar e sair, `--ease-drawer` nas folhas do celular. Nunca `ease-in`, nunca `transition: all`.
 - View Transition só na troca de tema. No caminho quente (abrir e-mail, trocar de pasta) ela segura a tela nova: abrir e-mail ficou 2,3× mais lento no medidor.
+- Movimento nunca engole clique: durante o círculo do tema a página não recebe toque, então o clique encerra o círculo e segue para o que está embaixo.
 - Mudou movimento ou espera: skill `verificar-ui-movimento` e `scripts/ui-bench.mjs` (nada piora mais de ~10%).

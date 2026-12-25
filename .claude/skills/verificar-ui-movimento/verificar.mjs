@@ -11,7 +11,7 @@ const browser = await chromium.launch({ executablePath: process.env.EXE });
 const logs = [];
 
 /** Abre o app com um amostrador que, a cada quadro, anota: título em voo, View Transitions, esqueleto visível e animações finitas. */
-async function open({ reduced = false, noVT = false, slow = 0, mobile = false } = {}) {
+async function open({ reduced = false, noVT = false, slow = 0, mobile = false, pane = "" } = {}) {
   const ctx = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile,
     reducedMotion: reduced ? "reduce" : "no-preference",
@@ -19,8 +19,9 @@ async function open({ reduced = false, noVT = false, slow = 0, mobile = false } 
   const page = await ctx.newPage();
   page.on("pageerror", (e) => logs.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("about:srcdoc")) logs.push(m.text()); });
-  await page.addInitScript((noVT) => {
+  await page.addInitScript(([noVT, pane]) => {
     if (window !== window.top) return; // o corpo do e-mail é um iframe sem scripts
+    if (pane) localStorage.setItem("posta-mock-settings", JSON.stringify({ pane }));
     const m = (window.__m = { fly: 0, vt: 0, skel: 0, seen: new Set() });
     const real = Document.prototype.startViewTransition;
     if (noVT) delete Document.prototype.startViewTransition;
@@ -37,7 +38,7 @@ async function open({ reduced = false, noVT = false, slow = 0, mobile = false } 
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, noVT);
+  }, [noVT, pane]);
   await page.goto(URL + (slow ? `?lento=${slow}` : ""));
   return page;
 }
@@ -92,9 +93,25 @@ async function pickTheme(page) {
   check(has(r, "waapi composer") && r.vt === 0, "ponteiro: Escrever nasce do clique, sem View Transition");
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);
   check(flash === 0, `com o mock rápido nenhum esqueleto chega a aparecer (opacidade máxima ${flash})`);
+  // "Desfazer" chamado depois de outro clique: a mensagem volta seca, não com a cascata desse clique.
+  await page.locator(".focus-tabs [role=tab]").nth(0).click(); await take(page);
+  await page.locator(".row").nth(3).click(); await page.waitForSelector(".message h1"); await take(page);
+  const gone = await page.locator(".message h1").textContent();
+  await page.keyboard.press("Delete"); await page.waitForTimeout(500);
+  await page.locator(".row").nth(5).click(); await take(page);
+  await page.getByRole("button", { name: "Desfazer" }).first().click(); await take(page);
+  check(await page.evaluate((t) => document.querySelector(".message h1")?.textContent === t && document.querySelector(".message").hasAttribute("data-instant"), gone),
+    "desfazer depois de clicar noutra linha: a mensagem volta seca");
   r = await pickTheme(page);
   check(r.vt === 1 && has(r, "view-transition-new"), "ponteiro: o tema novo abre em círculo (a única View Transition do app)");
   check(r.changed && !r.stuck, "o tema trocou e `data-reveal` não ficou preso");
+  // Com o círculo aberto a página não recebe toque: o clique num outro tema tem de valer mesmo assim (mouse cru, sem a
+  // espera do Playwright pelo alvo, que só clicaria depois de a transição acabar).
+  const center = async (id) => { const b = await page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await page.mouse.click(...(await center("paper"))); await page.waitForTimeout(150);
+  await page.mouse.click(...(await center("nord"))); await take(page, 1200);
+  check(await page.evaluate(() => document.documentElement.dataset.theme === "nord" && !document.documentElement.hasAttribute("data-reveal")),
+    "outro tema clicado com o círculo ainda aberto é aplicado");
   await page.context().close();
 }
 
@@ -169,6 +186,11 @@ async function pickTheme(page) {
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-email.png` });
   await page.waitForFunction(() => document.querySelector(".message") && !document.querySelector(".message[aria-busy]"), null, { timeout: 20000 });
   check(await page.evaluate(() => !document.querySelector(".skel-reader")), "quando o corpo chega o esqueleto sai");
+  // Conversa aberta devagar: o cabeçalho já estava na tela durante a espera, então o fio entra sem repetir a entrada.
+  await take(page);
+  await page.locator(".row:has(.thread-n)").first().click(); await page.waitForSelector(".message[aria-busy]");
+  await page.waitForSelector(".message .thread", { timeout: 20000 });
+  check(!(await take(page)).seen.includes("row-in thread"), "conversa lenta: o fio entra seco depois da espera (o cabeçalho não pisca)");
   await folder(page, "Hoje"); await page.waitForTimeout(700);
   check(await page.evaluate(() => !!document.querySelector(".skel-today") && !document.querySelector(".list-pane")?.textContent.includes("Carregando…")), 'Hoje lento: grupos-fantasma, sem "Carregando…"');
   if (OUT) await page.screenshot({ path: `${OUT}/posta-espera-hoje.png` });
@@ -188,6 +210,31 @@ async function pickTheme(page) {
   await page.locator(".row").nth(1).tap();
   const again = await take(page, 900);
   check(again.fly > 0, `celular: voltar e tocar na mesma linha voa de novo (${again.fly} quadros)`);
+  // Toque noutro tema com o círculo aberto: vale, e uma vez só (o toque não pode virar dois cliques).
+  await page.locator(".message .back").first().tap(); await take(page, 600);
+  await page.getByLabel("Configurações").first().tap();
+  await page.locator(".settings-nav .nav-item", { hasText: "Aparência" }).first().tap(); await page.waitForSelector(".theme-card"); await take(page);
+  const card = (id) => page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`);
+  const center = async (id) => { await card(id).scrollIntoViewIfNeeded(); const b = await card(id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await card("nord").evaluate((el) => { window.__taps = 0; el.addEventListener("click", () => window.__taps++); });
+  const [dark, nord] = [await center("dark"), await center("nord")];
+  await page.touchscreen.tap(...dark); await page.waitForTimeout(150);
+  await page.touchscreen.tap(...nord); await take(page, 1200);
+  check(await page.evaluate(() => document.documentElement.dataset.theme === "nord" && window.__taps === 1), "celular: tocar noutro tema com o círculo aberto aplica, com um clique só");
+  await page.context().close();
+}
+
+// 7. Painel de leitura desligado: o clique abre em tela cheia; sair e clicar na mesma linha voa de novo.
+{
+  const page = await open({ pane: "off" });
+  await page.waitForSelector(".row"); await take(page, 2500);
+  await page.locator(".row").nth(3).click(); await page.waitForSelector(".message h1");
+  let r = await take(page, 900);
+  check(r.fly > 0, `painel desligado: o assunto voa até o título em tela cheia (${r.fly} quadros)`);
+  await page.keyboard.press("Escape"); await take(page, 600);
+  await page.locator(".row").nth(3).click();
+  r = await take(page, 900);
+  check(r.fly > 0, `painel desligado: sair da tela cheia e clicar na mesma linha voa de novo (${r.fly} quadros)`);
   await page.context().close();
 }
 

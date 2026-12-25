@@ -1,7 +1,8 @@
 // Movimento que mostra de onde a coisa veio: o assunto voa da linha até o título, a marcação do item ativo desliza, a janela de
 // escrever nasce do toque e o tema novo abre em círculo. Só roda em resposta a um toque do ponteiro: ação de teclado se repete
-// centenas de vezes por dia e entra seca, e "reduzir movimento" no sistema desliga tudo. Só `transform`, `opacity` e `clip-path`
-// animam. As trocas que são só CSS (cascata da lista, entrada do conteúdo do leitor, pressão dos botões) ficam no styles.css.
+// centenas de vezes por dia e entra seca, e "reduzir movimento" no sistema tira o deslocamento (a janela de escrever fica só com
+// a opacidade; sem toque recente, ela sobe um pouco em vez de nascer do botão). Só `transform`, `opacity` e `clip-path` animam.
+// As trocas que são só CSS (cascata da lista, entrada do conteúdo do leitor, pressão dos botões) ficam no styles.css.
 import { flushSync } from "react-dom";
 import { isNarrow } from "./layout/narrow";
 
@@ -158,6 +159,7 @@ export function composerIn(el: HTMLElement | null) {
 }
 
 // ---------- Tema: o novo abre em círculo a partir do clique ----------
+let reveal: ViewTransition | undefined;
 /**
  * Troca de tema (ação rara: a única View Transition do app; em abrir e-mail e trocar de pasta ela segura o conteúdo novo até
  * fotografar a tela antiga). Sem a API, pelo teclado ou com "reduzir movimento", `apply` roda direto e vale o esmaecer de
@@ -168,9 +170,22 @@ export function revealTheme(apply: () => void) {
   const { x, y } = press;
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   root.dataset.reveal = "";
-  const swap = document.startViewTransition(() => flushSync(apply));
+  const swap = (reveal = document.startViewTransition(() => flushSync(apply)));
   swap.ready.then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
     { duration: 520, easing: EASE_OUT, pseudoElement: "::view-transition-new(root)" })).catch(() => {});
-  const end = () => { delete root.dataset.reveal; };
+  // Enquanto a transição dura, a página capturada não recebe clique (ele cai na raiz, nem `pointer-events` resolve): escolher
+  // outro tema com o círculo aberto não fazia nada. Esse clique encerra o círculo e segue para o que está embaixo.
+  const through = (e: MouseEvent) => {
+    if (e.target !== root) return;
+    swap.skipTransition();
+    const init = { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY };
+    document.elementFromPoint(e.clientX, e.clientY)?.dispatchEvent(new MouseEvent("click", init));
+  };
+  document.addEventListener("click", through, { capture: true, once: true });
+  // Só a última transição tira o `data-reveal`: a anterior termina quando a nova começa.
+  const end = () => {
+    document.removeEventListener("click", through, true);
+    if (reveal === swap) delete root.dataset.reveal;
+  };
   swap.finished.then(end, end);
 }

@@ -4,13 +4,13 @@
 - Pronto quando: PR para a `master` com os cenários C1 a C15 provados no mock (prints e vídeo, desktop e celular) e o `ui-bench` sem piora acima de ~10% contra a `master`.
 - Fora do escopo: redesenho visual (segue em protótipo, fatia própria), velocidade do núcleo (IMAP, sync), função nova, release.
 - Nível: 2 (várias telas; primeira fatia de "Posta mais moderno")
-- Etapa: 6 de 7 Revisar e verificar
-- Próximo passo: segunda passada de simplificação, medição final, prints do depois e PR · sozinho
-- Branch e PR: `claude/bold-mendel-np91g0` · ainda não
+- Etapa: 7 de 7 Entregar
+- Próximo passo: provar C16 no app instalado e no Android (sessão local) e, com isso, o `ok` do Renan para o merge · com você
+- Branch e PR: `claude/bold-mendel-np91g0` · #105 (rascunho até o C16)
 - Protótipo: camada de movimento aprovada no vídeo da rodada 3 ("Todas as cinco"); esperas vistas nas rodadas 1 a 3
 - Go: 24/12/2026 23:03 por Renan (clique em "Go (Recomendado)" no card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 01:22
+- Atualizado: 25/12/2026 02:19
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -22,25 +22,36 @@
 | 24/12/2026 | Movimento sempre ligado, sem opção nas Configurações; segue o "reduzir movimento" do sistema e nunca anima ação de teclado | menos superfície para manter | Claude (assumido) |
 | 24/12/2026 | Subagentes desta feature rodam em Fable | pedido do Renan nesta tarefa | Renan |
 | 24/12/2026 | Abrir e-mail, trocar de pasta e Escrever não usam View Transitions; o assunto voa por FLIP (medir, inverter, animar `transform`). View Transitions fica só na troca de tema | medido no protótipo com `ui-bench` (CPU 4x): abrir e-mail 86 → 199 ms e trocar de pasta 58 → 151 ms, porque a API segura o conteúdo novo até capturar a tela antiga | Claude |
+| 25/12/2026 | Um clique durante o círculo do tema encerra o círculo e segue para o que está embaixo | a transição cobre a página por meio segundo e engolia o clique num outro tema (achado na verificação da área de temas) | Claude |
+| 25/12/2026 | Troca de pasta fica ~3 ms mais lenta com CPU 4× (+7%), aceita | dentro do limite de ~10%; a causa provável é a marcação `::before` da lateral e a correção custaria uma camada fixa por item | Claude |
 
 ## Tarefas e provas
 Tarefas 1 a 3 mexem nos mesmos arquivos e saem em cadeia. Prova sempre no mock (`pnpm dev`), com `?lento=1200` nas esperas.
 
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
-| 1 | Esperas (tela: emil-design-eng): esqueletos de lista, leitor e Hoje na forma das telas de hoje, fio de sincronização, `loaded` no `useMessageList` (defeito do "Nada em Foco"), `?lento` no mock. Arquivos: `Skeletons.tsx` (novo), `styles.css`, `App.tsx`, `useMessageList.ts`, `ReaderPane.tsx`, `TodayPane.tsx`, `mock.ts`. Prova: prints das cinco esperas, desktop e celular, claro e escuro; console sem erro | — | C1, C2, C3, C4, C5 | Fable | |
-| 2 | Movimento base (tela: emil-design-eng): `motion.ts` e `motion.css` sempre ligados: marcação que desliza, pressão, cascata da lista, entrada do conteúdo do leitor; nada por teclado; "reduzir movimento". Prova: câmera lenta de troca de pasta e de aba; execução por teclado e com movimento reduzido | 1 | C7, C10, C11, C12 | Fable | |
-| 3 | Transições (tela: emil-design-eng): assunto que voa da linha ao título por FLIP (com painel, sem painel, celular), Escrever nascendo do ponto do clique, tema em círculo por View Transitions com queda limpa. Prova: câmera lenta de cada cena; execução com `startViewTransition` removido; `ui-bench` do subagente | 2 | C6, C8, C9, C13 | Fable | |
-| 4 | Verificação: skill `verificar-ui-movimento` e linha no índice; `ui-bench` contra a `master`; prints em dois temas extras; vídeo de uso | 3 | C14, C15 | sessão principal | |
-| 5 | Limpeza: nada do protótipo no diff (`src/proto/`, `?proto`, `?tom`, avatar de teste na lista) | 3 | — | sessão principal | |
+| 1 | Esperas (tela: emil-design-eng): esqueletos de lista, leitor e Hoje na forma das telas de hoje, fio de sincronização, `loaded` no `useMessageList` (defeito do "Nada em Foco"), `?lento` no mock. Arquivos: `Skeletons.tsx` (novo), `styles.css`, `App.tsx`, `useMessageList.ts`, `ReaderPane.tsx`, `TodayPane.tsx`, `mock.ts`. Prova: prints das cinco esperas, desktop e celular, claro e escuro; console sem erro | — | C1, C2, C3, C4, C5 | Fable | 24/12 |
+| 2 | Movimento base (tela: emil-design-eng): `motion.ts` e `motion.css` sempre ligados: marcação que desliza, pressão, cascata da lista, entrada do conteúdo do leitor; nada por teclado; "reduzir movimento". Prova: câmera lenta de troca de pasta e de aba; execução por teclado e com movimento reduzido | 1 | C7, C10, C11, C12 | Fable | 24/12 |
+| 3 | Transições (tela: emil-design-eng): assunto que voa da linha ao título por FLIP (com painel, sem painel, celular), Escrever nascendo do ponto do clique, tema em círculo por View Transitions com queda limpa. Prova: câmera lenta de cada cena; execução com `startViewTransition` removido; `ui-bench` do subagente | 2 | C6, C8, C9, C13 | Fable | 24/12 |
+| 4 | Verificação: skill `verificar-ui-movimento` e linha no índice; `ui-bench` contra a `master`; prints em dois temas extras; vídeo de uso | 3 | C14, C15 | sessão principal | 25/12 |
+| 5 | Limpeza: nada do protótipo no diff (`src/proto/`, `?proto`, `?tom`, avatar de teste na lista) | 3 | — | sessão principal | 24/12 |
 
 ## Ações críticas (só nível 3)
 Nenhuma.
 
 ## Pendências e fora de escopo
-- Redesenho visual: rodada de prints do e-mail comum em três linhas (Comandos, Colunas, Busca), aguardando escolha.
-- C16: app instalado (Windows, Linux) e Android não se provam na nuvem; pedir sessão local antes do merge.
+- C16: app instalado (Windows, Linux) e Android não se provam na nuvem; sessão local antes do merge.
+- Redesenho visual "Colunas": spec e plano prontos fora do repo, aguardando Go; fatia própria.
+- Esqueleto reaproveitar as classes da linha real (`.row`, `.from`) em vez de CSS paralelo: muda o desenho (divisórias) e pede prints.
+- Leitor tratar mensagem única como conversa de uma: elimina `waited`/`data-waited` e a segunda montagem do corpo; muda a estrutura do leitor, pede prova própria.
+- Cascata decidida por linha ao montar (sem o render extra 700 ms depois da troca): mexe na lista virtualizada.
+- Marcação da lateral como `::before` permanente (troca de pasta volta a ser só pintura): ganho de décimos de ms, custo de uma camada por item.
+- Voltar de Hoje ou Rascunhos para a mesma pasta entra sem cascata: decisão de produto.
+- Janela estreita com painel de leitura "Desligado": o Voltar pede dois toques (anterior a esta feature).
 - Antiga: assinatura apagada no Escrever em tema escuro.
 
 ## Retro
--
+- O que travou: a medição. Cada `ui-bench` leva ~10 min nesta VM e o ruído entre rodadas chega a ±25%; skills de revisão subiram servidor no meio de uma medição e contaminaram os números. Regra para a próxima: nada de navegador nem skill em paralelo com medição, e medida focada com muitas amostras em vez de mais rodadas do medidor inteiro.
+- O que a revisão pegou e o teste não: seis defeitos de comportamento (voo com painel desligado, cascata na aba já aberta, cabeçalho piscando em conversa lenta, clique duplo, "Desfazer" com cascata, clique engolido durante o círculo do tema). Todos viraram ponto do script `verificar-ui-movimento`, menos clique direito e clique duplo.
+- O que a verificação das áreas vizinhas pegou: o clique engolido no tema só apareceu ao rodar o script de `verificar-ui-temas`, não o da própria feature. Rodar os scripts das áreas que dividem arquivo antes do PR vale o tempo.
+- Medida que enganou: o `ui-bench` clica pelo DOM, sem `pointerdown`, então mede o caminho seco. Para movimento, medir também com clique real do ponteiro.

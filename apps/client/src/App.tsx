@@ -302,8 +302,6 @@ export default function App() {
     return out;
   }, [visible, grouped]);
   const rowOf = useMemo(() => new Map(rows.flatMap((r) => r.members.map((m) => [m.id, r] as const))), [rows]);
-  /** O resumo que a lista tem de uma mensagem (ela pode estar dentro de uma conversa agrupada). */
-  const summaryOf = (id: number) => rowOf.get(id)?.members.find((m) => m.id === id);
   /** Ações valem para o fio todo: troca cada mensagem pelas do seu fio nesta lista. */
   const withThread = (ms: MessageSummary[]) => [...new Map(ms.flatMap((m) => rowOf.get(m.id)?.members ?? [m]).map((m) => [m.id, m])).values()];
   const checkedRows = useMemo(() => rows.filter((r) => checked.has(r.head.id)), [rows, checked]);
@@ -778,7 +776,7 @@ export default function App() {
       d = hit;
       setDetail(hit);
       remember(hit);
-      const sum = summaryOf(id);
+      const sum = rowOf.get(id)?.members.find((m) => m.id === id);
       if (sum && !sum.seen) void markSeen([sum], true, false);
     } else {
       // Clique: o banco local responde em poucos ms, então a seleção espera um instante e entra junto com o corpo
@@ -812,6 +810,9 @@ export default function App() {
       if (rest.length) void markSeen(rest, true, false);
     }
   }
+  /** Para quem chama depois de outros desenhos (o "Desfazer"): o `select` de agora, que sabe o que está na tela. */
+  const selectRef = useRef(select);
+  selectRef.current = select;
 
   /** Mensagem do fio aberta por `api.open` (já lida no servidor): reflete na lista, no fio e nos contadores. */
   function threadMsgSeen(id: number) {
@@ -1472,7 +1473,7 @@ export default function App() {
       const put = (l: MessageSummary[]) => (l.some((x) => x.id === m.id) ? l : [...l.slice(0, idx), m, ...l.slice(idx)]);
       setMessages(put);
       setResults((r) => r && put(r));
-      if (!quiet) select(m.id, true);
+      if (!quiet) selectRef.current(m.id, true);
     };
   }
 
@@ -2105,7 +2106,7 @@ export default function App() {
           </div>
         )}
 
-        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={selectedId !== null ? summaryOf(selectedId) : undefined}
+        <ReaderPane detail={detail && detail.id === selectedId ? detail : null} error={openError && openError.id === selectedId ? openError.msg : null} opening={opening !== null && opening === selectedId} preview={current ?? undefined}
           onRetry={() => selectedId !== null && void select(selectedId)} selectedId={selectedId} threaded={threaded} thread={thread} bodies={bodies}
           expanded={expanded} bubbles={bubbles} own={ownAddrs}
           onBubbles={setBubbles} onOriginal={showOriginal} full={full} instant={instant} open={readerOpen} folderLabel={info.label} hasMessages={messages.length > 0} imagesOk={imagesOk} imagesFrom={imagesFrom}

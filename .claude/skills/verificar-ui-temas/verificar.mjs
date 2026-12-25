@@ -33,7 +33,8 @@ ok((await theme()) === "light", "sem escolha, 'Seguir o sistema' resolve para cl
 for (const id of ["dark", "nord", "paper", "hc-dark", "hc-light"]) {
   const before = await bg();
   await page.locator(`.theme-card:has(> .theme-thumb[data-theme="${id}"])`).click();
-  ok((await theme()) === id, `clique aplica ${id}`);
+  // Pelo ponteiro o tema entra dentro de uma View Transition (círculo), um ou dois quadros depois do clique.
+  ok(await page.waitForFunction((id) => document.documentElement.dataset.theme === id, id, { timeout: 1000 }).then(() => true, () => false), `clique aplica ${id}`);
   await page.waitForTimeout(300);
   if (id !== "dark") ok((await bg()) !== before, `fundo mudou em ${id}`);
 }
