@@ -10,7 +10,7 @@
 - Protótipo: camada de movimento aprovada no vídeo da rodada 3 ("Todas as cinco"); esperas vistas nas rodadas 1 a 3
 - Go: 24/12/2026 23:03 por Renan (clique em "Go (Recomendado)" no card)
 - PROD: ainda não (o merge na `master` publica release; só com o ok do Renan)
-- Atualizado: 25/12/2026 03:01
+- Atualizado: 25/12/2026 03:54
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -26,6 +26,7 @@
 | 25/12/2026 | A `master` andou até a v0.1.60 (janelas separadas, tipos de e-mail, pré-busca) durante a feature: mesclada na branch, sem reescrever histórico; na janela separada de escrita o Escrever entra seco (na janela da mensagem ele continua nascendo do clique) | o PR estava em conflito; a janela inteira não "nasce do botão" | Claude |
 | 25/12/2026 | Conversa à espera do corpo já mostra os outros cartões do fio e o botão de expandir; o retângulo de toque do sistema fica desligado em quem tem estado pressionado próprio | auditoria de UX (modo Fluxo): o remetente saltava 150 px e a data 48 px quando o corpo chegava; o retângulo azul aparecia por cima da pílula das abas. Com o fio sendo o mesmo nó antes e depois, o `data-waited` saiu | Claude |
 | 25/12/2026 | Troca de pasta fica ~3 ms mais lenta com CPU 4× (+7%), aceita | dentro do limite de ~10%; a causa provável é a marcação `::before` da lateral e a correção custaria uma camada fixa por item | Claude |
+| 25/12/2026 | Medição refeita contra a v0.1.60 depois da mescla: o medidor do projeto não acusa piora (de −11% a +6%); pelo clique real, abrir e-mail +5% e trocar de pasta +9% (≈8 ms com CPU 4×), aceitos | o clique real passa pelo caminho animado (deslize da marcação e cascata), que a base não tem; o limite é ~10% | Claude |
 
 ## Tarefas e provas
 Tarefas 1 a 3 mexem nos mesmos arquivos e saem em cadeia. Prova sempre no mock (`pnpm dev`), com `?lento=1200` nas esperas.
@@ -71,5 +72,6 @@ Nenhuma.
 - O que a revisão pegou e o teste não: seis defeitos de comportamento (voo com painel desligado, cascata na aba já aberta, cabeçalho piscando em conversa lenta, clique duplo, "Desfazer" com cascata, clique engolido durante o círculo do tema). Todos viraram ponto do script `verificar-ui-movimento`, menos clique direito e clique duplo.
 - O que a verificação das áreas vizinhas pegou: o clique engolido no tema só apareceu ao rodar o script de `verificar-ui-temas`, não o da própria feature. Rodar os scripts das áreas que dividem arquivo antes do PR vale o tempo.
 - Revisão independente da mescla (só leitura) pegou o que os scripts não viam: por um desenho o leitor em espera mostrava os cartões da conversa anterior. Virou ponto do script com um observador de DOM, que vê o desenho que não chega a ser pintado.
+- Uma rodada de medição sozinha enganou duas vezes (rolagem +19% e clique real +31%, que sumiram em rodadas intercaladas): só vale mediana de 3 ou mais rodadas alternando os dois lados.
 - A base andou três versões enquanto a feature era construída e eu só vi ao abrir o PR: buscar a `master` antes de medir e antes de tirar os prints finais.
 - Medida que enganou: o `ui-bench` clica pelo DOM, sem `pointerdown`, então mede o caminho seco. Para movimento, medir também com clique real do ponteiro.
