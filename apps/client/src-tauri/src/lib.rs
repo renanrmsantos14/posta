@@ -20,6 +20,7 @@ mod oauth_app;
 mod open_target;
 mod rules_app;
 mod secret;
+mod translate_dl;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -2076,6 +2077,8 @@ pub fn run() {
             add_imap_account,
             detect_provider,
             check_account,
+            translate_dl::translate_download,
+            translate_dl::translate_cancel,
             oauth_app::oauth_providers,
             oauth_app::oauth_login,
             oauth_app::oauth_relogin,
