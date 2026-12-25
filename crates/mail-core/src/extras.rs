@@ -52,6 +52,10 @@ pub struct Invite {
     pub method: String,
     /// `index` do `.ics` na lista de anexos.
     pub attachment: Option<u32>,
+    /// Reunião única e ainda na primeira versão (sem repetição nem `SEQUENCE` acima de 0), que o cartão não mostraria.
+    /// `false` também no que foi gravado antes de o campo existir.
+    #[serde(default)]
+    pub simple: bool,
 }
 
 /// Uma `message/rfc822` de dentro da mensagem, já legível.
@@ -259,6 +263,7 @@ pub(crate) fn parse_calendar(text: &str) -> Option<Invite> {
     let mut seen_event = false;
     // Quantos `VEVENT` estão abertos: varrer `open` a cada `METHOD` seria quadrático num `.ics` hostil.
     let mut events = 0usize;
+    invite.simple = true;
     for line in text.lines().filter_map(Line::parse) {
         match line.name.as_str() {
             "BEGIN" => {
@@ -297,6 +302,8 @@ pub(crate) fn parse_calendar(text: &str) -> Option<Invite> {
                     };
                 }
                 "ATTENDEE" => invite.attendees += 1,
+                "RRULE" | "RDATE" | "RECURRENCE-ID" => invite.simple = false,
+                "SEQUENCE" => invite.simple &= line.value.trim() == "0",
                 _ => {}
             },
             _ => {}
@@ -344,6 +351,18 @@ mod tests {
 
     fn names(m: &NewMessage) -> Vec<&str> {
         m.attachments.iter().map(|a| a.name.as_str()).collect()
+    }
+
+    #[test]
+    fn so_reuniao_unica_na_primeira_versao_e_simples() {
+        let simple = |extra: &str| invite(&format!("DTSTART:20270112T130000Z{extra}")).simple;
+        assert!(simple("") && simple("\r\nSEQUENCE:0"));
+        for extra in ["RRULE:FREQ=WEEKLY", "RDATE:20270119T130000Z", "RECURRENCE-ID:20270112T130000Z", "SEQUENCE:1"] {
+            assert!(!simple(&format!("\r\n{extra}")), "{extra}");
+        }
+        // Gravado por versão anterior, sem o campo.
+        let old = r#"{"summary":"","start":"","end":null,"all_day":false,"tzid":null,"location":"","organizer_name":"","organizer_addr":"","attendees":0,"method":"","attachment":null}"#;
+        assert!(!serde_json::from_str::<Invite>(old).unwrap().simple);
     }
 
     #[test]
