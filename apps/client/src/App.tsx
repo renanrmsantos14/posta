@@ -36,7 +36,7 @@ import { dropViewAt, trackPointerDrag } from "./pointerdrag";
 import { Resizer } from "./Resizer";
 import { lazyScreen, preloadWhenIdle } from "./lazy";
 import { UpdateDialog } from "./UpdateDialog";
-import { autoCheck, checkUpdate, CHECK_EVERY_MS, skip, skipped, type Update } from "./updater";
+import { autoCheck, checkUpdate, RECHECK_AFTER_MS, RETRY_AFTER_MS, skip, skipped, type Update } from "./updater";
 import { addFilter, hasFilters, isPast, newRule, parseRules, parseTemplates, whenLabel, whenPresets, type ScheduledItem } from "./productivity";
 import { AppShell, RouteLayout, PageLayout } from "./layout/primitives";
 import { SearchBox, TopBar, type SearchScope } from "./TopBar";
@@ -1770,7 +1770,7 @@ export default function App() {
   }
 
   // No desktop abre o diálogo com as novidades; no Android (APK) só um aviso discreto com "Atualizar".
-  const notified = useRef(""); // a checagem roda a cada 2 min: não repete o aviso da mesma versão (nem no StrictMode)
+  const notified = useRef(""); // a checagem roda de novo ao voltar para o app: não repete o aviso da mesma versão (nem no StrictMode)
   const showUpdate = useCallback((u: Update) => {
     if (!u.apkUrl) return setUpdate(u);
     toast(`Nova versão v${u.version} disponível`, "info", {
@@ -1782,26 +1782,30 @@ export default function App() {
     });
   }, []);
 
-  // Atualização: procura ao abrir e a cada 2 min, em silêncio; só avisa se houver versão nova não adiada.
+  // Atualização: procura ao abrir e ao voltar para o app, em silêncio e sem timer; só avisa se houver versão nova não adiada.
   useEffect(() => {
+    let nextCheck = 0;
     const run = () => {
-      // Em segundo plano não procura (poupa a cota da API do GitHub); ao voltar, procura na hora.
-      if (!autoCheck() || document.visibilityState === "hidden") return;
+      if (!autoCheck() || document.visibilityState === "hidden" || Date.now() < nextCheck) return;
+      nextCheck = Date.now() + RECHECK_AFTER_MS;
       checkUpdate()
         .then((u) => {
           if (!u || u.version === skipped() || u.version === notified.current) return;
           notified.current = u.version;
           showUpdate(u);
         })
-        .catch((e) => console.warn("procurar atualização falhou:", e));
+        .catch((e) => {
+          nextCheck = Date.now() + RETRY_AFTER_MS;
+          console.warn("procurar atualização falhou:", e);
+        });
     };
     run();
-    const timer = setInterval(run, CHECK_EVERY_MS);
-    const onVisible = () => document.visibilityState === "visible" && run();
-    document.addEventListener("visibilitychange", onVisible);
+    // No desktop, voltar pelo Alt+Tab não muda a visibilidade da página, só o foco.
+    window.addEventListener("focus", run);
+    document.addEventListener("visibilitychange", run);
     return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", run);
+      document.removeEventListener("visibilitychange", run);
     };
   }, [showUpdate]);
 

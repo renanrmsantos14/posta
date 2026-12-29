@@ -17,8 +17,10 @@ export interface Update {
   install: (progress: (p: number | null) => void) => Promise<void>;
 }
 
-/** Procura sozinho a cada 2 min (60 chamadas/h é o limite da API do GitHub sem login). */
-export const CHECK_EVERY_MS = 2 * 60 * 1000;
+/** Ao voltar para o app, só procura de novo depois deste tempo: a API do GitHub sem login aceita 60 chamadas/h por rede. */
+export const RECHECK_AFTER_MS = 15 * 60 * 1000;
+/** Se a procura falhou (sem rede, 403), a próxima volta ao app pode tentar de novo depois deste tempo. */
+export const RETRY_AFTER_MS = 2 * 60 * 1000;
 const AUTO_KEY = "posta.update.auto";
 const SKIP_KEY = "posta.update.skip";
 
