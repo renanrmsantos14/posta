@@ -383,7 +383,7 @@ export function SettingsPage({ initialSection, accounts, settings, onSetting, on
               <label className="settings-row switch-row">
                 <div>
                   <div className="settings-strong">Procurar automaticamente</div>
-                  <div className="settings-sub">Ao abrir o app e a cada 2 minutos</div>
+                  <div className="settings-sub">Ao abrir o app e ao voltar para ele</div>
                 </div>
                 <input type="checkbox" role="switch" className="switch" checked={auto}
                   onChange={(e) => { setAuto(e.target.checked); setAutoCheck(e.target.checked); }} />

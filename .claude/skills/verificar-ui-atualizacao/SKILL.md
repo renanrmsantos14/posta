@@ -13,6 +13,7 @@ description: Verifica em modo mock o modal "Nova versão do RenanMail" (novidade
    - "Atualizar agora" mostra a barra e "Reiniciando…"; durante o download X/Esc/clique fora não fecham. "Depois", X, Esc e clique fora fecham.
    - Console sem erro nem aviso.
 4. Dados reais (não passa pelo mock): `curl -s https://api.github.com/repos/renanrmsantos14/posta/compare/vA...vB` entre duas tags. `releasesUpTo` ignora commits com 2+ pais (merge de PR) e usa cada "Lança vX" como fim do grupo da versão X; confira que os assuntos listados batem com os grupos esperados. Sem rede ou 404 (versão de dev sem tag): a lista some e o botão de atualizar continua.
+   Quando procura (sem timer): ao abrir e ao voltar para o app (`visibilitychange` ou `focus`), no máximo a cada `RECHECK_AFTER_MS`. Prova com o relógio falso do Playwright (`page.clock`): abra `/`, troque a URL para `/?update` com `history.replaceState`, avance 10 min (nenhum aviso) e dispare `focus` depois de 15 min (o diálogo aparece).
 5. Print de referência (sobrescreva): `/home/renan/.t3/userdata/attachments/posta-update-modal.png`. Encerre o vite.
 
 ## Splash de atualização (Windows) e instalador
