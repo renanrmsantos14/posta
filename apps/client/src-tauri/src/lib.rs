@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use open_target::OpenTarget;
 
+mod apk_update;
 mod default_mail;
 mod diag;
 mod dictation;
@@ -2162,6 +2163,7 @@ pub fn run() {
             daily_digest,
             take_scheduled,
             retry_scheduled,
+            apk_update::latest_apk,
             update_splash_start,
             update_splash_cancel,
             windows::open_message_window,
