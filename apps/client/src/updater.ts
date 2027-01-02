@@ -17,9 +17,9 @@ export interface Update {
   install: (progress: (p: number | null) => void) => Promise<void>;
 }
 
-/** Ao voltar para o app, só procura de novo depois deste tempo: a API do GitHub sem login aceita 60 chamadas/h por rede. */
+/** Ao voltar para o app, só procura de novo depois deste tempo. */
 export const RECHECK_AFTER_MS = 15 * 60 * 1000;
-/** Se a procura falhou (sem rede, 403), a próxima volta ao app pode tentar de novo depois deste tempo. */
+/** Se a procura falhou (sem rede, GitHub fora do ar), a próxima volta ao app pode tentar de novo depois deste tempo. */
 export const RETRY_AFTER_MS = 2 * 60 * 1000;
 const AUTO_KEY = "posta.update.auto";
 const SKIP_KEY = "posta.update.skip";
@@ -32,7 +32,8 @@ function write(key: string, value: string) {
 }
 
 const REPO_API = "https://api.github.com/repos/renanrmsantos14/posta";
-const LATEST_RELEASE = `${REPO_API}/releases/latest`;
+/** Novidades já buscadas nesta sessão: a API do GitHub sem login aceita só 60 chamadas/h para a rede inteira. */
+const notes = new Map<string, Release[]>();
 /** No Android não há o atualizador do desktop: o release do GitHub traz um APK, que o sistema baixa e instala por cima. */
 const isAndroid = isTauri && /Android/i.test(navigator.userAgent);
 
@@ -82,6 +83,8 @@ function older(a: string, b: string) {
 /** O corpo do release só traz instruções de instalação: as novidades vêm dos commits entre as tags.
  *  Cada "Lança vX" fecha o grupo da versão X. Falha de rede não impede atualizar: só não lista. */
 async function releasesUpTo(target: string): Promise<Release[]> {
+  const known = notes.get(target);
+  if (known) return known;
   try {
     const res = await fetch(`${REPO_API}/compare/v${build.version}...v${target}`, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) return [];
@@ -97,7 +100,9 @@ async function releasesUpTo(target: string): Promise<Release[]> {
       pending = [];
     }
     if (pending.length) out.unshift({ version: target, changes: pending });
-    return out.filter((r) => r.changes.length);
+    const releases = out.filter((r) => r.changes.length);
+    notes.set(target, releases);
+    return releases;
   } catch {
     return [];
   }
@@ -109,19 +114,13 @@ async function openUrl(url: string) {
 }
 
 async function checkApk(): Promise<Update | null> {
-  const res = await fetch(LATEST_RELEASE, { headers: { Accept: "application/vnd.github+json" } });
-  if (!res.ok) throw new Error(`GitHub respondeu ${res.status}`);
-  const rel: { tag_name: string; body?: string; assets?: { name: string; browser_download_url: string }[] } = await res.json();
-  if (!older(build.version, rel.tag_name)) return null;
-  // O APK entra no release alguns minutos depois dos instaladores; sem ele, ainda não há o que baixar.
-  const apk = rel.assets?.find((a) => a.name.endsWith(".apk"));
-  if (!apk) return null;
-  const version = rel.tag_name.replace(/^v/, "");
+  const apk = await invoke<{ version: string; url: string } | null>("latest_apk");
+  if (!apk || !older(build.version, apk.version)) return null;
   return {
-    version,
-    releases: await releasesUpTo(version),
-    apkUrl: apk.browser_download_url,
-    install: async () => openUrl(apk.browser_download_url),
+    version: apk.version,
+    releases: await releasesUpTo(apk.version),
+    apkUrl: apk.url,
+    install: async () => openUrl(apk.url),
   };
 }
 
